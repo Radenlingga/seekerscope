@@ -49,6 +49,15 @@ function AppTabs() {
         }}
       />
       <Tabs.Screen
+        name="swap"
+        options={{
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons color={color as string} name={focused ? 'swap-horizontal' : 'swap-horizontal-outline'} size={size} />
+          ),
+          title: 'Swap',
+        }}
+      />
+      <Tabs.Screen
         name="tools"
         options={{
           tabBarIcon: ({ color, focused, size }) => (

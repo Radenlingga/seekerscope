@@ -16,6 +16,7 @@ Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): l
 
 - Wallet tab: connect and disconnect through Mobile Wallet Adapter, account card with the wallet's primary `.skr` domain and a "Seeker verified" badge when the wallet holds a Seeker Genesis Token, SOL balance, and a full portfolio card that reads every SPL and Token-2022 account from the chain and values it in USD.
 - Markets tab: check any Solana token by address and get its CoinGecko market data plus a plain-language liquidity verdict before trading, and a live list of the trending pools on Solana with price, 24h change, liquidity and volume.
+- Swap tab: swap SOL, USDC, USDT, JUP, BONK and WIF at the best route Jupiter finds across Solana DEXes, with live quotes, price impact, minimum received and a slippage selector. The swap transaction is built by Jupiter and signed and sent by the connected wallet through Mobile Wallet Adapter; SeekerScope never takes custody of funds. Mainnet only.
 - Tools tab: sign in with Solana (SIWS), sign a message, sign a transaction, and sign and send a memo transaction with a fee check first.
 - Activity tab: recent transaction signatures for the connected account.
 - Settings: cluster switcher (devnet by default, mainnet supported), theme switcher, and the CoinGecko data source setting described below.
@@ -77,6 +78,7 @@ npm run android             # build and launch on a connected device or emulator
 
 - `src/features/wallet/` wallet connection, balance, portfolio and activity.
 - `src/features/markets/` CoinGecko client, data hooks, token check and trending pools.
+- `src/features/swap/` Jupiter quote client, amount helpers and the swap screen.
 - `src/features/tools/` sign-in, sign message, sign transaction, sign and send.
 - `src/features/cluster/` cluster store and RPC client.
 - `src/features/settings/` cluster and CoinGecko source settings.

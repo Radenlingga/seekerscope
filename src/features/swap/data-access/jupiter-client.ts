@@ -1,0 +1,104 @@
+export interface SwapToken {
+  decimals: number
+  mint: string
+  name: string
+  symbol: string
+}
+
+export const SOL_TOKEN: SwapToken = {
+  decimals: 9,
+  mint: 'So11111111111111111111111111111111111111112',
+  name: 'Solana',
+  symbol: 'SOL',
+}
+
+export const SWAP_TOKENS: SwapToken[] = [
+  SOL_TOKEN,
+  {
+    decimals: 6,
+    mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    name: 'USD Coin',
+    symbol: 'USDC',
+  },
+  {
+    decimals: 6,
+    mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+    name: 'Tether USD',
+    symbol: 'USDT',
+  },
+  {
+    decimals: 6,
+    mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+    name: 'Jupiter',
+    symbol: 'JUP',
+  },
+  {
+    decimals: 5,
+    mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    name: 'Bonk',
+    symbol: 'BONK',
+  },
+  {
+    decimals: 6,
+    mint: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+    name: 'dogwifhat',
+    symbol: 'WIF',
+  },
+]
+
+export interface JupiterQuote {
+  contextSlot?: number
+  inAmount: string
+  inputMint: string
+  otherAmountThreshold: string
+  outAmount: string
+  outputMint: string
+  priceImpactPct: string
+  routePlan: { swapInfo: { label?: string } }[]
+  slippageBps: number
+}
+
+const JUPITER_SWAP_API = 'https://lite-api.jup.ag/swap/v1'
+
+export async function fetchJupiterQuote(params: {
+  amount: string
+  inputMint: string
+  outputMint: string
+  slippageBps: number
+}): Promise<JupiterQuote> {
+  const query = new URLSearchParams({
+    amount: params.amount,
+    inputMint: params.inputMint,
+    outputMint: params.outputMint,
+    slippageBps: String(params.slippageBps),
+  })
+  const response = await fetch(`${JUPITER_SWAP_API}/quote?${query.toString()}`)
+  if (!response.ok) {
+    throw new Error(`Jupiter quote failed with HTTP ${response.status}. The pair may have no route.`)
+  }
+  return (await response.json()) as JupiterQuote
+}
+
+export async function fetchJupiterSwapTransaction(params: {
+  quote: JupiterQuote
+  userPublicKey: string
+}): Promise<string> {
+  const response = await fetch(`${JUPITER_SWAP_API}/swap`, {
+    body: JSON.stringify({
+      dynamicComputeUnitLimit: true,
+      quoteResponse: params.quote,
+      userPublicKey: params.userPublicKey,
+      wrapAndUnwrapSol: true,
+    }),
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  })
+  if (!response.ok) {
+    throw new Error(`Jupiter swap build failed with HTTP ${response.status}. Request a fresh quote and try again.`)
+  }
+  const data = (await response.json()) as { swapTransaction?: string }
+  if (!data.swapTransaction) {
+    throw new Error('Jupiter did not return a swap transaction.')
+  }
+  return data.swapTransaction
+}
