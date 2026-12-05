@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
 import type { TokenInfo } from '@/features/markets/data-access/coingecko-client'
-import { useTokenImages, useTokenInfo, useTrendingPools } from '@/features/markets/data-access/use-coingecko'
+import { useTokenImages, useTokenInfo, useTokenizedStocks, useTrendingPools } from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatCompactUsd, formatUsd } from '@/features/markets/util/format'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -102,6 +102,7 @@ export function MarketsFeatureEntry() {
   const { tintColor } = useTheme()
   const router = useRouter()
   const trending = useTrendingPools()
+  const tokenizedStocks = useTokenizedStocks()
   const poolImages = useTokenImages(
     (trending.data ?? []).map((pool) => pool.baseMint).filter((mint): mint is string => Boolean(mint)),
   )
@@ -178,6 +179,44 @@ export function MarketsFeatureEntry() {
                 </View>
                 <Ionicons color={tintColor} name="swap-horizontal-outline" size={18} style={{ marginLeft: 8 }} />
               </Pressable>
+            ))
+          )}
+        </Card.Body>
+      </Card>
+
+      <Card className="w-full gap-3 p-4">
+        <Card.Body className="gap-3">
+          <View className="flex-row items-center gap-2">
+            <Ionicons color={tintColor} name="briefcase-outline" size={22} />
+            <Card.Title className="flex-1 text-xl font-bold">Tokenized stocks and ETFs</Card.Title>
+          </View>
+          <Card.Description className="leading-relaxed">
+            Real-world assets trading as tokens, priced live by CoinGecko. The long tail beyond crypto.
+          </Card.Description>
+          {tokenizedStocks.isPending ? (
+            <Text className="text-sm text-neutral-500 dark:text-neutral-400">Loading tokenized stocks...</Text>
+          ) : tokenizedStocks.isError ? (
+            <WalletUiStatusAlert
+              description={formatError(tokenizedStocks.error)}
+              status="danger"
+              title="Could not load tokenized stocks"
+            />
+          ) : (
+            (tokenizedStocks.data ?? []).map((stock) => (
+              <View className="flex-row items-center justify-between" key={stock.id}>
+                <WalletUiTokenIcon imageUrl={stock.imageUrl} label={stock.symbol} />
+                <View className="flex-1 pr-3 pl-3">
+                  <Text className="text-base text-neutral-900 dark:text-white">{stock.name}</Text>
+                  <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+                    {stock.symbol}
+                    {stock.marketCapUsd !== undefined ? ` · Market cap ${formatCompactUsd(stock.marketCapUsd)}` : ''}
+                  </Text>
+                </View>
+                <View className="items-end">
+                  <Text className="text-base text-neutral-900 dark:text-white">{formatUsd(stock.priceUsd)}</Text>
+                  <Text className="text-sm text-neutral-500 dark:text-neutral-400">{formatChange(stock.change24h)}</Text>
+                </View>
+              </View>
             ))
           )}
         </Card.Body>

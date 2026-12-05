@@ -32,6 +32,16 @@ export interface TokenInfo {
   decimals: number
 }
 
+export interface TokenizedStock {
+  change24h?: number
+  id: string
+  imageUrl?: string
+  marketCapUsd?: number
+  name: string
+  priceUsd: number
+  symbol: string
+}
+
 async function getJson(baseUrl: string, path: string): Promise<unknown> {
   const response = await fetch(`${baseUrl}${path}`, {
     headers: { accept: 'application/json' },
@@ -264,4 +274,35 @@ async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): 
     symbol: typeof json.symbol === 'string' ? json.symbol.toUpperCase() : '?',
     volume24hUsd: toNumber(asRecord(marketData.total_volume).usd),
   }
+}
+
+// Tokenized stocks and ETFs are the long tail this hackathon is named for:
+// real-world assets trading as tokens. CoinGecko's tokenized-stock category
+// covers them with plain market data, no contract address needed.
+export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
+  const json = await getJson(
+    baseUrl,
+    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=10&page=1&price_change_percentage=24h',
+  )
+  if (!Array.isArray(json)) {
+    return []
+  }
+  const stocks: TokenizedStock[] = []
+  for (const item of json) {
+    const record = asRecord(item)
+    const price = toNumber(record.current_price)
+    if (typeof record.id !== 'string' || price === undefined) {
+      continue
+    }
+    stocks.push({
+      change24h: toNumber(record.price_change_percentage_24h),
+      id: record.id,
+      imageUrl: typeof record.image === 'string' ? record.image : undefined,
+      marketCapUsd: toNumber(record.market_cap),
+      name: typeof record.name === 'string' ? record.name : 'Unknown',
+      priceUsd: price,
+      symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
+    })
+  }
+  return stocks
 }

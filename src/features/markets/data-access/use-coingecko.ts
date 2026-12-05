@@ -6,6 +6,7 @@ import {
   fetchTokenImages,
   fetchTokenInfo,
   fetchTokenPrices,
+  fetchTokenizedStocks,
   fetchTrendingPools,
 } from '@/features/markets/data-access/coingecko-client'
 import { $coingeckoBaseUrl } from '@/features/markets/data-access/coingecko-store'
@@ -39,6 +40,15 @@ export function useTrendingPools() {
   return useQuery({
     queryFn: async () => await fetchTrendingPools(baseUrl),
     queryKey: ['coingecko', 'trending-pools', baseUrl],
+    staleTime: 60_000,
+  })
+}
+
+export function useTokenizedStocks() {
+  const baseUrl = useCoingeckoBaseUrl()
+  return useQuery({
+    queryFn: async () => await fetchTokenizedStocks(baseUrl),
+    queryKey: ['coingecko', 'tokenized-stocks', baseUrl],
     staleTime: 60_000,
   })
 }
