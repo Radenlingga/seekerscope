@@ -3,3 +3,19 @@
 
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
+
+/* Solana brand identity: purple #9945FF accent, green #14F195 success. */
+@layer theme {
+  :root {
+    @variant light {
+      --accent: #9945ff;
+      --accent-foreground: #ffffff;
+      --success: #0d9d6c;
+    }
+    @variant dark {
+      --accent: #9945ff;
+      --accent-foreground: #ffffff;
+      --success: #14f195;
+    }
+  }
+}

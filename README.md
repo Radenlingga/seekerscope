@@ -15,8 +15,8 @@ Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): l
 ## What the app does
 
 - Wallet tab: connect and disconnect through Mobile Wallet Adapter, account card with the wallet's primary `.skr` domain and a "Seeker verified" badge when the wallet holds a Seeker Genesis Token, SOL balance, and a full portfolio card that reads every SPL and Token-2022 account from the chain and values it in USD.
-- Markets tab: check any Solana token by address and get its CoinGecko market data plus a plain-language liquidity verdict before trading, and a live list of the trending pools on Solana with price, 24h change, liquidity and volume.
-- Swap tab: swap SOL, USDC, USDT, JUP, BONK and WIF at the best route Jupiter finds across Solana DEXes, with live quotes, price impact, minimum received and a slippage selector. The swap transaction is built by Jupiter and signed and sent by the connected wallet through Mobile Wallet Adapter; SeekerScope never takes custody of funds. Mainnet only.
+- Markets tab: check any Solana token by address and get its CoinGecko market data plus a plain-language liquidity verdict before trading, and a live list of the trending pools on Solana with price, 24h change, liquidity and volume. Every token row shows its CoinGecko logo. Tapping a trending pool opens the Swap tab with that pool's base token preselected, so a trending token is one tap away from a trade.
+- Swap tab: swap SOL, USDC, USDT, JUP, BONK and WIF at the best route Jupiter finds across Solana DEXes, with live quotes, price impact, minimum received and a slippage selector. Any other token can be traded by pasting its mint address; its decimals are read from the mint account over RPC. The swap transaction is built by Jupiter and signed and sent by the connected wallet through Mobile Wallet Adapter; SeekerScope never takes custody of funds. Mainnet only.
 - Tools tab: sign in with Solana (SIWS), sign a message, sign a transaction, and sign and send a memo transaction with a fee check first.
 - Activity tab: recent transaction signatures for the connected account.
 - Settings: cluster switcher (devnet by default, mainnet supported), theme switcher, and the CoinGecko data source setting described below.
@@ -27,7 +27,8 @@ CoinGecko is the market data core of the app. Every price shown carries a "Price
 
 - `GET /simple/price` values the SOL balance and drives the 24h change figure.
 - `GET /simple/token_price/solana` values every SPL token in the connected wallet by mint address.
-- `GET /onchain/networks/solana/trending_pools` fills the trending pools list on the Markets tab.
+- `GET /onchain/networks/solana/trending_pools` fills the trending pools list on the Markets tab. Keyless, the app falls back to the public GeckoTerminal API (CoinGecko's DEX data service) for the same payload, and token logos come from `GET /onchain/networks/solana/tokens/multi/{addresses}` with the same GeckoTerminal fallback.
+- Portfolio prices are fetched per mint when the keyless public API rejects batched `token_price` requests (it currently allows one address per request), so unknown or devnet mints show as unpriced instead of failing the whole portfolio.
 - `GET /onchain/networks/solana/tokens/{address}` powers the token check (price, FDV, market cap, total pool reserves) when the app is configured with the Analyst proxy. Without a key that endpoint is not served, so the token check falls back to `GET /coins/solana/contract/{address}` and bases its liquidity verdict on market cap and 24h volume, saying so in the verdict text.
 
 The API key never ships in the app. The app stores only a base URL (Settings > CoinGecko). The default is the public CoinGecko API, which needs no key and is rate limited. For Analyst plan rates, run the included proxy on a machine you control; it injects the key server-side:

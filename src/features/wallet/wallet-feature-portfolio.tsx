@@ -4,15 +4,18 @@ import { Card } from 'heroui-native/card'
 import { Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { useSolanaPrice, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { useSolanaPrice, useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
+import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
+
+const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
 
 export function WalletFeaturePortfolio({ account }: { account: Account }) {
   const { cluster } = useAppCluster()
@@ -22,6 +25,7 @@ export function WalletFeaturePortfolio({ account }: { account: Account }) {
   const solPrice = useSolanaPrice()
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
   const tokenPrices = useTokenPrices(mints)
+  const tokenImages = useTokenImages([...mints, WRAPPED_SOL_MINT])
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -63,7 +67,10 @@ export function WalletFeaturePortfolio({ account }: { account: Account }) {
         </Text>
         {solAmount !== undefined ? (
           <View className="flex-row items-center justify-between">
-            <Text className="text-base text-neutral-900 dark:text-white">SOL</Text>
+            <View className="flex-row items-center gap-3">
+              <WalletUiTokenIcon imageUrl={tokenImages.data?.[WRAPPED_SOL_MINT]} label="SOL" />
+              <Text className="text-base text-neutral-900 dark:text-white">SOL</Text>
+            </View>
             <View className="items-end">
               <Text className="text-base text-neutral-900 dark:text-white">
                 {solValue !== undefined ? formatUsd(solValue) : '...'}
@@ -77,7 +84,10 @@ export function WalletFeaturePortfolio({ account }: { account: Account }) {
         ) : null}
         {rows.map((row) => (
           <View className="flex-row items-center justify-between" key={row.mint}>
-            <Text className="text-base text-neutral-900 dark:text-white">{ellipsify(row.mint)}</Text>
+            <View className="flex-row items-center gap-3">
+              <WalletUiTokenIcon imageUrl={tokenImages.data?.[row.mint]} label={row.mint} />
+              <Text className="text-base text-neutral-900 dark:text-white">{ellipsify(row.mint)}</Text>
+            </View>
             <View className="items-end">
               <Text className="text-base text-neutral-900 dark:text-white">
                 {row.value !== undefined ? formatUsd(row.value) : 'No price'}

@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useLocalSearchParams } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -10,6 +11,7 @@ import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { SOL_TOKEN, SWAP_TOKENS, type SwapToken } from '@/features/swap/data-access/jupiter-client'
 import { useJupiterQuote } from '@/features/swap/data-access/use-jupiter-quote'
+import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
@@ -39,7 +41,7 @@ function TokenChips({
             accessibilityRole="button"
             className={
               isSelected
-                ? 'rounded-full bg-emerald-600 px-3 py-1.5'
+                ? 'rounded-full bg-[#9945FF] px-3 py-1.5'
                 : 'rounded-full border border-neutral-300 px-3 py-1.5 dark:border-neutral-700'
             }
             key={token.mint}
@@ -60,28 +62,74 @@ export function SwapFeatureEntry() {
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const { account, connect } = wallet
+  const params = useLocalSearchParams<{ mint?: string; symbol?: string }>()
 
   const [inputToken, setInputToken] = useState<SwapToken>(SOL_TOKEN)
   const [outputToken, setOutputToken] = useState<SwapToken>(SWAP_TOKENS[1])
+  const [customToken, setCustomToken] = useState<SwapToken | undefined>(undefined)
+  const [pendingMint, setPendingMint] = useState<{ mint: string; symbol: string } | undefined>(undefined)
+  const [mintDraft, setMintDraft] = useState('')
   const [amountText, setAmountText] = useState('')
   const [slippageBps, setSlippageBps] = useState<number>(50)
   const [isSwapping, setIsSwapping] = useState(false)
   const [result, setResult] = useState<{ signature: string } | undefined>(undefined)
   const [swapError, setSwapError] = useState<string | undefined>(undefined)
 
+  const effectiveOutput = customToken ?? outputToken
   const isMainnet = cluster.id === 'solana:mainnet'
+
+  // A trending pool (or a pasted mint) arrives as a pending mint; once its
+  // decimals are read from the mint account it becomes the output token.
+  const mintDecimals = useMintDecimals(client, pendingMint?.mint)
+  useEffect(() => {
+    if (params.mint) {
+      setPendingMint({ mint: params.mint, symbol: params.symbol ?? 'TOKEN' })
+    }
+  }, [params.mint, params.symbol])
+  useEffect(() => {
+    if (pendingMint && mintDecimals.data !== undefined) {
+      setCustomToken({ decimals: mintDecimals.data, mint: pendingMint.mint, name: pendingMint.symbol, symbol: pendingMint.symbol })
+      setPendingMint(undefined)
+    }
+  }, [pendingMint, mintDecimals.data])
+
   const amount = useMemo(() => parseAmountToBaseUnits(amountText, inputToken.decimals), [amountText, inputToken])
   const quoteParams =
-    amount && inputToken.mint !== outputToken.mint
-      ? { amount, inputMint: inputToken.mint, outputMint: outputToken.mint, slippageBps }
+    amount && inputToken.mint !== effectiveOutput.mint
+      ? { amount, inputMint: inputToken.mint, outputMint: effectiveOutput.mint, slippageBps }
       : undefined
   const quote = useJupiterQuote(quoteParams)
 
   const flip = () => {
-    setInputToken(outputToken)
+    setInputToken(effectiveOutput)
     setOutputToken(inputToken)
+    setCustomToken(undefined)
     setResult(undefined)
     setSwapError(undefined)
+  }
+
+  const selectOutput = (token: SwapToken) => {
+    setCustomToken(undefined)
+    setOutputToken(token)
+    if (token.mint === inputToken.mint) {
+      setInputToken(effectiveOutput.mint === token.mint ? SOL_TOKEN : effectiveOutput)
+    }
+  }
+
+  const selectInput = (token: SwapToken) => {
+    setInputToken(token)
+    if (token.mint === effectiveOutput.mint) {
+      setCustomToken(undefined)
+      setOutputToken(inputToken)
+    }
+  }
+
+  const useCustomMint = () => {
+    const mint = mintDraft.trim()
+    if (mint.length >= 32) {
+      setPendingMint({ mint, symbol: ellipsify(mint, 4) })
+      setMintDraft('')
+    }
   }
 
   const onSwap = async () => {
@@ -133,15 +181,7 @@ export function SwapFeatureEntry() {
           ) : null}
 
           <Text className="text-sm font-semibold text-neutral-900 dark:text-white">You pay</Text>
-          <TokenChips
-            onSelect={(token) => {
-              setInputToken(token)
-              if (token.mint === outputToken.mint) {
-                setOutputToken(inputToken)
-              }
-            }}
-            selected={inputToken}
-          />
+          <TokenChips onSelect={selectInput} selected={inputToken} />
           <TextInput
             autoCapitalize="none"
             autoCorrect={false}
@@ -160,20 +200,44 @@ export function SwapFeatureEntry() {
           </View>
 
           <Text className="text-sm font-semibold text-neutral-900 dark:text-white">You receive</Text>
-          <TokenChips
-            onSelect={(token) => {
-              setOutputToken(token)
-              if (token.mint === inputToken.mint) {
-                setInputToken(outputToken)
-              }
-            }}
-            selected={outputToken}
-          />
+          <TokenChips onSelect={selectOutput} selected={effectiveOutput} />
+          {customToken ? (
+            <View className="flex-row items-center gap-2">
+              <View className="rounded-full bg-[#9945FF] px-3 py-1.5">
+                <Text className="text-sm font-bold text-white">{customToken.symbol}</Text>
+              </View>
+              <Text className="flex-1 text-xs text-neutral-500 dark:text-neutral-400">{ellipsify(customToken.mint, 8)}</Text>
+              <Pressable accessibilityRole="button" onPress={() => setCustomToken(undefined)}>
+                <Ionicons color={tintColor} name="close-circle-outline" size={20} />
+              </Pressable>
+            </View>
+          ) : null}
+          {pendingMint ? (
+            <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+              {mintDecimals.isError ? 'That mint could not be read on this cluster.' : 'Reading token decimals from the mint account...'}
+            </Text>
+          ) : null}
           <Text className="text-base text-neutral-900 dark:text-white">
             {quote.data
-              ? `≈ ${formatBaseUnits(quote.data.outAmount, outputToken.decimals)} ${outputToken.symbol}`
-              : `0 ${outputToken.symbol}`}
+              ? `≈ ${formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`
+              : `0 ${effectiveOutput.symbol}`}
           </Text>
+
+          <Text className="text-sm font-semibold text-neutral-900 dark:text-white">Trade any other token</Text>
+          <View className="flex-row gap-2">
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              className="flex-1 rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
+              onChangeText={setMintDraft}
+              placeholder="Paste a token mint address"
+              placeholderTextColor="#9CA3AF"
+              value={mintDraft}
+            />
+            <Button isDisabled={mintDraft.trim().length < 32} onPress={useCustomMint} variant="primary">
+              <Button.Label>Use</Button.Label>
+            </Button>
+          </View>
 
           <Text className="text-sm font-semibold text-neutral-900 dark:text-white">Slippage tolerance</Text>
           <View className="flex-row gap-2">
@@ -184,7 +248,7 @@ export function SwapFeatureEntry() {
                   accessibilityRole="button"
                   className={
                     isSelected
-                      ? 'rounded-full bg-emerald-600 px-3 py-1.5'
+                      ? 'rounded-full bg-[#9945FF] px-3 py-1.5'
                       : 'rounded-full border border-neutral-300 px-3 py-1.5 dark:border-neutral-700'
                   }
                   key={option.bps}
@@ -209,7 +273,7 @@ export function SwapFeatureEntry() {
               <View className="flex-row items-center justify-between">
                 <Text className="text-sm text-neutral-500 dark:text-neutral-400">Minimum received</Text>
                 <Text className="text-base text-neutral-900 dark:text-white">
-                  {formatBaseUnits(quote.data.otherAmountThreshold, outputToken.decimals)} {outputToken.symbol}
+                  {formatBaseUnits(quote.data.otherAmountThreshold, effectiveOutput.decimals)} {effectiveOutput.symbol}
                 </Text>
               </View>
               <View className="flex-row items-center justify-between">
@@ -240,7 +304,7 @@ export function SwapFeatureEntry() {
               onPress={onSwap}
               variant="primary"
             >
-              <Button.Label>{isSwapping ? 'Waiting for wallet...' : `Swap ${inputToken.symbol} to ${outputToken.symbol}`}</Button.Label>
+              <Button.Label>{isSwapping ? 'Waiting for wallet...' : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}</Button.Label>
             </Button>
           ) : (
             <WalletUiConnectButton connect={connect} size="lg">

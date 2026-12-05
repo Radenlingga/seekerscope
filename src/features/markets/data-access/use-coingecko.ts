@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import {
   fetchSolanaPrice,
+  fetchTokenImages,
   fetchTokenInfo,
   fetchTokenPrices,
   fetchTrendingPools,
@@ -39,6 +40,17 @@ export function useTrendingPools() {
     queryFn: async () => await fetchTrendingPools(baseUrl),
     queryKey: ['coingecko', 'trending-pools', baseUrl],
     staleTime: 60_000,
+  })
+}
+
+export function useTokenImages(mints: string[]) {
+  const baseUrl = useCoingeckoBaseUrl()
+  const sorted = [...new Set(mints)].sort()
+  return useQuery({
+    enabled: sorted.length > 0,
+    queryFn: async () => await fetchTokenImages(baseUrl, sorted),
+    queryKey: ['coingecko', 'token-images', baseUrl, sorted.join(',')],
+    staleTime: 3_600_000,
   })
 }
 

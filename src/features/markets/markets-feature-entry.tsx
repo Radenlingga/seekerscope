@@ -1,14 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { useState } from 'react'
-import { Text, TextInput, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
 
 import type { TokenInfo } from '@/features/markets/data-access/coingecko-client'
-import { useTokenInfo, useTrendingPools } from '@/features/markets/data-access/use-coingecko'
+import { useTokenImages, useTokenInfo, useTrendingPools } from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatCompactUsd, formatUsd } from '@/features/markets/util/format'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { formatError } from '@/features/wallet/util/format-error'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 
@@ -63,9 +65,12 @@ function TokenCheckResult({ address }: { address: string }) {
   const verdict = liquidityVerdict(info.data)
   return (
     <View className="gap-2">
-      <Text className="text-lg font-bold text-neutral-900 dark:text-white">
-        {info.data.name} ({info.data.symbol})
-      </Text>
+      <View className="flex-row items-center gap-3">
+        <WalletUiTokenIcon imageUrl={info.data.imageUrl} label={info.data.symbol} />
+        <Text className="text-lg font-bold text-neutral-900 dark:text-white">
+          {info.data.name} ({info.data.symbol})
+        </Text>
+      </View>
       <View className="flex-row items-center justify-between">
         <Text className="text-sm text-neutral-500 dark:text-neutral-400">Price</Text>
         <Text className="text-base text-neutral-900 dark:text-white">{formatUsd(info.data.priceUsd, 6)}</Text>
@@ -95,7 +100,11 @@ function TokenCheckResult({ address }: { address: string }) {
 
 export function MarketsFeatureEntry() {
   const { tintColor } = useTheme()
+  const router = useRouter()
   const trending = useTrendingPools()
+  const poolImages = useTokenImages(
+    (trending.data ?? []).map((pool) => pool.baseMint).filter((mint): mint is string => Boolean(mint)),
+  )
   const [draft, setDraft] = useState('')
   const [checkedAddress, setCheckedAddress] = useState<string | undefined>(undefined)
 
@@ -143,8 +152,21 @@ export function MarketsFeatureEntry() {
             <WalletUiStatusAlert description={formatError(trending.error)} status="danger" title="Could not load pools" />
           ) : (
             (trending.data ?? []).slice(0, 10).map((pool) => (
-              <View className="flex-row items-center justify-between" key={pool.id}>
-                <View className="flex-1 pr-3">
+              <Pressable
+                accessibilityRole="button"
+                className="flex-row items-center justify-between"
+                key={pool.id}
+                onPress={() =>
+                  pool.baseMint
+                    ? router.push({ params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' }, pathname: '/swap' })
+                    : undefined
+                }
+              >
+                <WalletUiTokenIcon
+                  imageUrl={pool.baseMint ? poolImages.data?.[pool.baseMint] : undefined}
+                  label={pool.baseSymbol ?? pool.name}
+                />
+                <View className="flex-1 pr-3 pl-3">
                   <Text className="text-base text-neutral-900 dark:text-white">{pool.name}</Text>
                   <Text className="text-sm text-neutral-500 dark:text-neutral-400">
                     Liquidity {formatCompactUsd(pool.reserveUsd)} · 24h volume {formatCompactUsd(pool.volume24hUsd)}
@@ -154,7 +176,8 @@ export function MarketsFeatureEntry() {
                   <Text className="text-base text-neutral-900 dark:text-white">{formatUsd(pool.priceUsd, 6)}</Text>
                   <Text className="text-sm text-neutral-500 dark:text-neutral-400">{formatChange(pool.change24h)}</Text>
                 </View>
-              </View>
+                <Ionicons color={tintColor} name="swap-horizontal-outline" size={18} style={{ marginLeft: 8 }} />
+              </Pressable>
             ))
           )}
         </Card.Body>

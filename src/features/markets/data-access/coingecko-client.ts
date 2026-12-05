@@ -9,6 +9,8 @@ export interface SimplePrice {
 }
 
 export interface TrendingPool {
+  baseMint?: string
+  baseSymbol?: string
   id: string
   name: string
   priceUsd: number
@@ -76,25 +78,50 @@ export async function fetchTokenPrices(
   if (mints.length === 0) {
     return {}
   }
-  const query = encodeURIComponent(mints.join(','))
-  const json = asRecord(
-    await getJson(
-      baseUrl,
-      `/simple/token_price/solana?contract_addresses=${query}&vs_currencies=usd&include_24hr_change=true`,
-    ),
-  )
-  const result: Record<string, SimplePrice> = {}
-  for (const mint of mints) {
-    const price = parseSimplePrice(json[mint])
-    if (price) {
-      result[mint] = price
+  // The Analyst proxy accepts a batch of addresses, but the keyless public
+  // API now allows only ONE contract address per request and answers 400 for
+  // batches. Try the batch first; on any failure, fall back to one request
+  // per mint and keep whatever prices come back, so a few unknown or devnet
+  // mints can never break the whole portfolio with an error banner.
+  try {
+    const query = encodeURIComponent(mints.join(','))
+    const json = asRecord(
+      await getJson(
+        baseUrl,
+        `/simple/token_price/solana?contract_addresses=${query}&vs_currencies=usd&include_24hr_change=true`,
+      ),
+    )
+    const result: Record<string, SimplePrice> = {}
+    for (const mint of mints) {
+      const price = parseSimplePrice(json[mint])
+      if (price) {
+        result[mint] = price
+      }
     }
+    return result
+  } catch {
+    const result: Record<string, SimplePrice> = {}
+    for (const mint of mints) {
+      try {
+        const json = asRecord(
+          await getJson(
+            baseUrl,
+            `/simple/token_price/solana?contract_addresses=${encodeURIComponent(mint)}&vs_currencies=usd&include_24hr_change=true`,
+          ),
+        )
+        const price = parseSimplePrice(json[mint])
+        if (price) {
+          result[mint] = price
+        }
+      } catch {
+        // No public price for this mint. Leave it unpriced.
+      }
+    }
+    return result
   }
-  return result
 }
 
-export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[]> {
-  const json = asRecord(await getJson(baseUrl, '/onchain/networks/solana/trending_pools?page=1'))
+function parseTrendingPools(json: Record<string, unknown>): TrendingPool[] {
   const data = Array.isArray(json.data) ? json.data : []
   const pools: TrendingPool[] = []
   for (const entry of data) {
@@ -102,16 +129,86 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
     const attributes = asRecord(record.attributes)
     const priceUsd = toNumber(attributes.base_token_price_usd) ?? 0
     const change = asRecord(attributes.price_change_percentage)
+    const relationships = asRecord(record.relationships)
+    const baseTokenId = asRecord(asRecord(relationships.base_token).data).id
+    const baseMint =
+      typeof baseTokenId === 'string' && baseTokenId.startsWith('solana_') ? baseTokenId.slice('solana_'.length) : undefined
+    const name = typeof attributes.name === 'string' ? attributes.name : 'Unknown pool'
     pools.push({
+      baseMint,
+      baseSymbol: name.split('/')[0]?.trim() || undefined,
       change24h: toNumber(change.h24),
       id: typeof record.id === 'string' ? record.id : String(pools.length),
-      name: typeof attributes.name === 'string' ? attributes.name : 'Unknown pool',
+      name,
       priceUsd,
       reserveUsd: toNumber(attributes.reserve_in_usd) ?? 0,
       volume24hUsd: toNumber(asRecord(attributes.volume_usd).h24) ?? 0,
     })
   }
   return pools
+}
+
+export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[]> {
+  // The onchain trending pools endpoint needs an API key (through the proxy).
+  // Keyless, fall back to the public GeckoTerminal API, which is CoinGecko's
+  // own DEX data service and serves the same payload shape without a key.
+  try {
+    const json = asRecord(await getJson(baseUrl, '/onchain/networks/solana/trending_pools?page=1'))
+    const pools = parseTrendingPools(json)
+    if (pools.length > 0) {
+      return pools
+    }
+    throw new Error('No pools returned')
+  } catch {
+    const response = await fetch('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', {
+      headers: { accept: 'application/json' },
+    })
+    if (!response.ok) {
+      throw new Error(`Trending pools request failed with status ${response.status}`)
+    }
+    return parseTrendingPools(asRecord(await response.json()))
+  }
+}
+
+export async function fetchTokenImages(
+  baseUrl: string,
+  mints: string[],
+): Promise<Record<string, string>> {
+  if (mints.length === 0) {
+    return {}
+  }
+  // Token logos come from the onchain multi-token endpoint (proxy) or, keyless,
+  // from GeckoTerminal, which serves the same payload with CoinGecko CDN image
+  // URLs. Missing images are not an error: the UI falls back to initials.
+  const parse = (json: Record<string, unknown>): Record<string, string> => {
+    const result: Record<string, string> = {}
+    const data = Array.isArray(json.data) ? json.data : []
+    for (const entry of data) {
+      const attributes = asRecord(asRecord(entry).attributes)
+      const address = attributes.address
+      const imageUrl = attributes.image_url
+      if (typeof address === 'string' && typeof imageUrl === 'string' && imageUrl.length > 0) {
+        result[address] = imageUrl
+      }
+    }
+    return result
+  }
+  const csv = mints.join(',')
+  try {
+    return parse(asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/multi/${csv}`)))
+  } catch {
+    try {
+      const response = await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
+        headers: { accept: 'application/json' },
+      })
+      if (!response.ok) {
+        return {}
+      }
+      return parse(asRecord(await response.json()))
+    } catch {
+      return {}
+    }
+  }
 }
 
 export async function fetchTokenInfo(baseUrl: string, tokenAddress: string): Promise<TokenInfo> {
