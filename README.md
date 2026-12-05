@@ -8,7 +8,7 @@ Built for the Long Tail hackathon (CoinGecko API x Superteam), Seeker Mobile App
 
 Download the installable APK from the GitHub release of this repository and install it on a Seeker, any Android device, or an emulator. The wallet flow works with a real wallet app (Phantom, Solflare, Backpack) or with the Solana Mobile Fake Wallet on an emulator.
 
-APK: direct download from the v1.1.0 release of this repository: https://github.com/Radenlingga/seekerscope/releases/download/v1.1.0/seekerscope-release.apk (file `seekerscope-release.apk`, 149,137,910 bytes, SHA-256 f828493af312ba771e73bebafcae5dff9e2dedacee2260f261160b665c865006).
+APK: direct download from the v1.2.0 release of this repository: https://github.com/Radenlingga/seekerscope/releases/download/v1.2.0/seekerscope-release.apk (file `seekerscope-release.apk`, 149,157,390 bytes, SHA-256 9cc33208f3d6968ca857233ecd197188b1952167a9dfb5dad091bbd3a4f5795b).
 
 Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): linked in the Releases section and in the hackathon submission.
 
