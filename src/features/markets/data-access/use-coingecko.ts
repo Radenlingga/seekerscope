@@ -6,6 +6,7 @@ import {
   fetchTokenImages,
   fetchTokenInfo,
   fetchTokenPrices,
+  fetchTokenizedCommodities,
   fetchTokenizedStocks,
   fetchTrendingPools,
 } from '@/features/markets/data-access/coingecko-client'
@@ -49,6 +50,15 @@ export function useTokenizedStocks() {
   return useQuery({
     queryFn: async () => await fetchTokenizedStocks(baseUrl),
     queryKey: ['coingecko', 'tokenized-stocks', baseUrl],
+    staleTime: 60_000,
+  })
+}
+
+export function useTokenizedCommodities() {
+  const baseUrl = useCoingeckoBaseUrl()
+  return useQuery({
+    queryFn: async () => await fetchTokenizedCommodities(baseUrl),
+    queryKey: ['coingecko', 'tokenized-commodities', baseUrl],
     staleTime: 60_000,
   })
 }

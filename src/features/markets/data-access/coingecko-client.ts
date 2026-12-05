@@ -40,6 +40,7 @@ export interface TokenizedStock {
   name: string
   priceUsd: number
   symbol: string
+  volume24hUsd?: number
 }
 
 async function getJson(baseUrl: string, path: string): Promise<unknown> {
@@ -302,7 +303,39 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
       name: typeof record.name === 'string' ? record.name : 'Unknown',
       priceUsd: price,
       symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
+      volume24hUsd: toNumber(record.total_volume),
     })
   }
   return stocks
+}
+
+// Tokenized commodities: gold and silver that trade as tokens, priced by
+// CoinGecko. Fixed id list of the liquid ones, verified live.
+export async function fetchTokenizedCommodities(baseUrl: string): Promise<TokenizedStock[]> {
+  const json = await getJson(
+    baseUrl,
+    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold&price_change_percentage=24h',
+  )
+  if (!Array.isArray(json)) {
+    return []
+  }
+  const commodities: TokenizedStock[] = []
+  for (const item of json) {
+    const record = asRecord(item)
+    const price = toNumber(record.current_price)
+    if (typeof record.id !== 'string' || price === undefined) {
+      continue
+    }
+    commodities.push({
+      change24h: toNumber(record.price_change_percentage_24h),
+      id: record.id,
+      imageUrl: typeof record.image === 'string' ? record.image : undefined,
+      marketCapUsd: toNumber(record.market_cap),
+      name: typeof record.name === 'string' ? record.name : 'Unknown',
+      priceUsd: price,
+      symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
+      volume24hUsd: toNumber(record.total_volume),
+    })
+  }
+  return commodities
 }
