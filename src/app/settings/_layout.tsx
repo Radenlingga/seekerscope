@@ -41,6 +41,20 @@ export default function SettingsLayout() {
           title: 'Cluster',
         }}
       />
+      <Stack.Screen
+        name="coingecko"
+        options={{
+          headerTitle: () => (
+            <ShellUiHeaderTitle
+              foregroundColor={foregroundColor}
+              icon="analytics-outline"
+              tintColor={tintColor}
+              title="CoinGecko"
+            />
+          ),
+          title: 'CoinGecko',
+        }}
+      />
     </Stack>
   )
 }

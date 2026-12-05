@@ -1,63 +1,87 @@
-# seekerscope
+# SeekerScope
 
-This is an [Expo](https://expo.dev) development-client app template for Solana Mobile wallets. It uses
-[@solana/kit](https://www.solanakit.com/) and [@wallet-ui/react-native-kit](https://wallet-ui.dev/) to connect to a
-mobile wallet, read account state, and run example wallet actions.
+SeekerScope is a native Android wallet companion for Solana Seeker. Connect a wallet with Mobile Wallet Adapter, see the full portfolio valued in USD with CoinGecko data, check any Solana token before you trade it, and follow the trending pools on Solana, all from one app built for the Seeker home screen.
 
-## Technologies
+Built for the Long Tail hackathon (CoinGecko API x Superteam), Seeker Mobile Apps track. The project was created from scratch during the hackathon build window (December 2026), starting from the official Solana Mobile Expo template (`expo-kit-wallet`).
 
-- [@solana/kit](https://www.solanakit.com/)
-- [@wallet-ui/react-native-kit](https://wallet-ui.dev/)
-- [Expo](https://expo.dev)
-- [HeroUI Native](https://heroui.com/docs/native)
-- [Uniwind](https://uniwind.dev/) (Tailwind CSS for React Native)
+## Install the app
 
-## Included wallet flows
+Download the installable APK from the GitHub release of this repository and install it on a Seeker, any Android device, or an emulator. The wallet flow works with a real wallet app (Phantom, Solflare, Backpack) or with the Solana Mobile Fake Wallet on an emulator.
 
-- Connect and disconnect a mobile wallet.
-- Read the connected account balance and recent activity for the selected cluster.
-- Show the connected wallet's primary `.skr` domain and a "Seeker verified" badge when it holds a Seeker Genesis Token.
-- Sign a message with the connected account.
-- Sign a memo transaction.
-- Sign a Solana Sign-In payload.
-- Sign and submit a memo transaction after checking the connected account can pay the transaction fee.
+APK: see the Releases section of this repository (file `seekerscope-release.apk`).
 
-## Get started
+Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): linked in the Releases section and in the hackathon submission.
 
-1. Install dependencies.
+## What the app does
 
-   ```bash
-   npm install
-   ```
+- Wallet tab: connect and disconnect through Mobile Wallet Adapter, account card with the wallet's primary `.skr` domain and a "Seeker verified" badge when the wallet holds a Seeker Genesis Token, SOL balance, and a full portfolio card that reads every SPL and Token-2022 account from the chain and values it in USD.
+- Markets tab: check any Solana token by address and get its CoinGecko market data plus a plain-language liquidity verdict before trading, and a live list of the trending pools on Solana with price, 24h change, liquidity and volume.
+- Tools tab: sign in with Solana (SIWS), sign a message, sign a transaction, and sign and send a memo transaction with a fee check first.
+- Activity tab: recent transaction signatures for the connected account.
+- Settings: cluster switcher (devnet by default, mainnet supported), theme switcher, and the CoinGecko data source setting described below.
 
-2. Build and run the Android development client.
+## How CoinGecko API is used
 
-   ```bash
-   npm run android
-   ```
+CoinGecko is the market data core of the app. Every price shown carries a "Prices by CoinGecko" / "Market data by CoinGecko" attribution in the UI.
 
-This template depends on native modules and `expo-dev-client`, so use a development build instead of Expo Go.
+- `GET /simple/price` values the SOL balance and drives the 24h change figure.
+- `GET /simple/token_price/solana` values every SPL token in the connected wallet by mint address.
+- `GET /onchain/networks/solana/trending_pools` fills the trending pools list on the Markets tab.
+- `GET /onchain/networks/solana/tokens/{address}` powers the token check (price, FDV, market cap, total pool reserves) when the app is configured with the Analyst proxy. Without a key that endpoint is not served, so the token check falls back to `GET /coins/solana/contract/{address}` and bases its liquidity verdict on market cap and 24h volume, saying so in the verdict text.
 
-You can start developing by editing the files inside the `src` directory. Expo Router routes live in `src/app`, and
-feature code lives in `src/features`.
+The API key never ships in the app. The app stores only a base URL (Settings > CoinGecko). The default is the public CoinGecko API, which needs no key and is rate limited. For Analyst plan rates, run the included proxy on a machine you control; it injects the key server-side:
 
-## Wallet and network notes
+```bash
+cp .env.example .env   # fill in COINGECKO_API_KEY
+node proxy/server.mjs  # listens on PORT, default 8787
+```
 
-- Devnet and Testnet have default RPC URLs. Localhost and Mainnet are disabled until you add an RPC URL in
-  Settings > Cluster.
-- The `.skr` domain and Seeker Genesis Token lookups always read from mainnet through the public
-  `https://api.mainnet-beta.solana.com` RPC, whichever cluster is selected.
-- The app asks the selected mobile wallet to approve connection, message signing, sign-in, transaction signing, and
-  transaction submission requests.
-- The sign-and-send demo creates a Memo Program transaction with the text entered in the app. It checks the wallet
-  balance for the estimated fee before submitting.
+Then set the app base URL to `http://<that-machine>:8787` in Settings > CoinGecko.
 
-## Learn more
+## How Solana Mobile is used
 
-To learn more about developing your project with Expo, look at the following resources:
+- Scaffolded with the official Solana Mobile template flow (`npx solana-mobile@latest create`, template `expo-kit-wallet`), a native Expo / React Native Android app. It is not a wrapped web app.
+- Mobile Wallet Adapter (through `@wallet-ui/react-native-kit`) handles connect, disconnect, sign-in, message signing, transaction signing and sign-and-send. Judges can install the APK and run the full connect and sign flow with the Fake Wallet.
+- Seeker-specific features: the account card resolves the wallet's primary `.skr` domain with `@solana-mobile/skr-domain` and shows a "Seeker verified" badge when the wallet holds a Seeker Genesis Token, checked with `@solana-mobile/skr-genesis-token`.
+- Solana Kit (`@solana/kit`) reads balances, token accounts and activity directly from the selected cluster RPC. Devnet and mainnet both work.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Solana documentation](https://solana.com/docs): Learn how to build on Solana.
-- [Solana Kit documentation](https://www.solanakit.com/): Learn how to use the JavaScript SDK for Solana.
-- [Uniwind documentation](https://uniwind.dev/): Learn how to style your app with Tailwind CSS.
-- [Wallet UI documentation](https://wallet-ui.dev/): Learn how to build wallet-enabled Solana apps on web and mobile.
+## Screenshots
+
+Screenshots are in the `docs/screenshots/` folder of this repository and attached to the GitHub release:
+
+1. Wallet tab with the portfolio card valued by CoinGecko.
+2. Markets tab with the token check result and liquidity verdict.
+3. Trending pools on Solana.
+4. Tools tab with the sign message flow.
+
+## Setup for development
+
+Prerequisites: Node 20+, JDK 17, Android SDK platform 35 and build-tools 35.
+
+```bash
+npm install
+cp .env.example .env        # only needed for the optional proxy
+npx expo prebuild -p android
+cd android && ./gradlew assembleRelease
+# APK lands in android/app/build/outputs/apk/release/app-release.apk
+```
+
+Run on a device or emulator during development:
+
+```bash
+npm run dev                 # Expo dev client
+npm run android             # build and launch on a connected device or emulator
+```
+
+## Project layout
+
+- `src/features/wallet/` wallet connection, balance, portfolio and activity.
+- `src/features/markets/` CoinGecko client, data hooks, token check and trending pools.
+- `src/features/tools/` sign-in, sign message, sign transaction, sign and send.
+- `src/features/cluster/` cluster store and RPC client.
+- `src/features/settings/` cluster and CoinGecko source settings.
+- `proxy/server.mjs` the key-holding CoinGecko proxy (plain Node, no dependencies).
+
+## License
+
+MIT. SeekerScope is an independent project and is not affiliated with Solana Mobile, CoinGecko or Superteam. The starting template is credited to Solana Mobile.

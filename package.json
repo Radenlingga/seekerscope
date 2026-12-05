@@ -15,8 +15,8 @@
     "start": "expo start",
     "web": "expo start --web"
   },
-  "displayName": "Seekerscope example",
-  "description": "A Solana mobile app template with Expo, React Native, Solana Kit, Mobile Wallet Adapter actions, and Uniwind.",
+  "displayName": "SeekerScope",
+  "description": "A Solana wallet companion for Seeker: connect with Mobile Wallet Adapter, see your portfolio valued with CoinGecko data, check any token before you trade, and follow trending Solana pools.",
   "usecase": "Mobile",
   "keywords": [
     "expo",
@@ -29,7 +29,7 @@
     "wallet-ui"
   ],
   "main": "./index.js",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "dependencies": {
     "@expo/metro-runtime": "~58.0.15",
     "@expo/vector-icons": "^15.0.2",

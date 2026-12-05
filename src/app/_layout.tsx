@@ -40,6 +40,15 @@ function AppTabs() {
         }}
       />
       <Tabs.Screen
+        name="markets"
+        options={{
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons color={color as string} name={focused ? 'pulse' : 'pulse-outline'} size={size} />
+          ),
+          title: 'Markets',
+        }}
+      />
+      <Tabs.Screen
         name="tools"
         options={{
           tabBarIcon: ({ color, focused, size }) => (

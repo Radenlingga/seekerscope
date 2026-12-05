@@ -29,6 +29,20 @@ export function SettingsFeatureEntry() {
             </Card>
           </Pressable>
         </Link>
+        <Link asChild href="/settings/coingecko">
+          <Pressable accessibilityRole="button">
+            <Card className="gap-2 p-5">
+              <View className="flex-row items-center gap-2">
+                <Ionicons color={tintColor} name="analytics-outline" size={22} />
+                <Card.Title className="flex-1 text-xl font-bold">CoinGecko</Card.Title>
+                <Ionicons color={tintColor} name="chevron-forward" size={18} />
+              </View>
+              <Card.Description className="leading-relaxed">
+                Market data source. The API key never lives in the app.
+              </Card.Description>
+            </Card>
+          </Pressable>
+        </Link>
         <ShellUiThemeSwitcher />
       </View>
       <Text className="w-full py-3 text-center text-muted">{`${appName} v${appVersion}`}</Text>
