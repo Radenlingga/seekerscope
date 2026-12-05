@@ -8,7 +8,7 @@ Built for the Long Tail hackathon (CoinGecko API x Superteam), Seeker Mobile App
 
 Download the installable APK from the GitHub release of this repository and install it on a Seeker, any Android device, or an emulator. The wallet flow works with a real wallet app (Phantom, Solflare, Backpack) or with the Solana Mobile Fake Wallet on an emulator.
 
-APK: direct download from the v1.2.0 release of this repository: https://github.com/Radenlingga/seekerscope/releases/download/v1.2.0/seekerscope-release.apk (file `seekerscope-release.apk`, 149,157,390 bytes, SHA-256 9cc33208f3d6968ca857233ecd197188b1952167a9dfb5dad091bbd3a4f5795b).
+APK: direct download from the v1.3.0 release of this repository: https://github.com/Radenlingga/seekerscope/releases/download/v1.3.0/seekerscope-release.apk (file `seekerscope-release.apk`, 149,172,706 bytes, SHA-256 8cc966311c8061f097e6c9bdb13cb0ac2c153e7e4358392995b060ab9a09d9c2).
 
 Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): linked in the Releases section and in the hackathon submission.
 
@@ -19,7 +19,8 @@ Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): l
 - Swap tab: swap SOL, USDC, USDT, JUP, BONK and WIF at the best route Jupiter finds across Solana DEXes, with live quotes, price impact, minimum received and a slippage selector. Any other token can be traded by pasting its mint address; its decimals are read from the mint account over RPC. The swap transaction is built by Jupiter and signed and sent by the connected wallet through Mobile Wallet Adapter; SeekerScope never takes custody of funds. Mainnet only.
 - Tools tab: sign in with Solana (SIWS), sign a message, sign a transaction, and sign and send a memo transaction with a fee check first.
 - Activity tab: recent transaction signatures for the connected account.
-- Settings: cluster switcher (devnet by default, mainnet supported), theme switcher, and the CoinGecko data source setting described below.
+- Settings: cluster switcher (devnet by default, mainnet supported), theme switcher, a language setting (English and Bahasa Indonesia, applied across the whole app), and the CoinGecko data source setting described below.
+- Interface: the app follows the approved demo layout exactly: demo-style Wallet screen (big total, connected wallet card, quick actions), exchange-style Markets menu, and a clean Swap screen, in a dark Solana theme with an animated opening screen.
 
 ## How CoinGecko API is used
 
