@@ -6,7 +6,7 @@ export type Theme = 'dark' | 'light' | 'system'
 export type ThemeOption = { label: string; name: Theme }
 
 const ACTIVE_TINT = '#9945FF'
-const BG_DARK = '#000000'
+const BG_DARK = '#060608'
 const BG_LIGHT = '#FFFFFF'
 const FG_DARK = '#FAFAFA'
 const FG_LIGHT = '#111827'

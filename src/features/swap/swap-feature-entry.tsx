@@ -8,6 +8,7 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { SOL_TOKEN, SWAP_TOKENS, type SwapToken } from '@/features/swap/data-access/jupiter-client'
 import { useJupiterQuote } from '@/features/swap/data-access/use-jupiter-quote'
@@ -299,13 +300,12 @@ export function SwapFeatureEntry() {
           ) : null}
 
           {account ? (
-            <Button
-              isDisabled={!quote.data || !isMainnet || isSwapping}
+            <ShellUiGradientButton
+              disabled={!quote.data || !isMainnet || isSwapping}
               onPress={onSwap}
-              variant="primary"
             >
-              <Button.Label>{isSwapping ? 'Waiting for wallet...' : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}</Button.Label>
-            </Button>
+              {isSwapping ? 'Waiting for wallet...' : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
+            </ShellUiGradientButton>
           ) : (
             <WalletUiConnectButton connect={connect} size="lg">
               Connect Wallet

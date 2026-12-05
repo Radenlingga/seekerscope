@@ -4,7 +4,9 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* Solana brand identity: purple #9945FF accent, green #14F195 success. */
+/* Solana brand identity: purple #9945FF accent, green #14F195 success.
+   Dibs-style surfaces in dark mode: near-black background, dark rounded
+   cards, hairline borders a step lighter than the cards. */
 @layer theme {
   :root {
     @variant light {
@@ -16,6 +18,12 @@
       --accent: #9945ff;
       --accent-foreground: #ffffff;
       --success: #14f195;
+      --background: #060608;
+      --surface: #121218;
+      --surface-secondary: #1a1a22;
+      --surface-tertiary: #23232e;
+      --border: #23232e;
+      --separator: #23232e;
     }
   }
 }
