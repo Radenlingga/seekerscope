@@ -4,13 +4,16 @@ import { Link } from 'expo-router'
 import { Card } from 'heroui-native/card'
 import { Pressable, Text, View } from 'react-native'
 
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { ShellUiLanguageSwitcher } from '@/features/shell/ui/shell-ui-language-switcher'
 import { ShellUiThemeSwitcher } from '@/features/shell/ui/shell-ui-theme-switcher'
 import packageJson from '../../../package.json'
 
 export function SettingsFeatureEntry() {
   const { tintColor } = useTheme()
+  const { t } = useLanguage()
   const appName = Constants.expoConfig?.name ?? 'Seekerscope'
   const appVersion = packageJson.version
 
@@ -25,7 +28,7 @@ export function SettingsFeatureEntry() {
                 <Card.Title className="flex-1 text-xl font-bold">Cluster</Card.Title>
                 <Ionicons color={tintColor} name="chevron-forward" size={18} />
               </View>
-              <Card.Description className="leading-relaxed">RPC and wallet authorization target.</Card.Description>
+              <Card.Description className="leading-relaxed">{t('settings.clusterDesc')}</Card.Description>
             </Card>
           </Pressable>
         </Link>
@@ -37,12 +40,11 @@ export function SettingsFeatureEntry() {
                 <Card.Title className="flex-1 text-xl font-bold">CoinGecko</Card.Title>
                 <Ionicons color={tintColor} name="chevron-forward" size={18} />
               </View>
-              <Card.Description className="leading-relaxed">
-                Market data source. The API key never lives in the app.
-              </Card.Description>
+              <Card.Description className="leading-relaxed">{t('settings.coingeckoDesc')}</Card.Description>
             </Card>
           </Pressable>
         </Link>
+        <ShellUiLanguageSwitcher />
         <ShellUiThemeSwitcher />
       </View>
       <Text className="w-full py-3 text-center text-muted">{`${appName} v${appVersion}`}</Text>

@@ -2,11 +2,11 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useLocalSearchParams } from 'expo-router'
 import { Button } from 'heroui-native/button'
-import { Card } from 'heroui-native/card'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -25,6 +25,8 @@ const SLIPPAGE_OPTIONS = [
   { bps: 100, label: '1%' },
   { bps: 300, label: '3%' },
 ] as const
+
+const SURFACE_CLASS = 'gap-3 rounded-3xl bg-neutral-100 p-4 dark:bg-[#121218]'
 
 function TokenChips({
   onSelect,
@@ -58,8 +60,18 @@ function TokenChips({
   )
 }
 
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View className="flex-row items-center justify-between">
+      <Text className="text-sm text-neutral-500 dark:text-neutral-400">{label}</Text>
+      <Text className="text-sm font-semibold text-neutral-900 dark:text-white">{value}</Text>
+    </View>
+  )
+}
+
 export function SwapFeatureEntry() {
   const { tintColor } = useTheme()
+  const { t } = useLanguage()
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const { account, connect } = wallet
@@ -159,172 +171,175 @@ export function SwapFeatureEntry() {
   const routeLabels = quote.data
     ? [...new Set(quote.data.routePlan.map((step) => step.swapInfo.label).filter(Boolean))].join(', ')
     : ''
+  const rateText = quote.data
+    ? `1 ${inputToken.symbol} = ${(
+        Number(formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals).replace(/,/g, '')) /
+        Number(formatBaseUnits(quote.data.inAmount, inputToken.decimals).replace(/,/g, ''))
+      ).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${effectiveOutput.symbol}`
+    : undefined
 
   return (
     <ShellUiPage>
-      <Card className="w-full gap-3 p-4">
-        <Card.Body className="gap-3">
+      <View className="w-full px-1">
+        <Text className="text-3xl font-bold text-neutral-900 dark:text-white">{t('swap.title')}</Text>
+        <Text className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+          {t('swap.subtitle')}
+        </Text>
+      </View>
+
+      {!isMainnet ? (
+        <WalletUiStatusAlert
+          description={t('swap.mainnetDesc')}
+          status="danger"
+          title={t('swap.mainnetTitle')}
+        />
+      ) : null}
+
+      <View className={`w-full ${SURFACE_CLASS}`}>
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('swap.youPay')}</Text>
+        <TokenChips onSelect={selectInput} selected={inputToken} />
+        <TextInput
+          autoCapitalize="none"
+          autoCorrect={false}
+          className="py-1 text-3xl font-bold text-neutral-900 dark:text-white"
+          keyboardType="decimal-pad"
+          onChangeText={setAmountText}
+          placeholder="0.0"
+          placeholderTextColor="#52525B"
+          value={amountText}
+        />
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{inputToken.symbol}</Text>
+      </View>
+
+      <View className="items-center">
+        <Pressable
+          accessibilityRole="button"
+          className="rounded-full border border-neutral-300 bg-white p-2.5 dark:border-neutral-700 dark:bg-[#1A1A22]"
+          onPress={flip}
+        >
+          <Ionicons color={tintColor} name="swap-vertical" size={20} />
+        </Pressable>
+      </View>
+
+      <View className={`w-full ${SURFACE_CLASS}`}>
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('swap.youReceive')}</Text>
+        <TokenChips onSelect={selectOutput} selected={effectiveOutput} />
+        {customToken ? (
           <View className="flex-row items-center gap-2">
-            <Ionicons color={tintColor} name="swap-horizontal-outline" size={22} />
-            <Card.Title className="flex-1 text-xl font-bold">Swap</Card.Title>
+            <View className="rounded-full bg-[#9945FF] px-3 py-1.5">
+              <Text className="text-sm font-bold text-white">{customToken.symbol}</Text>
+            </View>
+            <Text className="flex-1 text-xs text-neutral-500 dark:text-neutral-400">{ellipsify(customToken.mint, 8)}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setCustomToken(undefined)}>
+              <Ionicons color={tintColor} name="close-circle-outline" size={20} />
+            </Pressable>
           </View>
-          <Card.Description className="leading-relaxed">
-            Trade tokens at the best route Jupiter finds across Solana DEXes. Quotes refresh automatically and the
-            swap is signed and sent by your wallet through Mobile Wallet Adapter.
-          </Card.Description>
+        ) : null}
+        {pendingMint ? (
+          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+            {mintDecimals.isError ? 'That mint could not be read on this cluster.' : 'Reading token decimals from the mint account...'}
+          </Text>
+        ) : null}
+        <Text className="py-1 text-3xl font-bold text-neutral-900 dark:text-white">
+          {quote.data ? formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals) : '0'}
+        </Text>
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('swap.estimated')} {effectiveOutput.symbol}</Text>
+      </View>
 
-          {!isMainnet ? (
-            <WalletUiStatusAlert
-              description="Jupiter routes swaps on mainnet only. Switch the cluster to Mainnet to trade."
-              status="danger"
-              title="Mainnet required"
-            />
-          ) : null}
-
-          <Text className="text-sm font-semibold text-neutral-900 dark:text-white">You pay</Text>
-          <TokenChips onSelect={selectInput} selected={inputToken} />
+      <View className="w-full gap-2 px-1">
+        <Text className="text-sm font-semibold text-neutral-900 dark:text-white">{t('swap.tradeAny')}</Text>
+        <View className="flex-row gap-2">
           <TextInput
             autoCapitalize="none"
             autoCorrect={false}
-            className="rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
-            keyboardType="decimal-pad"
-            onChangeText={setAmountText}
-            placeholder={`Amount in ${inputToken.symbol}`}
+            className="flex-1 rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
+            onChangeText={setMintDraft}
+            placeholder={t('swap.pasteMint')}
             placeholderTextColor="#9CA3AF"
-            value={amountText}
+            value={mintDraft}
           />
+          <Button isDisabled={mintDraft.trim().length < 32} onPress={useCustomMint} variant="primary">
+            <Button.Label>{t('swap.use')}</Button.Label>
+          </Button>
+        </View>
+      </View>
 
-          <View className="items-center">
-            <Pressable accessibilityRole="button" className="rounded-full border border-neutral-300 p-2 dark:border-neutral-700" onPress={flip}>
-              <Ionicons color={tintColor} name="swap-vertical" size={20} />
-            </Pressable>
-          </View>
-
-          <Text className="text-sm font-semibold text-neutral-900 dark:text-white">You receive</Text>
-          <TokenChips onSelect={selectOutput} selected={effectiveOutput} />
-          {customToken ? (
-            <View className="flex-row items-center gap-2">
-              <View className="rounded-full bg-[#9945FF] px-3 py-1.5">
-                <Text className="text-sm font-bold text-white">{customToken.symbol}</Text>
-              </View>
-              <Text className="flex-1 text-xs text-neutral-500 dark:text-neutral-400">{ellipsify(customToken.mint, 8)}</Text>
-              <Pressable accessibilityRole="button" onPress={() => setCustomToken(undefined)}>
-                <Ionicons color={tintColor} name="close-circle-outline" size={20} />
-              </Pressable>
-            </View>
-          ) : null}
-          {pendingMint ? (
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-              {mintDecimals.isError ? 'That mint could not be read on this cluster.' : 'Reading token decimals from the mint account...'}
-            </Text>
-          ) : null}
-          <Text className="text-base text-neutral-900 dark:text-white">
-            {quote.data
-              ? `≈ ${formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`
-              : `0 ${effectiveOutput.symbol}`}
-          </Text>
-
-          <Text className="text-sm font-semibold text-neutral-900 dark:text-white">Trade any other token</Text>
-          <View className="flex-row gap-2">
-            <TextInput
-              autoCapitalize="none"
-              autoCorrect={false}
-              className="flex-1 rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
-              onChangeText={setMintDraft}
-              placeholder="Paste a token mint address"
-              placeholderTextColor="#9CA3AF"
-              value={mintDraft}
-            />
-            <Button isDisabled={mintDraft.trim().length < 32} onPress={useCustomMint} variant="primary">
-              <Button.Label>Use</Button.Label>
-            </Button>
-          </View>
-
-          <Text className="text-sm font-semibold text-neutral-900 dark:text-white">Slippage tolerance</Text>
-          <View className="flex-row gap-2">
-            {SLIPPAGE_OPTIONS.map((option) => {
-              const isSelected = option.bps === slippageBps
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  className={
-                    isSelected
-                      ? 'rounded-full bg-[#9945FF] px-3 py-1.5'
-                      : 'rounded-full border border-neutral-300 px-3 py-1.5 dark:border-neutral-700'
-                  }
-                  key={option.bps}
-                  onPress={() => setSlippageBps(option.bps)}
-                >
-                  <Text className={isSelected ? 'text-sm font-bold text-white' : 'text-sm text-neutral-900 dark:text-white'}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
-
-          {quoteParams && quote.isPending ? (
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400">Fetching the best route from Jupiter...</Text>
-          ) : null}
-          {quoteParams && quote.isError ? (
-            <WalletUiStatusAlert description={formatError(quote.error)} status="danger" title="No route found" />
-          ) : null}
-          {quote.data ? (
-            <View className="gap-1">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">Minimum received</Text>
-                <Text className="text-base text-neutral-900 dark:text-white">
-                  {formatBaseUnits(quote.data.otherAmountThreshold, effectiveOutput.decimals)} {effectiveOutput.symbol}
-                </Text>
-              </View>
-              <View className="flex-row items-center justify-between">
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">Price impact</Text>
-                <Text className="text-base text-neutral-900 dark:text-white">
-                  {priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : 'Unknown'}
-                </Text>
-              </View>
-              {routeLabels ? (
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-sm text-neutral-500 dark:text-neutral-400">Route</Text>
-                  <Text className="text-base text-neutral-900 dark:text-white">{routeLabels}</Text>
-                </View>
-              ) : null}
-              {priceImpact !== undefined && priceImpact > 3 ? (
-                <WalletUiStatusAlert
-                  description="This trade moves the pool price a lot. Consider a smaller amount."
-                  status="danger"
-                  title="High price impact"
-                />
-              ) : null}
-            </View>
-          ) : null}
-
-          {account ? (
-            <ShellUiGradientButton
-              disabled={!quote.data || !isMainnet || isSwapping}
-              onPress={onSwap}
+      <View className="w-full flex-row items-center gap-2 px-1">
+        <Text className="mr-1 text-sm text-neutral-500 dark:text-neutral-400">{t('swap.slippage')}</Text>
+        {SLIPPAGE_OPTIONS.map((option) => {
+          const isSelected = option.bps === slippageBps
+          return (
+            <Pressable
+              accessibilityRole="button"
+              className={
+                isSelected
+                  ? 'rounded-full bg-[#9945FF] px-3 py-1.5'
+                  : 'rounded-full border border-neutral-300 px-3 py-1.5 dark:border-neutral-700'
+              }
+              key={option.bps}
+              onPress={() => setSlippageBps(option.bps)}
             >
-              {isSwapping ? 'Waiting for wallet...' : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
-            </ShellUiGradientButton>
-          ) : (
-            <WalletUiConnectButton connect={connect} size="lg">
-              Connect Wallet
-            </WalletUiConnectButton>
-          )}
+              <Text className={isSelected ? 'text-sm font-bold text-white' : 'text-sm text-neutral-900 dark:text-white'}>
+                {option.label}
+              </Text>
+            </Pressable>
+          )
+        })}
+      </View>
 
-          {swapError ? <WalletUiStatusAlert description={swapError} status="danger" title="Swap failed" /> : null}
-          {result ? (
+      {quoteParams && quote.isPending ? (
+        <Text className="w-full px-1 text-sm text-neutral-500 dark:text-neutral-400">{t('swap.fetchingRoute')}</Text>
+      ) : null}
+      {quoteParams && quote.isError ? (
+        <WalletUiStatusAlert description={formatError(quote.error)} status="danger" title={t('swap.noRoute')} />
+      ) : null}
+      {quote.data ? (
+        <View className={`w-full ${SURFACE_CLASS}`}>
+          {rateText ? <DetailRow label={t('swap.rate')} value={rateText} /> : null}
+          <DetailRow
+            label={t('swap.estimatedReceived')}
+            value={`${formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
+          />
+          <DetailRow
+            label={t('swap.minimumReceived')}
+            value={`${formatBaseUnits(quote.data.otherAmountThreshold, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
+          />
+          <DetailRow
+            label={t('swap.priceImpact')}
+            value={priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : 'Unknown'}
+          />
+          {routeLabels ? <DetailRow label={t('swap.route')} value={routeLabels} /> : null}
+          {priceImpact !== undefined && priceImpact > 3 ? (
             <WalletUiStatusAlert
-              description={`Signature: ${ellipsify(result.signature, 10)}. The swap is submitted; balances update once the network confirms it.`}
-              status="success"
-              title="Swap sent"
+              description="This trade moves the pool price a lot. Consider a smaller amount."
+              status="danger"
+              title="High price impact"
             />
           ) : null}
-        </Card.Body>
-      </Card>
+        </View>
+      ) : null}
+
+      {account ? (
+        <ShellUiGradientButton disabled={!quote.data || !isMainnet || isSwapping} onPress={onSwap}>
+          {isSwapping ? t('swap.waitingWallet') : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
+        </ShellUiGradientButton>
+      ) : (
+        <WalletUiConnectButton connect={connect} size="lg">
+          {t('swap.connectWallet')}
+        </WalletUiConnectButton>
+      )}
+
+      {swapError ? <WalletUiStatusAlert description={swapError} status="danger" title="Swap failed" /> : null}
+      {result ? (
+        <WalletUiStatusAlert
+          description={`Signature: ${ellipsify(result.signature, 10)}. The swap is submitted; balances update once the network confirms it.`}
+          status="success"
+          title="Swap sent"
+        />
+      ) : null}
 
       <Text className="w-full text-center text-xs text-neutral-500 dark:text-neutral-400">
-        Routes and quotes by Jupiter. SeekerScope never takes custody of your funds.
+        {t('swap.neverCustody')}
       </Text>
     </ShellUiPage>
   )

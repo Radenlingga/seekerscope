@@ -3,7 +3,6 @@ import type { Address } from '@solana/kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
-import { Card } from 'heroui-native/card'
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
@@ -18,6 +17,7 @@ import {
   useTrendingPools,
 } from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
+import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
@@ -115,19 +115,19 @@ function TokenCheckResult({ address }: { address: string }) {
 type MarketTab = 'asset' | 'crypto' | 'saham' | 'komoditas'
 type MarketFilter = 'populer' | 'gainer' | 'loser' | 'baru' | 'volume'
 
-const TABS: { key: MarketTab; label: string }[] = [
-  { key: 'asset', label: 'Asset' },
-  { key: 'crypto', label: 'Crypto' },
-  { key: 'saham', label: 'Saham' },
-  { key: 'komoditas', label: 'Komoditas' },
+const TABS: { key: MarketTab; labelKey: TranslationKey }[] = [
+  { key: 'asset', labelKey: 'markets.asset' },
+  { key: 'crypto', labelKey: 'markets.crypto' },
+  { key: 'saham', labelKey: 'markets.stocks' },
+  { key: 'komoditas', labelKey: 'markets.commodities' },
 ]
 
-const FILTERS: { key: MarketFilter; label: string }[] = [
-  { key: 'populer', label: 'Populer' },
-  { key: 'gainer', label: 'Gainer' },
-  { key: 'loser', label: 'Loser' },
-  { key: 'baru', label: 'Baru' },
-  { key: 'volume', label: 'Volume' },
+const FILTERS: { key: MarketFilter; labelKey: TranslationKey }[] = [
+  { key: 'populer', labelKey: 'markets.popular' },
+  { key: 'gainer', labelKey: 'markets.gainer' },
+  { key: 'loser', labelKey: 'markets.loser' },
+  { key: 'baru', labelKey: 'markets.new' },
+  { key: 'volume', labelKey: 'markets.volume' },
 ]
 
 function ChangePill({ change }: { change?: number }) {
@@ -143,12 +143,13 @@ function ChangePill({ change }: { change?: number }) {
 }
 
 function TableHeader() {
+  const { t } = useLanguage()
   return (
     <View className="flex-row items-center justify-between">
-      <Text className="text-sm text-neutral-500 dark:text-neutral-400">Nama</Text>
+      <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.name')}</Text>
       <View className="flex-row items-center gap-4">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">Harga</Text>
-        <Text className="min-w-16 text-center text-sm text-neutral-500 dark:text-neutral-400">Perubahan</Text>
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.price')}</Text>
+        <Text className="min-w-16 text-center text-sm text-neutral-500 dark:text-neutral-400">{t('markets.change')}</Text>
       </View>
     </View>
   )
@@ -173,23 +174,20 @@ const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
 // listed under it in the same table style as the market tabs.
 function AssetTab() {
   const { account } = useMobileWallet()
+  const { t } = useLanguage()
   if (!account) {
     return (
-      <Card className="w-full gap-3 p-4">
-        <Card.Body className="gap-3">
-          <Card.Title className="text-xl font-bold">Your assets</Card.Title>
-          <Card.Description className="leading-relaxed">
-            Connect your wallet on the Wallet tab to see the combined value of everything you hold: crypto, tokenized
-            stocks and commodities, in one total.
-          </Card.Description>
-        </Card.Body>
-      </Card>
+      <View className="w-full gap-2 px-1">
+        <Text className="text-xl font-bold text-neutral-900 dark:text-white">{t('markets.yourAssets')}</Text>
+        <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.connectHint')}</Text>
+      </View>
     )
   }
   return <AssetHoldings address={account.address} />
 }
 
 function AssetHoldings({ address }: { address: Address }) {
+  const { t } = useLanguage()
   const balance = useGetBalance(address)
   const tokenAccounts = useGetTokenAccounts(address)
   const solPrice = useSolanaPrice()
@@ -213,12 +211,14 @@ function AssetHoldings({ address }: { address: Address }) {
   const priceError = solPrice.error ?? tokenPrices.error
 
   return (
-    <Card className="w-full gap-3 p-4">
-      <Card.Body className="gap-3">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">Total Asset</Text>
+    <View className="w-full gap-3">
+      <View className="w-full gap-1 rounded-3xl bg-neutral-100 p-4 dark:bg-[#121218]">
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.totalAsset')}</Text>
         <Text className="text-3xl font-bold text-neutral-900 dark:text-white">
-          {totalValue !== undefined ? formatUsd(totalValue) : priceError ? 'Prices unavailable' : 'Loading...'}
+          {totalValue !== undefined ? formatUsd(totalValue) : priceError ? t('wallet.pricesUnavailable') : 'Loading...'}
         </Text>
+      </View>
+      <View className="w-full gap-3 px-1">
         <TableHeader />
         {solAmount !== undefined ? (
           <View className="flex-row items-center justify-between">
@@ -267,8 +267,8 @@ function AssetHoldings({ address }: { address: Address }) {
         {priceError ? (
           <WalletUiStatusAlert description={formatError(priceError)} status="danger" title="Price error" />
         ) : null}
-      </Card.Body>
-    </Card>
+      </View>
+    </View>
   )
 }
 
@@ -305,6 +305,7 @@ function StockTable({ rows, emptyText }: { emptyText: string; rows: TokenizedSto
 
 export function MarketsFeatureEntry() {
   const { tintColor } = useTheme()
+  const { t } = useLanguage()
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<MarketTab>('asset')
   const [filter, setFilter] = useState<MarketFilter>('populer')
@@ -333,7 +334,7 @@ export function MarketsFeatureEntry() {
                   active ? 'text-xl font-bold text-neutral-900 dark:text-white' : 'text-xl text-neutral-500 dark:text-neutral-400'
                 }
               >
-                {tab.label}
+                {t(tab.labelKey)}
               </Text>
               <View
                 className="mt-1 h-[3px] w-7 self-center rounded-full"
@@ -366,7 +367,7 @@ export function MarketsFeatureEntry() {
                       : 'text-sm text-neutral-500 dark:text-neutral-400'
                   }
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </Text>
               </Pressable>
             )
@@ -378,16 +379,12 @@ export function MarketsFeatureEntry() {
 
       {activeTab === 'crypto' ? (
         <>
-          <Card className="w-full gap-3 p-4">
-            <Card.Body className="gap-3">
+          <View className="w-full gap-3 px-1">
               <View className="flex-row items-center gap-2">
                 <Ionicons color={tintColor} name="shield-checkmark-outline" size={22} />
-                <Card.Title className="flex-1 text-xl font-bold">Check a token</Card.Title>
+                <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.checkTitle')}</Text>
               </View>
-              <Card.Description className="leading-relaxed">
-                Paste any Solana token address to see its CoinGecko market data and a plain-language liquidity verdict
-                before you trade.
-              </Card.Description>
+              <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.checkDesc')}</Text>
               <TextInput
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -402,20 +399,18 @@ export function MarketsFeatureEntry() {
                 onPress={() => setCheckedAddress(draft.trim())}
                 variant="primary"
               >
-                <Button.Label>Check token</Button.Label>
+                <Button.Label>{t('markets.checkButton')}</Button.Label>
               </Button>
               {checkedAddress ? <TokenCheckResult address={checkedAddress} /> : null}
-            </Card.Body>
-          </Card>
+            </View>
 
-          <Card className="w-full gap-3 p-4">
-            <Card.Body className="gap-3">
+          <View className="w-full gap-3 px-1">
               <View className="flex-row items-center gap-2">
                 <Ionicons color={tintColor} name="flame-outline" size={22} />
-                <Card.Title className="flex-1 text-xl font-bold">Trending pools on Solana</Card.Title>
+                <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.trendingTitle')}</Text>
               </View>
               {trending.isPending ? (
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">Loading trending pools...</Text>
+                <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.loadingPools')}</Text>
               ) : trending.isError ? (
                 <WalletUiStatusAlert description={formatError(trending.error)} status="danger" title="Could not load pools" />
               ) : (
@@ -442,7 +437,7 @@ export function MarketsFeatureEntry() {
                             {pool.baseSymbol ?? pool.name}
                           </Text>
                           <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                            Liquidity {formatCompactUsd(pool.reserveUsd)} · Vol {formatCompactUsd(pool.volume24hUsd)}
+                            {t('markets.liquidity')} {formatCompactUsd(pool.reserveUsd)} · Vol {formatCompactUsd(pool.volume24hUsd)}
                           </Text>
                         </View>
                       </View>
@@ -454,23 +449,19 @@ export function MarketsFeatureEntry() {
                   ))}
                 </>
               )}
-            </Card.Body>
-          </Card>
+            </View>
         </>
       ) : null}
 
       {activeTab === 'saham' ? (
-        <Card className="w-full gap-3 p-4">
-          <Card.Body className="gap-3">
+        <View className="w-full gap-3 px-1">
             <View className="flex-row items-center gap-2">
               <Ionicons color={tintColor} name="briefcase-outline" size={22} />
-              <Card.Title className="flex-1 text-xl font-bold">Tokenized stocks and ETFs</Card.Title>
+              <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.stocksTitle')}</Text>
             </View>
-            <Card.Description className="leading-relaxed">
-              Real-world assets trading as tokens, priced live by CoinGecko. The long tail beyond crypto.
-            </Card.Description>
+            <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.stocksDesc')}</Text>
             {tokenizedStocks.isPending ? (
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">Loading tokenized stocks...</Text>
+              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.loadingStocks')}</Text>
             ) : tokenizedStocks.isError ? (
               <WalletUiStatusAlert
                 description={formatError(tokenizedStocks.error)}
@@ -478,24 +469,20 @@ export function MarketsFeatureEntry() {
                 title="Could not load tokenized stocks"
               />
             ) : (
-              <StockTable emptyText="No tokenized stocks returned." rows={stocks} />
+              <StockTable emptyText={t('markets.noStocks')} rows={stocks} />
             )}
-          </Card.Body>
-        </Card>
+          </View>
       ) : null}
 
       {activeTab === 'komoditas' ? (
-        <Card className="w-full gap-3 p-4">
-          <Card.Body className="gap-3">
+        <View className="w-full gap-3 px-1">
             <View className="flex-row items-center gap-2">
               <Ionicons color={tintColor} name="diamond-outline" size={22} />
-              <Card.Title className="flex-1 text-xl font-bold">Tokenized commodities</Card.Title>
+              <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.commoditiesTitle')}</Text>
             </View>
-            <Card.Description className="leading-relaxed">
-              Gold and silver that trade as tokens, priced live by CoinGecko.
-            </Card.Description>
+            <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.commoditiesDesc')}</Text>
             {tokenizedCommodities.isPending ? (
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">Loading tokenized commodities...</Text>
+              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.loadingCommodities')}</Text>
             ) : tokenizedCommodities.isError ? (
               <WalletUiStatusAlert
                 description={formatError(tokenizedCommodities.error)}
@@ -503,15 +490,12 @@ export function MarketsFeatureEntry() {
                 title="Could not load tokenized commodities"
               />
             ) : (
-              <StockTable emptyText="No tokenized commodities returned." rows={commodities} />
+              <StockTable emptyText={t('markets.noCommodities')} rows={commodities} />
             )}
-          </Card.Body>
-        </Card>
+          </View>
       ) : null}
 
-      <Text className="w-full text-center text-xs text-neutral-500 dark:text-neutral-400">
-        Market data by CoinGecko.
-      </Text>
+      <Text className="w-full text-center text-xs text-neutral-500 dark:text-neutral-400">{t('markets.dataBy')}</Text>
     </ShellUiPage>
   )
 }

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg'
 
@@ -26,6 +28,7 @@ function IntroBar({ mirrored, gradientId }: { gradientId: string; mirrored?: boo
 // then the whole overlay fades out into the app. Matches the approved
 // opening animation preview. Pure JS animation, no extra native modules.
 export function ShellUiIntro() {
+  const { t } = useLanguage()
   const [gone, setGone] = useState(false)
   const overlayOpacity = useRef(new Animated.Value(1)).current
   const bar1 = useRef(new Animated.Value(0)).current
@@ -90,7 +93,7 @@ export function ShellUiIntro() {
         }}
       >
         <Text style={styles.wordmark}>SeekerScope</Text>
-        <Text style={styles.tagline}>Solana wallet, scoped in seconds</Text>
+        <Text style={styles.tagline}>{t('intro.tagline')}</Text>
       </Animated.View>
     </Animated.View>
   )

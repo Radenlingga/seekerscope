@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Account } from '@wallet-ui/react-native-kit'
-import { Card } from 'heroui-native/card'
 import { Chip } from 'heroui-native/chip'
 import { useToast } from 'heroui-native/toast'
 import { useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
@@ -14,9 +14,12 @@ import { formatError } from '@/features/wallet/util/format-error'
 
 const WALLET_DISCONNECT_TOAST_ID = 'wallet-disconnect-error'
 
+// Connected wallet card in the demo layout: wallet icon in a purple tile,
+// name and address, a green Connected pill, and a disconnect action.
 export function WalletFeatureAccount({ account, disconnect }: { account: Account; disconnect: () => Promise<void> }) {
   const label = account.label ?? 'Mobile wallet'
   const { tintColor } = useTheme()
+  const { t } = useLanguage()
   const { toast } = useToast()
   const [isDisconnecting, setIsDisconnecting] = useState(false)
   const { data: skrDomain } = useGetPrimarySkrDomain(account.address)
@@ -45,28 +48,44 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
   }
 
   return (
-    <Card className="gap-2 p-5">
-      <View className="flex-row items-center gap-2">
-        <Ionicons color={tintColor} name="wallet-outline" size={22} />
-        <Card.Title className="flex-1 text-xl font-bold">{label}</Card.Title>
-        <Pressable
-          accessibilityLabel="Disconnect wallet"
-          accessibilityRole="button"
-          className="items-center justify-center rounded-full"
-          disabled={isDisconnecting}
-          onPress={() => void handleDisconnect()}
-        >
-          <Ionicons color={tintColor} name="power" size={18} />
-        </Pressable>
+    <View className="w-full gap-3 rounded-3xl bg-neutral-100 p-4 dark:bg-[#121218]">
+      <View className="flex-row items-center gap-3">
+        <View className="items-center justify-center rounded-2xl bg-[#9945FF] p-2.5">
+          <Ionicons color="#FFFFFF" name="wallet" size={20} />
+        </View>
+        <View className="flex-1">
+          <Text className="text-base font-bold text-neutral-900 dark:text-white">{t('wallet.connectedWallet')}</Text>
+          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+            {skrDomain ? `${skrDomain} · ` : ''}
+            {ellipsify(account.address)}
+          </Text>
+        </View>
+        <View className="rounded-full bg-[#14F195] px-2.5 py-1">
+          <Text className="text-xs font-bold text-black">{t('wallet.connected')}</Text>
+        </View>
       </View>
-      <Card.Description className="leading-relaxed">
-        {skrDomain ? `${skrDomain} · ${ellipsify(account.address)}` : ellipsify(account.address)}
-      </Card.Description>
-      {isSeekerVerified ? (
-        <Chip className="self-start" color="success" size="sm" variant="soft">
-          Seeker verified
-        </Chip>
-      ) : null}
-    </Card>
+      <View className="flex-row items-center justify-between">
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{label}</Text>
+        <View className="flex-row items-center gap-3">
+          {isSeekerVerified ? (
+            <Chip color="success" size="sm" variant="soft">
+              {t('wallet.seekerVerified')}
+            </Chip>
+          ) : null}
+          <Pressable
+            accessibilityLabel={t('wallet.disconnect')}
+            accessibilityRole="button"
+            className="flex-row items-center gap-1"
+            disabled={isDisconnecting}
+            onPress={() => void handleDisconnect()}
+          >
+            <Ionicons color={tintColor} name="power" size={16} />
+            <Text className="text-sm font-semibold" style={{ color: tintColor }}>
+              {t('wallet.disconnect')}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   )
 }
