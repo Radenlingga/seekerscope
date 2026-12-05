@@ -4,11 +4,13 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { Tabs } from 'expo-router/js-tabs'
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { ShellUiIntro } from '@/features/shell/ui/shell-ui-intro'
 
 export default function Layout() {
   return (
     <AppProviders>
       <AppTabs />
+      <ShellUiIntro />
     </AppProviders>
   )
 }
