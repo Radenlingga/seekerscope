@@ -1,0 +1,21 @@
+# SeekerScope release signing — how to configure it.
+#
+# The release build is signed ONLY with the release keystore, and it
+# fails closed (plugins/with-release-signing.js) when that keystore
+# is not configured: there is no fallback to the Android debug key,
+# which is how the v1.3.6 APK ended up debug-signed.
+#
+# To configure, either:
+#   1. copy this file to release-signing.properties in the project
+#      root (that name is gitignored) and fill in the values, or
+#   2. set the SEEKER_RELEASE_* environment variables instead.
+#
+# Creating the keystore itself is a user decision; no keystore and
+# no password is ever committed to this repository.
+#
+# storeFile is resolved relative to the android/ directory — an
+# absolute path is safest.
+storeFile=/absolute/path/to/seekerscope-release.jks
+storePassword=
+keyAlias=
+keyPassword=

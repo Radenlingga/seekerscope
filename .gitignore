@@ -12,10 +12,15 @@ expo-env.d.ts
 # Native
 *.orig.*
 *.jks
+*.keystore
 *.p8
 *.p12
 *.key
 *.mobileprovision
+
+# Release signing credentials (see plugins/with-release-signing.js
+# and release-signing.properties.example) — never commit these.
+release-signing.properties
 
 # Metro
 .metro-health-check*

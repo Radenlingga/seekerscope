@@ -35,7 +35,9 @@
         }
       ],
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      "./plugins/with-release-signing.js",
+      "./plugins/with-android-platform.js"
     ],
     "scheme": "seekerscope",
     "slug": "seekerscope",

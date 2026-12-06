@@ -21,6 +21,7 @@ import { useJupiterQuote } from '@/features/swap/data-access/use-jupiter-quote'
 import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
+import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
 import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
@@ -118,12 +119,17 @@ export function SwapFeatureEntry() {
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const { account, connect } = wallet
-  const params = useLocalSearchParams<{ mint?: string; side?: string; symbol?: string }>()
+  // A deep link may carry a symbol parameter, but it is deliberately
+  // not read: the URL is attacker-controlled, so the display identity
+  // of a linked mint is resolved from the app's own catalog instead
+  // (see resolve-token-identity). Reading it here once let a link pair
+  // any foreign mint with symbol=USDC and have the app render "USDC".
+  const params = useLocalSearchParams<{ mint?: string; side?: string }>()
 
   const [inputToken, setInputToken] = useState<SwapToken>(SOL_TOKEN)
   const [outputToken, setOutputToken] = useState<SwapToken>(SWAP_TOKENS[1])
   const [customToken, setCustomToken] = useState<SwapToken | undefined>(undefined)
-  const [pendingMint, setPendingMint] = useState<{ mint: string; side: 'in' | 'out'; symbol: string } | undefined>(undefined)
+  const [pendingMint, setPendingMint] = useState<{ mint: string; side: 'in' | 'out' } | undefined>(undefined)
   const [amountText, setAmountText] = useState('')
   const [slippageBps, setSlippageBps] = useState<number>(50)
   const [isSwapping, setIsSwapping] = useState(false)
@@ -213,16 +219,22 @@ export function SwapFeatureEntry() {
   const mintDecimals = useMintDecimals(client, pendingMint?.mint)
   useEffect(() => {
     if (params.mint) {
-      setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out', symbol: params.symbol ?? 'TOKEN' })
+      setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out' })
     }
-  }, [params.mint, params.side, params.symbol])
+  }, [params.mint, params.side])
   useEffect(() => {
     if (pendingMint && mintDecimals.data !== undefined) {
+      // The name and symbol come from the resolved identity (catalog
+      // entry, or the neutral truncated-address label for an unknown
+      // mint) — never from the link that brought the mint here. The
+      // quote below is requested by mint, so the identity the user
+      // reads and the asset the quote is about cannot diverge.
+      const identity = resolveTokenIdentity(pendingMint.mint)
       const token: SwapToken = {
         decimals: mintDecimals.data,
         mint: pendingMint.mint,
-        name: pendingMint.symbol,
-        symbol: pendingMint.symbol,
+        name: identity.name,
+        symbol: identity.symbol,
       }
       if (pendingMint.side === 'in') {
         setInputToken(token)
