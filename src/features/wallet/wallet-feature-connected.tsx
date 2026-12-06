@@ -69,8 +69,7 @@ function QuickAction({
 // Data source card from the demo: a gear tile, the title, and the note
 // that prices load through the user's own proxy while the CoinGecko key
 // stays on the server. Tapping it opens the CoinGecko settings.
-function DataSourceCard() {
-  const { t } = useLanguage()
+export function DataSourceCard() {  const { t } = useLanguage()
   const router = useRouter()
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push('/settings/coingecko')}>
@@ -92,6 +91,36 @@ function DataSourceCard() {
   )
 }
 
+// Screen header from the demo, shared by the connected and disconnected
+// Wallet layouts: the "Wallet" title, the "Seeker Wallet · Solana
+// <cluster>" line, a settings gear, and the gradient avatar tile.
+export function WalletScreenHeader({ avatarLabel }: { avatarLabel: string }) {
+  const { cluster } = useAppCluster()
+  const { t } = useLanguage()
+  const router = useRouter()
+  return (
+    <View className="flex-row items-center justify-between px-0.5">
+      <View>
+        <Text className="text-2xl font-extrabold text-neutral-900 dark:text-white">{t('tab.wallet')}</Text>
+        <Text className="mt-0.5 text-[13px] text-neutral-500 dark:text-[#A1A1AB]">
+          Seeker Wallet · Solana {clusterLabel(cluster.id)}
+        </Text>
+      </View>
+      <View className="flex-row items-center gap-2">
+        <Pressable
+          accessibilityLabel={t('tab.settings')}
+          accessibilityRole="button"
+          className="h-10 w-10 items-center justify-center rounded-[14px] border border-neutral-200 bg-white dark:border-[#232329] dark:bg-[#17171D]"
+          onPress={() => router.push('/settings')}
+        >
+          <Ionicons color="#A1A1AB" name="settings-outline" size={20} />
+        </Pressable>
+        <AvatarTile label={avatarLabel} />
+      </View>
+    </View>
+  )
+}
+
 // Wallet tab in the demo layout: header with gear and avatar, portfolio
 // card, connected wallet card, data source card, four action cards, then
 // the token list.
@@ -102,7 +131,6 @@ export function WalletFeatureConnected({
   account: Account
   wallet: ReturnType<typeof useMobileWallet>
 }) {
-  const { cluster } = useAppCluster()
   const { t } = useLanguage()
   const router = useRouter()
   const { toast } = useToast()
@@ -119,25 +147,7 @@ export function WalletFeatureConnected({
 
   return (
     <View className="gap-4">
-      <View className="flex-row items-center justify-between px-0.5">
-        <View>
-          <Text className="text-2xl font-extrabold text-neutral-900 dark:text-white">{t('tab.wallet')}</Text>
-          <Text className="mt-0.5 text-[13px] text-neutral-500 dark:text-[#A1A1AB]">
-            Seeker Wallet · Solana {clusterLabel(cluster.id)}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-2">
-          <Pressable
-            accessibilityLabel={t('tab.settings')}
-            accessibilityRole="button"
-            className="h-10 w-10 items-center justify-center rounded-[14px] border border-neutral-200 bg-white dark:border-[#232329] dark:bg-[#17171D]"
-            onPress={() => router.push('/settings')}
-          >
-            <Ionicons color="#A1A1AB" name="settings-outline" size={20} />
-          </Pressable>
-          <AvatarTile label={walletName} />
-        </View>
-      </View>
+      <WalletScreenHeader avatarLabel={walletName} />
 
       <WalletPortfolioTotal account={account} />
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} signMessages={wallet.signMessages} />

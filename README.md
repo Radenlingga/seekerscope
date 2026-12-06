@@ -8,7 +8,7 @@ Built for the Long Tail hackathon (CoinGecko API x Superteam), Seeker Mobile App
 
 Download the installable APK from the GitHub release of this repository and install it on a Seeker, any Android device, or an emulator. The wallet flow works with a real wallet app (Phantom, Solflare, Backpack) or with the Solana Mobile Fake Wallet on an emulator.
 
-APK: direct download from the v1.3.2 release of this repository: https://github.com/Radenlingga/seekerscope/releases/download/v1.3.2/seekerscope-release.apk (file `seekerscope-release.apk`, 149,241,770 bytes, SHA-256 cfa0b318fb2d5583536da4bd3964d3eb732805924f5268f28b27c415a57dabcf).
+APK: direct download from the v1.3.3 release of this repository: https://github.com/Radenlingga/seekerscope/releases/download/v1.3.3/seekerscope-release.apk (file `seekerscope-release.apk`, 149,248,870 bytes, SHA-256 cb659f6614c56947c22da12d1d0c01ab80cf2cd6647ca9ce1fcf98aaffa2f1d2).
 
 Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): linked in the Releases section and in the hackathon submission.
 
@@ -20,7 +20,7 @@ Demo video (up to 3 minutes, wallet flow on an emulator with the Fake Wallet): l
 - Tools tab: sign in with Solana (SIWS), sign a message, sign a transaction, and sign and send a memo transaction with a fee check first.
 - Activity tab: recent transaction signatures for the connected account.
 - Settings: cluster switcher (devnet by default, mainnet supported), theme switcher, a language setting (English and Bahasa Indonesia, applied across the whole app), and the CoinGecko data source setting described below.
-- Interface: the app follows the approved demo layout exactly: demo-style Wallet screen (big total, connected wallet card, quick actions), exchange-style Markets menu, and a clean Swap screen, in a dark Solana theme with an animated opening screen.
+- Interface: the app follows the approved demo layout exactly: demo-style Wallet screen (big total, connected wallet card, quick actions), exchange-style Markets menu, and a clean Swap screen, in a dark Solana theme with an animated opening screen. Every screen keeps the same full layout before a wallet is connected: the Wallet tab shows the header, an empty total balance card, a wallet card with the invitation and the connect button inside it, the data source card and the quick actions, and the Markets Asset tab and Swap tab render their complete cards in the disconnected state too, so there is no blank screen in any state.
 
 ## How CoinGecko API is used
 

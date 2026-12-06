@@ -11,7 +11,7 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useGetTransactionSignatures } from '@/features/wallet/data-access/use-get-transaction-signatures'
-import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
+import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
@@ -102,7 +102,7 @@ export function WalletFeatureActivity() {
       {account ? (
         <WalletFeatureActivityList account={account} />
       ) : (
-        <WalletUiConnectButton connect={connect}>Connect Wallet</WalletUiConnectButton>
+        <WalletConnectCard connect={connect} />
       )}
     </ShellUiPage>
   )

@@ -32,6 +32,7 @@ import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
 import { CARD_CLASS, CHANGE_GREEN, CHANGE_RED } from '@/features/wallet/wallet-feature-portfolio'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
+import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
@@ -323,13 +324,29 @@ function sortByFilter<T extends { change24h?: number; volume24hUsd?: number }>(r
 }
 
 function AssetTab({ filter }: { filter: MarketFilter }) {
-  const { account } = useMobileWallet()
+  const { account, connect } = useMobileWallet()
   const { t } = useLanguage()
   if (!account) {
+    // Same layout as the connected Asset tab: the total card with its
+    // category breakdown in empty state, the note, then a wallet card
+    // carrying the invitation and a connect button inside the card.
+    const categories = [t('markets.crypto'), t('markets.stocks'), t('markets.commodities')]
     return (
-      <View className="w-full gap-2 px-0.5">
-        <Text className="text-xl font-extrabold text-neutral-900 dark:text-white">{t('markets.yourAssets')}</Text>
-        <Text className={`leading-relaxed ${MUTED}`}>{t('markets.connectHint')}</Text>
+      <View className="w-full gap-3">
+        <View className={`${CARD_CLASS} gap-1 p-5`}>
+          <Text className={`text-[13px] font-semibold ${MUTED}`}>{t('markets.totalAsset')}</Text>
+          <Text className="text-[32px] font-extrabold leading-[38px] text-neutral-900 dark:text-white">—</Text>
+          <View className="mt-3.5 gap-1.5 border-t border-neutral-100 pt-3 dark:border-[#232329]">
+            {categories.map((label) => (
+              <View className="flex-row items-center justify-between" key={label}>
+                <Text className={`text-[13px] ${MUTED}`}>{label}</Text>
+                <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">—</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+        <Text className={`px-0.5 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.assetNote')}</Text>
+        <WalletConnectCard connect={connect} description={t('markets.connectHint')} title={t('markets.yourAssets')} />
       </View>
     )
   }

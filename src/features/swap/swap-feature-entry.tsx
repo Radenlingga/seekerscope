@@ -20,7 +20,7 @@ import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
-import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
+import { WalletUiGradientConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
@@ -469,9 +469,7 @@ export function SwapFeatureEntry() {
               {isSwapping ? t('swap.waitingWallet') : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
             </ShellUiGradientButton>
           ) : (
-            <WalletUiConnectButton connect={connect} size="lg">
-              {t('swap.connectWallet')}
-            </WalletUiConnectButton>
+            <WalletUiGradientConnectButton connect={connect}>{t('swap.connectWallet')}</WalletUiGradientConnectButton>
           )}
         </View>
 

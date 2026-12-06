@@ -2,6 +2,7 @@ import { Button, type ButtonRootProps } from 'heroui-native/button'
 import { useToast } from 'heroui-native/toast'
 import type { PropsWithChildren } from 'react'
 
+import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const WALLET_CONNECT_TOAST_ID = 'wallet-connect-error'
@@ -38,11 +39,9 @@ function isWalletConnectionCanceled(error: unknown) {
   )
 }
 
-export function WalletUiConnectButton({
-  children = 'Connect Wallet',
-  connect,
-  size,
-}: PropsWithChildren<{ connect: () => Promise<unknown>; size?: ButtonRootProps['size'] }>) {
+// Shared connect flow: runs the wallet connection and reports failures
+// (including a dismissed wallet prompt) as a toast with a retry action.
+function useConnectHandler(connect: () => Promise<unknown>) {
   const { toast } = useToast()
 
   async function handleConnect() {
@@ -70,9 +69,36 @@ export function WalletUiConnectButton({
     }
   }
 
+  return () => void handleConnect()
+}
+
+export function WalletUiConnectButton({
+  children = 'Connect Wallet',
+  connect,
+  size,
+}: PropsWithChildren<{ connect: () => Promise<unknown>; size?: ButtonRootProps['size'] }>) {
+  const onPress = useConnectHandler(connect)
+
   return (
-    <Button size={size} onPress={() => void handleConnect()}>
+    <Button size={size} onPress={onPress}>
       {children}
     </Button>
+  )
+}
+
+// Same connect flow in the demo's gradient button style, so connect
+// actions inside cards match the rest of the demo layout instead of the
+// stock full-width pill. `compact` renders the smaller in-card variant.
+export function WalletUiGradientConnectButton({
+  children = 'Connect Wallet',
+  compact,
+  connect,
+}: PropsWithChildren<{ compact?: boolean; connect: () => Promise<unknown> }>) {
+  const onPress = useConnectHandler(connect)
+
+  return (
+    <ShellUiGradientButton compact={compact} onPress={onPress}>
+      {String(children)}
+    </ShellUiGradientButton>
   )
 }

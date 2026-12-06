@@ -3,6 +3,10 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 type ShellUiGradientButtonProps = {
   children: string
+  // Compact variant for buttons that sit inside a card next to a note
+  // (for example the Connect button in the wallet card): smaller radius,
+  // padding and text than the full-width money action.
+  compact?: boolean
   disabled?: boolean
   onPress?: () => void
 }
@@ -11,7 +15,7 @@ type ShellUiGradientButtonProps = {
 // gradient block with dark text and a 19px radius. Built on
 // react-native-svg so no extra native module is needed. Used for the main
 // money action (Swap).
-export function ShellUiGradientButton({ children, disabled, onPress }: ShellUiGradientButtonProps) {
+export function ShellUiGradientButton({ children, compact, disabled, onPress }: ShellUiGradientButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -19,7 +23,7 @@ export function ShellUiGradientButton({ children, disabled, onPress }: ShellUiGr
       onPress={onPress}
       style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}
     >
-      <View className="overflow-hidden rounded-[19px]">
+      <View className={compact ? 'overflow-hidden rounded-[13px]' : 'overflow-hidden rounded-[19px]'}>
         <Svg height="100%" width="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <Defs>
             <LinearGradient id="solanaGradient" x1="0" y1="0" x2="1" y2="0">
@@ -30,7 +34,15 @@ export function ShellUiGradientButton({ children, disabled, onPress }: ShellUiGr
           </Defs>
           <Rect fill="url(#solanaGradient)" height="100%" width="100%" x="0" y="0" />
         </Svg>
-        <Text className="px-6 py-4 text-center text-[17px] font-extrabold text-[#0A0F0C]">{children}</Text>
+        <Text
+          className={
+            compact
+              ? 'px-5 py-3 text-center text-sm font-extrabold text-[#0A0F0C]'
+              : 'px-6 py-4 text-center text-[17px] font-extrabold text-[#0A0F0C]'
+          }
+        >
+          {children}
+        </Text>
       </View>
     </Pressable>
   )
