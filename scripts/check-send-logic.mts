@@ -1,6 +1,10 @@
 // Offline checks for the Send screen's pure logic. Run with:
 //   node scripts/check-send-logic.mts
 // Exits non-zero on the first failed assertion.
+//
+// Fresh clone? Run `npm ci` first — these checks import the project's
+// dependencies (@solana/kit, @solana-program/token, ...) and fail with
+// a module-not-found error until node_modules exists.
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 

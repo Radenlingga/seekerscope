@@ -88,7 +88,7 @@ npm run android             # build and launch on a connected device or emulator
 - `src/features/tools/` sign-in, sign message, sign transaction, sign and send.
 - `src/features/cluster/` cluster store and RPC client.
 - `src/features/settings/` cluster and CoinGecko source settings.
-- `scripts/` offline logic checks (`check-send-logic.mts`, `check-catalog-logic.mts`) runnable with plain Node.
+- `scripts/` offline logic checks (`check-amount-parser.mts`, `check-send-logic.mts`, `check-catalog-logic.mts`) runnable with plain Node — run `npm ci` once first on a fresh clone, the checks import the project's dependencies.
 - `proxy/server.mjs` the key-holding CoinGecko proxy (plain Node, no dependencies).
 
 ## License

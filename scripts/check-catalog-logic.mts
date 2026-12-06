@@ -2,6 +2,9 @@
 //   node scripts/check-catalog-logic.mts
 // Exits non-zero on the first failed assertion.
 //
+// Fresh clone? Run `npm ci` first — the suite loads the app's module
+// graph and needs node_modules in place.
+//
 // The catalog used to be priced per mint (52 sequential /simple/token_price
 // calls, one address each on the keyless API). v1.3.5 prices it from ONE
 // /coins/markets response instead; parseCatalogMarkets is the pure mapping

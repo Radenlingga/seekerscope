@@ -3,6 +3,9 @@
 //   node scripts/check-amount-parser.mts
 // Exits non-zero on the first failed assertion.
 //
+// Fresh clone? Run `npm ci` first — the suite loads the app's module
+// graph and needs node_modules in place.
+//
 // Send and Swap used to parse amounts with `text.replace(',', '.')`,
 // which replaces only the first comma, so "1,000" was read as 1 — a
 // 1000x under-read on the money path. The shared parser in
