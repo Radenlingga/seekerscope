@@ -42,7 +42,7 @@ cp .env.example .env   # fill in COINGECKO_API_KEY
 node proxy/server.mjs  # listens on PORT, default 8787
 ```
 
-Then set the app base URL to `http://<that-machine>:8787` in Settings > CoinGecko. If the proxy runs with `PROXY_ACCESS_TOKEN` set, enter the same token in the proxy token field on that settings screen; the proxy also rate limits per IP and caches identical GET responses for 30 seconds.
+Then point the app at the proxy in Settings > CoinGecko. One platform rule shapes how: the app's Android network security config permits cleartext (plain http) only to `localhost` / `127.0.0.1`, because Android cannot express private IP ranges in that config. So over plain http the proxy must be reachable at localhost — the proxy on the same device, or a machine forwarded to the phone (`adb reverse tcp:8787 tcp:8787`), with base URL `http://localhost:8787`. A proxy on another machine on your LAN must be reached over HTTPS instead (put it behind a TLS tunnel or reverse proxy) and entered as an `https://` base URL; the app-layer cleartext guard independently refuses plain http to any non-private host on every request path. If the proxy runs with `PROXY_ACCESS_TOKEN` set, enter the same token in the proxy token field on that settings screen; the proxy also rate limits per IP and caches identical GET responses for 30 seconds.
 
 ## How Solana Mobile is used
 
@@ -88,7 +88,7 @@ npm run android             # build and launch on a connected device or emulator
 - `src/features/tools/` sign-in, sign message, sign transaction, sign and send.
 - `src/features/cluster/` cluster store and RPC client.
 - `src/features/settings/` cluster and CoinGecko source settings.
-- `scripts/` offline logic checks (`check-amount-parser.mts`, `check-send-logic.mts`, `check-catalog-logic.mts`) runnable with plain Node — run `npm ci` once first on a fresh clone, the checks import the project's dependencies.
+- `scripts/` offline logic checks (`check-amount-parser.mts`, `check-send-logic.mts`, `check-catalog-logic.mts`, `check-token-identity.mts`, `check-wallet-feedback.mts`, `check-cleartext-guard.mts`, `check-release-signing-guard.mts`, `check-cluster-url.mts`) runnable with plain Node — run `npm ci` once first on a fresh clone, the checks import the project's dependencies.
 - `proxy/server.mjs` the key-holding CoinGecko proxy (plain Node, no dependencies).
 
 ## License

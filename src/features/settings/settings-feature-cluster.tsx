@@ -8,16 +8,19 @@ import { Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { AppClusterSwitcher } from '@/features/core/ui/app-cluster-switcher'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 
 export function SettingsFeatureCluster() {
   const { cluster, clusters, resetClusters, updateClusterUrl } = useAppCluster()
   const { tintColor } = useTheme()
+  const { t } = useLanguage()
   const [selectedClusterId, setSelectedClusterId] = useState<SolanaClusterId>(cluster.id)
   const selectedCluster = clusters.find((item) => item.id === selectedClusterId) ?? clusters[0]
   const [draftUrls, setDraftUrls] = useState<Record<string, string>>({})
   const [status, setStatus] = useState<string | null>(null)
+  const [rejected, setRejected] = useState(false)
   const url = selectedCluster ? (draftUrls[selectedCluster.id] ?? selectedCluster.url) : ''
 
   return (
@@ -34,6 +37,7 @@ export function SettingsFeatureCluster() {
           onSelectCluster={(clusterId) => {
             setSelectedClusterId(clusterId)
             setStatus(null)
+            setRejected(false)
           }}
           selectedClusterId={selectedClusterId}
         />
@@ -54,6 +58,7 @@ export function SettingsFeatureCluster() {
             autoCorrect={false}
             keyboardType="url"
             onChangeText={(value) => {
+              setRejected(false)
               setDraftUrls((current) => ({
                 ...current,
                 [selectedCluster.id]: value,
@@ -63,12 +68,25 @@ export function SettingsFeatureCluster() {
             value={url}
           />
           {status ? <Text className="text-sm text-neutral-600 dark:text-neutral-300">{status}</Text> : null}
+          {rejected ? (
+            <Text className="text-sm font-semibold text-[#FF7A7A]">{t('settings.clusterUrlRejected')}</Text>
+          ) : null}
           <View className="gap-3">
             <Button
               variant="outline"
               onPress={() => {
                 try {
-                  updateClusterUrl(selectedCluster.id, url)
+                  const accepted = updateClusterUrl(selectedCluster.id, url)
+                  if (!accepted) {
+                    // Invalid RPC URL: the previous URL stays in use
+                    // and the typed value is not stored (finding N4) —
+                    // the same rejection pattern as the CoinGecko
+                    // data source screen.
+                    setRejected(true)
+                    setStatus(null)
+                    return
+                  }
+                  setRejected(false)
                   setDraftUrls((current) => {
                     const next = { ...current }
                     delete next[selectedCluster.id]
@@ -87,6 +105,7 @@ export function SettingsFeatureCluster() {
               onPress={() => {
                 resetClusters()
                 setDraftUrls({})
+                setRejected(false)
                 setStatus('Cluster settings reset to default.')
               }}
             >

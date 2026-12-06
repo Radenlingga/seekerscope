@@ -8,11 +8,18 @@ import { Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { installCleartextGuard } from '@/features/core/util/cleartext-guard'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { $introDone } from '@/features/shell/data-access/intro-store'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiIntro } from '@/features/shell/ui/shell-ui-intro'
 import { WalletFeatureConnectGate } from '@/features/wallet/wallet-feature-connect-gate'
+
+// App-wide cleartext guard (finding N1): wrap the global fetch before
+// anything can request, so plain http to a non-private host is refused
+// on every path — including library transports that call fetch
+// directly — and not only where the base-URL validator has been.
+installCleartextGuard()
 
 export default function Layout() {
   return (

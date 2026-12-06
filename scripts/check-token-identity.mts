@@ -14,6 +14,7 @@
 // swap entry no longer reads the symbol parameter at all. These
 // checks pin that resolution logic.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
@@ -81,6 +82,25 @@ check('a foreign mint with no symbol parameter at all resolves the same safe way
 check('the neutral label is the first 4 and last 4 characters of the mint', () => {
   assert.equal(shortMintLabel(FOREIGN_MINT), 'Evil...1111')
   assert.equal(shortMintLabel(USDC_MINT), 'EPjF...Dt1v')
+})
+
+// Wiring check (Accio suggestion, round 137d): the resolver checks
+// above stay green even if someone re-wires the swap screen to trust
+// the URL again, so pin the WIRING itself — the deep-link params of
+// the swap entry must not carry a symbol at all.
+check('the swap screen wiring never reads a symbol from the deep link', () => {
+  const entrySource = readFileSync(
+    new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.ok(!entrySource.includes('params.symbol'), 'params.symbol must not be read anywhere in the swap entry')
+  const paramsType = entrySource.match(/useLocalSearchParams<\{[^}]*\}>/)
+  assert.ok(paramsType, 'the deep-link params type is present')
+  assert.ok(!paramsType[0].includes('symbol'), 'the deep-link params type must not declare a symbol field')
+  const pendingType = entrySource.match(/\[pendingMint, setPendingMint\] = useState<\{([^}]*)\}/)
+  assert.ok(pendingType, 'the pending mint state type is present')
+  assert.ok(!pendingType[1].includes('symbol'), 'the pending mint state must not carry a symbol field')
+  assert.ok(entrySource.includes('resolveTokenIdentity(pendingMint.mint)'), 'the display identity comes from the resolver')
 })
 
 console.log(`\n${passed} token identity checks passed`)

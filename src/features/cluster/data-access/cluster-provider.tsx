@@ -12,7 +12,7 @@ export interface ClusterContextValue {
   clusters: AppCluster[]
   resetClusters(): void
   setCluster(cluster: SolanaClusterId): void
-  updateClusterUrl(cluster: SolanaClusterId, url: string): void
+  updateClusterUrl(cluster: SolanaClusterId, url: string): boolean
 }
 
 export interface ClusterProviderProps {

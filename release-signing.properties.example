@@ -13,8 +13,11 @@
 # Creating the keystore itself is a user decision; no keystore and
 # no password is ever committed to this repository.
 #
-# storeFile is resolved relative to the android/ directory — an
-# absolute path is safest.
+# storeFile: an absolute path is safest. A RELATIVE path is resolved
+# against the project root — the directory holding this file (the
+# parent of android/) — never against android/app/ (finding N3). If
+# the file cannot be found, the build's error message prints the
+# resolved absolute path so the failure is easy to diagnose.
 storeFile=/absolute/path/to/seekerscope-release.jks
 storePassword=
 keyAlias=

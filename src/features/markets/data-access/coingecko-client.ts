@@ -4,6 +4,7 @@
 // never ships inside the app. See proxy/server.mjs and the README.
 
 import { TOKEN_CATALOG, catalogByMint } from '@/features/catalog/token-catalog'
+import { assertCleartextAllowed } from '@/features/core/util/cleartext-guard'
 import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
 import { resolveChange24h } from '@/features/markets/util/chart-range'
 
@@ -63,6 +64,9 @@ export interface TokenizedStock {
 // Every network call in the app goes through this timeout wrapper: a hung
 // request on a slow phone connection must never pile up and freeze the UI.
 // ~10 seconds, then the request aborts and the caller can retry or move on.
+// The cleartext guard is asserted here as well (finding N1): plain http
+// may only ever go to a local or private-network address, on this path
+// too — not just at the base-URL validator that configured the URL.
 export const FETCH_TIMEOUT_MS = 10_000
 
 export async function fetchWithTimeout(
@@ -70,6 +74,7 @@ export async function fetchWithTimeout(
   init?: RequestInit,
   timeoutMs: number = FETCH_TIMEOUT_MS,
 ): Promise<Response> {
+  assertCleartextAllowed(url)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
@@ -344,7 +349,7 @@ export async function fetchTokenInfo(baseUrl: string, tokenAddress: string): Pro
 }
 
 async function fetchTokenInfoOnchain(baseUrl: string, tokenAddress: string): Promise<TokenInfo> {
-  const json = asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/${tokenAddress}`))
+  const json = asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/${encodeURIComponent(tokenAddress)}`))
   const data = asRecord(json.data)
   const attributes = asRecord(data.attributes)
   const decimals = toNumber(attributes.decimals)
@@ -390,7 +395,7 @@ async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): 
   const json = asRecord(
     await getJson(
       baseUrl,
-      `/coins/solana/contract/${tokenAddress}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`,
+      `/coins/solana/contract/${encodeURIComponent(tokenAddress)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`,
     ),
   )
   return parseCoinDetail(json, tokenAddress)

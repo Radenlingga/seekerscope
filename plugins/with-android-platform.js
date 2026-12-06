@@ -12,11 +12,15 @@
 //      survives even if backup is ever re-enabled.
 //   2. No networkSecurityConfig — on targetSdk 36 the platform
 //      blocks cleartext, which silently broke the documented LAN
-//      proxy path (the app's own validator allows http only to a
-//      self-hosted proxy on a local/private address). See the long
-//      note in NETWORK_SECURITY_CONFIG below for why the platform
-//      layer cannot express the private ranges itself and which
-//      layer enforces them instead.
+//      proxy path. The first fix permitted cleartext globally,
+//      which Accio's verification round flagged as finding N1 (the
+//      base-URL validator was left as the only guard); the config
+//      now defaults cleartext OFF with a localhost-only
+//      domain-config, and an app-layer guard
+//      (core/util/cleartext-guard.ts) enforces the private-only
+//      http rule over every fetch as the second layer. See the
+//      long note in NETWORK_SECURITY_CONFIG below for the honest
+//      bounds of both layers.
 //   3. The release APK was a universal 4-ABI build (~150 MB,
 //      including x86/x86_64 emulator libraries). The release now
 //      ships arm64-v8a only — the Seeker phone is arm64.
@@ -56,27 +60,58 @@ const BACKUP_RULES = `<?xml version="1.0" encoding="utf-8"?>
 // Android's network security config cannot express CIDR ranges:
 // <domain> entries match hostnames (or a single literal IP), never
 // 10.0.0.0/8-style ranges, so no platform construct allows exactly
-// localhost + the private ranges while blocking the rest. The
-// documented LAN proxy flow needs http to an arbitrary private
-// address, so cleartext is permitted at this layer and the binding
-// restriction lives one layer up, in the app's own base-URL
-// validator (validateCoingeckoBaseUrl): it is the only path that
-// can set an http:// URL, it accepts http solely for localhost and
-// private-range addresses, it refuses every public http host, and
-// that rule is pinned by offline tests. Every other endpoint the
-// app calls is a hardcoded https URL.
+// localhost + the private ranges while blocking the rest.
+//
+// Finding N1 (Accio's full verification round) flagged the first
+// version of this config: it set cleartextTrafficPermitted="true"
+// GLOBALLY, leaving the base-URL validator as the single guard. The
+// config now takes the strongest tightening the platform can
+// express: cleartext is OFF by default (base-config), and the only
+// domain-config exceptions are localhost and 127.0.0.1 — the local
+// targets a <domain> entry can actually name. Two honest bounds
+// remain, and both are deliberate:
+//
+//   - A self-hosted proxy at an arbitrary LAN IP (the documented
+//     http://<that-machine>:8787 flow) is now blocked by THIS layer
+//     even though the app-layer policy still allows private
+//     addresses: the platform cannot enumerate the user's proxy IP.
+//     On device, such a proxy must be reached over https (TLS
+//     tunnel / reverse proxy) or via localhost forwarding
+//     (adb reverse, USB tethering). The README says exactly this.
+//   - Native image loading never passes through JS fetch; this
+//     platform config is its only guard — which is why the default
+//     here is deny, not permit.
+//
+// The second layer lives in the app itself
+// (src/features/core/util/cleartext-guard.ts): it enforces the same
+// private-only http rule over EVERY fetch the app makes — asserted
+// in fetchWithTimeout and installed on the global fetch at startup —
+// so the policy no longer rests on the single base-URL validator,
+// and keeps holding if this platform config is ever loosened.
 const NETWORK_SECURITY_CONFIG = `<?xml version="1.0" encoding="utf-8"?>
 <!--
   SeekerScope network security config (plugins/with-android-platform.js).
-  Cleartext is permitted at the platform level ONLY because Android
-  cannot express the private CIDR ranges the policy targets; the
-  enforced restriction is the app's base-URL validator, which
-  accepts http solely for localhost / private-range addresses and
-  refuses every public http host. All other app endpoints are
-  hardcoded https URLs.
+  Cleartext is OFF by default. The only exceptions are localhost and
+  127.0.0.1: Android domain entries cannot express private CIDR
+  ranges, so a proxy at an arbitrary LAN IP is blocked at this layer
+  and must be reached over https or via localhost forwarding. The
+  app-layer cleartext guard (core/util/cleartext-guard.ts) enforces
+  the private-only http rule over every JS fetch as a second layer.
+  Accuracy note (finding N4): NOT every other endpoint is a
+  hardcoded https URL — the Solana RPC cluster URLs are editable by
+  the user in Settings. Those are covered differently: each
+  user-editable URL field (the CoinGecko base URL and the cluster
+  RPC URLs) is validated at its own field with this same policy
+  (https for remote hosts, http only for local / private addresses),
+  and the app-layer guard underneath refuses public http regardless
+  of which field a URL came from.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>
 `
 

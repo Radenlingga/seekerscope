@@ -7,6 +7,7 @@ import {
 } from '@wallet-ui/react-native-kit'
 import type { SolanaClusterId } from '@wallet-ui/react-native-kit'
 
+import { resolveStoredClusterUrl, validateClusterUrl } from '@/features/cluster/data-access/cluster-url'
 import type { SyncCache } from '@/features/cluster/data-access/sync-cache'
 
 export interface AppCluster {
@@ -137,7 +138,11 @@ function normalizeState(value: unknown) {
     const storedCluster = stored.clusters?.find((item) => item.id === cluster.id)
     return createAppCluster({
       ...cluster,
-      url: storedCluster?.url ?? cluster.url,
+      // Stored URLs are re-validated at load (finding N4): a value
+      // saved by an older, unvalidated version — above all a public
+      // http RPC — falls back to the built-in default instead of
+      // being trusted just because it is in storage.
+      url: resolveStoredClusterUrl(storedCluster?.url, cluster.url),
     })
   })
   const fallbackCluster = findFallbackCluster(clusters, stored.clusterId)
@@ -192,10 +197,19 @@ export function createClusterStore(context: ClusterStoreContext) {
     setState({ ...state, clusterId })
   }
 
-  function updateClusterUrl(clusterId: SolanaClusterId, url: string) {
+  // Returns false when the URL is rejected (finding N4): the stored
+  // state is left completely untouched, mirroring setCoingeckoBaseUrl,
+  // so the settings screen can show the rejection and the previous
+  // RPC stays in use. An empty URL is accepted and disables the
+  // cluster, as the settings screen documents.
+  function updateClusterUrl(clusterId: SolanaClusterId, url: string): boolean {
+    const validated = validateClusterUrl(url)
+    if (validated === undefined) {
+      return false
+    }
     const state = getState()
     const clusters = state.clusters.map((cluster) =>
-      cluster.id === clusterId ? createAppCluster({ ...cluster, url }) : cluster,
+      cluster.id === clusterId ? createAppCluster({ ...cluster, url: validated }) : cluster,
     )
     const nextClusterId = findFallbackCluster(clusters, state.clusterId)?.id ?? DEFAULT_CLUSTER_ID
 
@@ -203,6 +217,7 @@ export function createClusterStore(context: ClusterStoreContext) {
       clusterId: nextClusterId,
       clusters,
     })
+    return true
   }
 
   return {
