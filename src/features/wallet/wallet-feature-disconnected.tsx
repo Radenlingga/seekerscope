@@ -85,7 +85,7 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
 
   return (
     <View className="gap-4">
-      <WalletScreenHeader avatarLabel="SeekerScope" />
+      <WalletScreenHeader />
 
       <View className={`${CARD_CLASS} gap-1 p-5`}>
         <Text className="text-[13px] font-semibold text-neutral-500 dark:text-[#A1A1AB]">

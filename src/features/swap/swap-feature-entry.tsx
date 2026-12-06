@@ -6,8 +6,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
+import { TOKEN_CATALOG } from '@/features/catalog/token-catalog'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useCatalogMarkets, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
@@ -107,12 +109,12 @@ export function SwapFeatureEntry() {
   const wallet = useMobileWallet()
   const { client, cluster } = useAppCluster()
   const { account, connect } = wallet
-  const params = useLocalSearchParams<{ mint?: string; symbol?: string }>()
+  const params = useLocalSearchParams<{ mint?: string; side?: string; symbol?: string }>()
 
   const [inputToken, setInputToken] = useState<SwapToken>(SOL_TOKEN)
   const [outputToken, setOutputToken] = useState<SwapToken>(SWAP_TOKENS[1])
   const [customToken, setCustomToken] = useState<SwapToken | undefined>(undefined)
-  const [pendingMint, setPendingMint] = useState<{ mint: string; symbol: string } | undefined>(undefined)
+  const [pendingMint, setPendingMint] = useState<{ mint: string; side: 'in' | 'out'; symbol: string } | undefined>(undefined)
   const [amountText, setAmountText] = useState('')
   const [slippageBps, setSlippageBps] = useState<number>(50)
   const [isSwapping, setIsSwapping] = useState(false)
@@ -151,25 +153,60 @@ export function SwapFeatureEntry() {
   const amountNumber = amountText.trim() === '' ? 0 : Number(amountText)
   const inputFiat = inputPrice !== undefined && Number.isFinite(amountNumber) ? amountNumber * inputPrice : undefined
 
+  // The token picker offers the whole shared catalog, not just the six
+  // quick tokens: both token chips (pay and receive) open it, picking a
+  // token replaces that side of the pair and the quote recalculates, and
+  // picking the token that already sits on the other side flips the pair
+  // (handled in selectInput/selectOutput below).
   const pickerOptions = useMemo(() => {
-    const list = [...SWAP_TOKENS]
-    if (customToken && !list.some((token) => token.mint === customToken.mint)) {
-      list.push(customToken)
+    const seen = new Set<string>()
+    const list: SwapToken[] = []
+    const push = (token: SwapToken) => {
+      if (!seen.has(token.mint)) {
+        seen.add(token.mint)
+        list.push(token)
+      }
+    }
+    for (const token of SWAP_TOKENS) {
+      push(token)
+    }
+    for (const entry of TOKEN_CATALOG) {
+      push({ decimals: entry.decimals, mint: entry.mint, name: entry.name, symbol: entry.symbol })
+    }
+    if (customToken) {
+      push(customToken)
     }
     return list
   }, [customToken])
 
-  // A trending pool arrives as a pending mint; once its
-  // decimals are read from the mint account it becomes the output token.
+  // A token arriving from a Markets row starts as a pending mint; once
+  // its decimals are read from the mint account it becomes a swap token.
+  // Rows from the catalog, stocks, commodities and trending lists target
+  // the receive side (side 'out', the default: buy this token). Rows from
+  // the Asset holdings list target the pay side (side 'in': sell this
+  // asset), with the receive side defaulting to USDC — or to SOL when the
+  // asset being sold is USDC itself.
   const mintDecimals = useMintDecimals(client, pendingMint?.mint)
   useEffect(() => {
     if (params.mint) {
-      setPendingMint({ mint: params.mint, symbol: params.symbol ?? 'TOKEN' })
+      setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out', symbol: params.symbol ?? 'TOKEN' })
     }
-  }, [params.mint, params.symbol])
+  }, [params.mint, params.side, params.symbol])
   useEffect(() => {
     if (pendingMint && mintDecimals.data !== undefined) {
-      setCustomToken({ decimals: mintDecimals.data, mint: pendingMint.mint, name: pendingMint.symbol, symbol: pendingMint.symbol })
+      const token: SwapToken = {
+        decimals: mintDecimals.data,
+        mint: pendingMint.mint,
+        name: pendingMint.symbol,
+        symbol: pendingMint.symbol,
+      }
+      if (pendingMint.side === 'in') {
+        setInputToken(token)
+        setCustomToken(undefined)
+        setOutputToken(token.mint === SWAP_TOKENS[1].mint ? SOL_TOKEN : SWAP_TOKENS[1])
+      } else {
+        setCustomToken(token)
+      }
       setPendingMint(undefined)
     }
   }, [pendingMint, mintDecimals.data])
@@ -488,6 +525,20 @@ export function SwapFeatureEntry() {
           </View>
         ) : null}
       </View>
+
+      {tokenImages.data?.[effectiveOutput.mint]?.sparkline7d ? (
+        <View className={`w-full items-center gap-2 p-[18px] ${CARD_CLASS}`}>
+          <View className="w-full flex-row items-center justify-between">
+            <Text className="text-[13px] font-bold text-neutral-500 dark:text-[#A1A1AB]">
+              {`${effectiveOutput.symbol} · 7d`}
+            </Text>
+            {outputPrice !== undefined ? (
+              <Text className="text-[13px] font-extrabold text-neutral-900 dark:text-white">{formatUsd(outputPrice)}</Text>
+            ) : null}
+          </View>
+          <MarketsUiSparkline data={tokenImages.data[effectiveOutput.mint]?.sparkline7d} height={72} width={300} />
+        </View>
+      ) : null}
 
       <Text className="w-full px-0.5 text-xs leading-relaxed text-neutral-400 dark:text-[#6D6D77]">
         {t('swap.neverCustody')}

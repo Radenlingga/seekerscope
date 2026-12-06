@@ -18,6 +18,7 @@ export interface CatalogMarket {
   imageUrl?: string
   marketCapUsd?: number
   priceUsd: number
+  sparkline7d?: number[]
   volume24hUsd?: number
 }
 
@@ -52,6 +53,7 @@ export interface TokenizedStock {
   marketCapUsd?: number
   name: string
   priceUsd: number
+  sparkline7d?: number[]
   symbol: string
   volume24hUsd?: number
 }
@@ -118,6 +120,19 @@ export async function fetchSolanaPrice(baseUrl: string): Promise<SimplePrice | u
 // Rows whose id is not in the catalog are ignored; catalog tokens missing
 // from the response stay absent (their price renders as an honest blank,
 // never an invented number).
+// The 7-day sparkline series from a /coins/markets row (hourly prices).
+// Kept only when the series is long enough to draw a meaningful line;
+// anything shorter renders as no chart instead of a misleading stub.
+export function parseSparkline(value: unknown): number[] | undefined {
+  const record = asRecord(value)
+  const prices = record.price
+  if (!Array.isArray(prices)) {
+    return undefined
+  }
+  const series = prices.filter((point): point is number => typeof point === 'number' && Number.isFinite(point))
+  return series.length >= 10 ? series : undefined
+}
+
 export function parseCatalogMarkets(json: unknown): Record<string, CatalogMarket> {
   const result: Record<string, CatalogMarket> = {}
   if (!Array.isArray(json)) {
@@ -136,6 +151,7 @@ export function parseCatalogMarkets(json: unknown): Record<string, CatalogMarket
       imageUrl: typeof record.image === 'string' && record.image.length > 0 ? record.image : undefined,
       marketCapUsd: toNumber(record.market_cap),
       priceUsd: price,
+      sparkline7d: parseSparkline(record.sparkline_in_7d),
       volume24hUsd: toNumber(record.total_volume),
     }
   }
@@ -151,7 +167,7 @@ export async function fetchCatalogMarkets(baseUrl: string): Promise<Record<strin
   const ids = TOKEN_CATALOG.map((entry) => entry.coingeckoId).join(',')
   const json = await getJson(
     baseUrl,
-    `/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids)}&price_change_percentage=24h`,
+    `/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids)}&price_change_percentage=24h&sparkline=true`,
   )
   return parseCatalogMarkets(json)
 }
@@ -384,7 +400,7 @@ export async function fetchTokenInfoById(baseUrl: string, coinId: string): Promi
 export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
-    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h',
+    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h&sparkline=true',
   )
   if (!Array.isArray(json)) {
     return []
@@ -403,6 +419,7 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
       marketCapUsd: toNumber(record.market_cap),
       name: typeof record.name === 'string' ? record.name : 'Unknown',
       priceUsd: price,
+      sparkline7d: parseSparkline(record.sparkline_in_7d),
       symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
       volume24hUsd: toNumber(record.total_volume),
     })
@@ -410,14 +427,15 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
   return stocks
 }
 
-// Tokenized commodities: gold, silver, platinum and palladium that trade
-// as tokens, priced by CoinGecko. Fixed id list; every id was checked
-// live on 2026-12-06 and returns a market price (the platinum and
-// palladium entries are the abrdn xStocks).
+// Tokenized commodities: gold and silver that trade as tokens, priced by
+// CoinGecko. Fixed id list; every id was checked live on 2026-12-07 and
+// returns a price, a 24h change and a 24h volume. The abrdn platinum and
+// palladium xStocks were dropped in v1.3.6: CoinGecko carries no 24h
+// change or volume for them, so their rows could only render blanks.
 export async function fetchTokenizedCommodities(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
-    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold,abrdn-physical-platinum-shares-xstock,abrdn-physical-palladium-shares-xstock&price_change_percentage=24h',
+    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold&price_change_percentage=24h&sparkline=true',
   )
   if (!Array.isArray(json)) {
     return []
@@ -436,6 +454,7 @@ export async function fetchTokenizedCommodities(baseUrl: string): Promise<Tokeni
       marketCapUsd: toNumber(record.market_cap),
       name: typeof record.name === 'string' ? record.name : 'Unknown',
       priceUsd: price,
+      sparkline7d: parseSparkline(record.sparkline_in_7d),
       symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
       volume24hUsd: toNumber(record.total_volume),
     })

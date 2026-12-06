@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { Pressable, Text, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import { Image, Pressable, Text, View } from 'react-native'
 
+import seekerLogo from '@/assets/images/seeker-logo.jpg'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
@@ -19,25 +19,11 @@ function clusterLabel(clusterId: string): string {
   return 'Devnet'
 }
 
-// Gradient avatar tile from the demo header: a rounded square filled with
-// the Solana gradient and the wallet's initial on top.
-function AvatarTile({ label }: { label: string }) {
-  return (
-    <View className="h-10 w-10 overflow-hidden rounded-[14px]">
-      <Svg height="100%" width="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-        <Defs>
-          <LinearGradient id="avatarGradient" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#9945FF" />
-            <Stop offset="1" stopColor="#14F195" />
-          </LinearGradient>
-        </Defs>
-        <Rect fill="url(#avatarGradient)" height="100%" width="100%" x="0" y="0" />
-      </Svg>
-      <View className="flex-1 items-center justify-center">
-        <Text className="text-[15px] font-extrabold text-[#0A0F0C]">{label.slice(0, 1).toUpperCase()}</Text>
-      </View>
-    </View>
-  )
+// The original Seeker logo as a plain still image in the header: not a
+// button, not tappable, it opens nothing. It replaced the old gradient
+// initial tile (and the short-lived profile page) at the user's request.
+function SeekerLogoTile() {
+  return <Image source={seekerLogo} style={{ borderRadius: 14, height: 40, width: 40 }} />
 }
 
 function QuickAction({
@@ -90,8 +76,8 @@ export function DataSourceCard() {  const { t } = useLanguage()
 
 // Screen header from the demo, shared by the connected and disconnected
 // Wallet layouts: the "Wallet" title, the "Seeker Wallet · Solana
-// <cluster>" line, a settings gear, and the gradient avatar tile.
-export function WalletScreenHeader({ avatarLabel }: { avatarLabel: string }) {
+// <cluster>" line, a settings gear, and the still Seeker logo.
+export function WalletScreenHeader() {
   const { cluster } = useAppCluster()
   const { t } = useLanguage()
   const router = useRouter()
@@ -112,7 +98,7 @@ export function WalletScreenHeader({ avatarLabel }: { avatarLabel: string }) {
         >
           <Ionicons color="#A1A1AB" name="settings-outline" size={20} />
         </Pressable>
-        <AvatarTile label={avatarLabel} />
+        <SeekerLogoTile />
       </View>
     </View>
   )
@@ -130,11 +116,10 @@ export function WalletFeatureConnected({
 }) {
   const { t } = useLanguage()
   const router = useRouter()
-  const walletName = account.label ?? 'SeekerScope'
 
   return (
     <View className="gap-4">
-      <WalletScreenHeader avatarLabel={walletName} />
+      <WalletScreenHeader />
 
       <WalletPortfolioTotal account={account} />
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} signMessages={wallet.signMessages} />

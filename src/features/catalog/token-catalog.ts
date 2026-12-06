@@ -7,6 +7,14 @@
 // Prices and images are fetched live from CoinGecko at runtime through
 // the configured base URL; this file only carries identities.
 //
+// v1.3.6 audit (2026-12-07): the whole catalog was re-checked against one
+// /coins/markets response (price, 24h change, 24h volume, sparkline).
+// The abrdn platinum (PPLTX) and palladium (PALLX) xStocks were removed:
+// CoinGecko returns a price for them but no 24h change and no volume at
+// all, and GeckoTerminal shows no Solana pool for either mint, so their
+// PnL column could only ever render blank. Rule from the user: a token
+// without complete CoinGecko data does not enter the catalog.
+//
 // Note: send execution never trusts these decimals for held tokens — the
 // Send screen uses the decimals read from the wallet's own token accounts
 // on-chain, and the transfer builder re-reads the sender's balance from
@@ -74,8 +82,6 @@ export const TOKEN_CATALOG: CatalogToken[] = [
   { category: 'stocks', coingeckoId: 'spacex-xstocks', decimals: 8, mint: 'Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8', name: 'SpaceX xStock', symbol: 'SPCXX' },
   { category: 'commodities', coingeckoId: 'vnx-gold', decimals: 9, mint: '9TPL8droGJ7jThsq4momaoz6uhTcvX2SeMqipoPmNa8R', name: 'VNX Gold', symbol: 'VNXAU' },
   { category: 'commodities', coingeckoId: 'pax-gold', decimals: 6, mint: '5GgRAEmv8ZxF2PR5hY72Qs5x1bnQ6UK2RbTPoqJ3wSwW', name: 'PAX Gold', symbol: 'PAXG' },
-  { category: 'commodities', coingeckoId: 'abrdn-physical-platinum-shares-xstock', decimals: 8, mint: 'Xst6eFD4YT6sz9RLMysN9SyvaZWtraSdVJQGu5ZkAme', name: 'abrdn Physical Platinum Shares xStock', symbol: 'PPLTX' },
-  { category: 'commodities', coingeckoId: 'abrdn-physical-palladium-shares-xstock', decimals: 8, mint: 'XsTTtPA5V19YwHKDv4xeVXNM6kdsQNJvg3MyWkRUckt', name: 'abrdn Physical Palladium Shares xStock', symbol: 'PALLX' },
 ]
 
 export function catalogByMint(mint: string): CatalogToken | undefined {

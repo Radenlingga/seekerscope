@@ -1,18 +1,30 @@
 import { useStore } from '@nanostores/react'
 
+import { hi, ja, th, vi, zhCN, zhHK } from '@/features/shell/data-access/i18n-locales'
 import { $language, setLanguage, type AppLanguage } from '@/features/shell/data-access/language-store'
 
 const en = {
+  'connect.backpackDesc': 'Wallet and exchange in one app',
+  'connect.choose': 'Choose a wallet',
+  'connect.glowDesc': 'A simple Solana wallet',
+  'connect.other': 'Other wallet',
+  'connect.otherDesc': 'Any other wallet app with Mobile Wallet Adapter support',
+  'connect.phantomDesc': 'The friendly Solana wallet',
+  'connect.seedVaultDesc': 'Built into Seeker, made with Solflare',
+  'connect.solflareDesc': 'Non-custodial Solana wallet',
+  'connect.subtitle': 'Pick a Solana wallet already on your phone to continue — no import, no new wallet creation.',
+  'connect.title': 'Connect another wallet',
   'intro.tagline': 'Solana wallet, scoped in seconds',
   'markets.asset': 'Asset',
   'markets.assetNote': 'All assets in this wallet in one list: crypto, tokenized stocks, and commodities.',
   'markets.change': 'Change',
+  'markets.chart': 'Chart',
   'markets.checkButton': 'Check token',
   'markets.checkDesc':
     'Paste any Solana token address to see its CoinGecko market data and a plain-language liquidity verdict before you trade.',
   'markets.checkTitle': 'Token check',
   'markets.commodities': 'Commodities',
-  'markets.commoditiesDesc': 'Gold, silver, platinum and palladium that trade as tokens, priced live by CoinGecko.',
+  'markets.commoditiesDesc': 'Gold and silver that trade as tokens, priced live by CoinGecko.',
   'markets.commoditiesTitle': 'Tokenized commodities',
   'markets.connectHint':
     'Connect your wallet on the Wallet tab to see the combined value of everything you hold: crypto, tokenized stocks and commodities, in one total.',
@@ -122,7 +134,7 @@ const en = {
   'wallet.dataSourceDesc':
     'Prices load through your own proxy base URL. The CoinGecko API key stays on the server and is never in the app.',
   'wallet.disconnect': 'Disconnect',
-  'wallet.footer': 'Price data by CoinGecko · Swaps by Jupiter.',
+  'wallet.footer': 'Price data by CoinGecko.',
   'wallet.mainWallet': 'Main wallet',
   'wallet.noPrice': 'No price',
   'wallet.notConnected': 'No wallet connected',
@@ -142,16 +154,27 @@ const en = {
 export type TranslationKey = keyof typeof en
 
 const id: Record<TranslationKey, string> = {
+  'connect.backpackDesc': 'Wallet dan exchange dalam satu aplikasi',
+  'connect.choose': 'Pilih wallet',
+  'connect.glowDesc': 'Wallet Solana yang sederhana',
+  'connect.other': 'Wallet lain',
+  'connect.otherDesc': 'Aplikasi wallet lain apa pun yang mendukung Mobile Wallet Adapter',
+  'connect.phantomDesc': 'Wallet Solana yang ramah',
+  'connect.seedVaultDesc': 'Bawaan Seeker, dibuat bersama Solflare',
+  'connect.solflareDesc': 'Wallet Solana non-kustodian',
+  'connect.subtitle': 'Pilih wallet Solana yang sudah ada di HP kamu untuk melanjutkan — tanpa import, tanpa buat wallet baru.',
+  'connect.title': 'Hubungkan wallet lain',
   'intro.tagline': 'Wallet Solana, jelas dalam sekejap',
   'markets.asset': 'Aset',
   'markets.assetNote': 'Semua aset milik dompet ini dalam satu daftar: crypto, saham tokenisasi, dan komoditas.',
   'markets.change': 'Perubahan',
+  'markets.chart': 'Chart',
   'markets.checkButton': 'Cek token',
   'markets.checkDesc':
     'Tempel alamat token Solana apa pun untuk melihat data pasar CoinGecko dan penilaian likuiditas dalam bahasa sederhana sebelum kamu trading.',
   'markets.checkTitle': 'Cek token',
   'markets.commodities': 'Komoditas',
-  'markets.commoditiesDesc': 'Emas, perak, platinum, dan palladium yang diperdagangkan sebagai token, harganya langsung dari CoinGecko.',
+  'markets.commoditiesDesc': 'Emas dan perak yang diperdagangkan sebagai token, harganya langsung dari CoinGecko.',
   'markets.commoditiesTitle': 'Komoditas tokenisasi',
   'markets.connectHint':
     'Hubungkan wallet di tab Wallet untuk melihat total gabungan nilai semua yang kamu pegang: crypto, saham tokenisasi, dan komoditas, dalam satu angka.',
@@ -261,7 +284,7 @@ const id: Record<TranslationKey, string> = {
   'wallet.dataSourceDesc':
     'Harga dimuat lewat base URL proxy kamu sendiri. Kunci API CoinGecko tetap di server dan tidak pernah masuk aplikasi.',
   'wallet.disconnect': 'Putuskan',
-  'wallet.footer': 'Data harga oleh CoinGecko · Swap oleh Jupiter.',
+  'wallet.footer': 'Data harga oleh CoinGecko.',
   'wallet.mainWallet': 'Wallet utama',
   'wallet.noPrice': 'Tidak ada harga',
   'wallet.notConnected': 'Wallet belum terhubung',
@@ -278,7 +301,16 @@ const id: Record<TranslationKey, string> = {
   'wallet.totalBalance': 'Total saldo',
 }
 
-const dictionaries: Record<AppLanguage, Record<TranslationKey, string>> = { en, id }
+const dictionaries: Record<AppLanguage, Record<TranslationKey, string>> = {
+  en,
+  hi,
+  id,
+  ja,
+  th,
+  vi,
+  'zh-CN': zhCN,
+  'zh-HK': zhHK,
+}
 
 export function useLanguage() {
   const language = useStore($language)

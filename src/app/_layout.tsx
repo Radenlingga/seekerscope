@@ -1,22 +1,41 @@
 import '../global.css'
 
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Tabs } from 'expo-router/js-tabs'
 import { Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { useLanguage } from '@/features/shell/data-access/i18n'
+import { $introDone } from '@/features/shell/data-access/intro-store'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiIntro } from '@/features/shell/ui/shell-ui-intro'
+import { WalletFeatureConnectGate } from '@/features/wallet/wallet-feature-connect-gate'
 
 export default function Layout() {
   return (
     <AppProviders>
-      <AppTabs />
+      <AppGate />
       <ShellUiIntro />
     </AppProviders>
   )
+}
+
+// Entry gate (v1.3.6): while the intro animation runs, the tabs render
+// underneath it so the app is ready the moment it fades. Once the intro
+// is done, the main tabs stay locked until a wallet is connected through
+// MWA — before that, the connect screen with the wallet list is the only
+// thing on screen. Disconnecting returns to the gate.
+function AppGate() {
+  const { account } = useMobileWallet()
+  const introDone = useStore($introDone)
+
+  if (!introDone || account) {
+    return <AppTabs />
+  }
+  return <WalletFeatureConnectGate />
 }
 
 // Demo tab bar label: the word, with a small gradient dot under the active

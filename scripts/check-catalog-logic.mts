@@ -125,7 +125,22 @@ check('ignores non-catalog rows and rows without a price', () => {
 
 check('catalog tokens missing from the response stay absent, never invented', () => {
   assert.equal(markets[bySymbol('WIF')!.mint], undefined)
-  assert.equal(markets[bySymbol('PPLTX')!.mint], undefined)
+  assert.equal(markets[bySymbol('VNXAU')!.mint], undefined)
+})
+
+check('the v1.3.6 cleanup removed the incomplete abrdn platinum and palladium xStocks', () => {
+  assert.equal(bySymbol('PPLTX'), undefined)
+  assert.equal(bySymbol('PALLX'), undefined)
+  assert.equal(TOKEN_CATALOG.length, 50)
+})
+
+check('parses the 7d sparkline series and rejects stubs', () => {
+  const withSpark = parseCatalogMarkets([
+    { current_price: 10, id: 'solana', sparkline_in_7d: { price: Array.from({ length: 168 }, (_, i) => 10 + i / 10) } },
+    { current_price: 1, id: 'usd-coin', sparkline_in_7d: { price: [1, 1, 1] } },
+  ])
+  assert.equal(withSpark[bySymbol('SOL')!.mint]?.sparkline7d?.length, 168)
+  assert.equal(withSpark[bySymbol('USDC')!.mint]?.sparkline7d, undefined)
 })
 
 check('non-array input parses to an empty map', () => {

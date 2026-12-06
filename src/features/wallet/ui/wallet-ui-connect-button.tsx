@@ -41,7 +41,7 @@ function isWalletConnectionCanceled(error: unknown) {
 
 // Shared connect flow: runs the wallet connection and reports failures
 // (including a dismissed wallet prompt) as a toast with a retry action.
-function useConnectHandler(connect: () => Promise<unknown>) {
+export function useConnectHandler(connect: () => Promise<unknown>) {
   const { toast } = useToast()
 
   async function handleConnect() {

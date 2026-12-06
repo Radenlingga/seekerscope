@@ -76,7 +76,7 @@ export async function fetchJupiterQuote(params: {
   })
   const response = await fetchWithTimeout(`${JUPITER_SWAP_API}/quote?${query.toString()}`)
   if (!response.ok) {
-    throw new Error(`Jupiter quote failed with HTTP ${response.status}. The pair may have no route.`)
+    throw new Error(`Swap quote failed with HTTP ${response.status}. The pair may have no route.`)
   }
   return (await response.json()) as JupiterQuote
 }
@@ -100,11 +100,11 @@ export async function fetchJupiterSwapTransaction(params: {
     15_000,
   )
   if (!response.ok) {
-    throw new Error(`Jupiter swap build failed with HTTP ${response.status}. Request a fresh quote and try again.`)
+    throw new Error(`Swap build failed with HTTP ${response.status}. Request a fresh quote and try again.`)
   }
   const data = (await response.json()) as { swapTransaction?: string }
   if (!data.swapTransaction) {
-    throw new Error('Jupiter did not return a swap transaction.')
+    throw new Error('The swap service did not return a transaction.')
   }
   return data.swapTransaction
 }

@@ -28,6 +28,7 @@ import {
   useTrendingPools,
 } from '@/features/markets/data-access/use-coingecko'
 import { useMintChecks } from '@/features/markets/data-access/use-mint-checks'
+import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -113,6 +114,12 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
   const checks = useMintChecks(client, checksMint)
   const verdict = liquidityVerdict(data)
   const marketCap = data.marketCapUsd ?? data.fdvUsd
+  // Big 7-day chart for checked tokens that are in the catalog: the series
+  // rides along with the one catalog-markets request. Tokens outside the
+  // catalog simply show no chart.
+  const catalogMarkets = useCatalogMarkets()
+  const chartMint = checksMint ?? catalogByCoinId(data.address)?.mint
+  const sparkline = chartMint ? catalogMarkets.data?.[chartMint]?.sparkline7d : undefined
   return (
     <View className="gap-3.5 rounded-[20px] bg-neutral-100 p-4 dark:bg-[#1E1E26]">
       <View className="flex-row items-center gap-3">
@@ -125,6 +132,12 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
           <Text className="text-[11px] font-extrabold text-[#14F195]">{verdict.label}</Text>
         </View>
       </View>
+      {sparkline ? (
+        <View className="items-center gap-1">
+          <MarketsUiSparkline data={sparkline} height={64} width={300} />
+          <Text className={`text-[11px] ${FAINT}`}>{`${data.symbol} · 7d`}</Text>
+        </View>
+      ) : null}
       <View className="flex-row flex-wrap">
         <View className="w-1/2 gap-0.5 pb-2.5">
           <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.price')}</Text>
@@ -284,6 +297,7 @@ function TableHeader() {
   return (
     <View className="flex-row items-center gap-2.5 px-0.5 pb-1 pt-2.5">
       <Text className={`flex-1 text-[13.5px] font-semibold ${FAINT}`}>{t('markets.name')}</Text>
+      <Text className={`w-[46px] text-[13.5px] font-semibold ${FAINT}`}>{t('markets.chart')}</Text>
       <Text className={`w-24 text-right text-[13.5px] font-semibold ${FAINT}`}>{t('markets.price')}</Text>
       <Text className={`w-[82px] text-right text-[13.5px] font-semibold ${FAINT}`}>{t('markets.change')}</Text>
     </View>
@@ -301,6 +315,7 @@ function MarketRow({
   onPress,
   priceBig,
   priceSub,
+  sparkline,
   sub,
   symbol,
 }: {
@@ -311,6 +326,7 @@ function MarketRow({
   onPress?: () => void
   priceBig: string
   priceSub?: string
+  sparkline?: number[]
   sub: string
   symbol: string
 }) {
@@ -326,6 +342,9 @@ function MarketRow({
             {sub}
           </Text>
         </View>
+      </View>
+      <View className="w-[46px] items-center overflow-hidden">
+        <MarketsUiSparkline data={sparkline} mini />
       </View>
       <View className="w-24 items-end">
         <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{priceBig}</Text>
@@ -389,6 +408,7 @@ function AssetTab({ filter }: { filter: MarketFilter }) {
 
 function AssetHoldings({ address, filter }: { address: Address; filter: MarketFilter }) {
   const { t } = useLanguage()
+  const router = useRouter()
   const baseUrl = useCoingeckoBaseUrl()
   const balance = useGetBalance(address)
   const tokenAccounts = useGetTokenAccounts(address)
@@ -461,7 +481,9 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
     change?: number
     imageUrl?: string
     key: string
+    mint: string
     name: string
+    sparkline?: number[]
     sub: string
     symbol: string
     unitPrice?: number
@@ -474,7 +496,9 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
       change: solPrice.data?.usd24hChange,
       imageUrl: imageFor(WRAPPED_SOL_MINT),
       key: 'sol',
+      mint: WRAPPED_SOL_MINT,
       name: 'SOL',
+      sparkline: catalogMarkets.data?.[WRAPPED_SOL_MINT]?.sparkline7d,
       sub: `${solAmount.toLocaleString('en-US', { maximumFractionDigits: 4 })} SOL · ${t('markets.crypto')}`,
       symbol: 'SOL',
       unitPrice: solPrice.data?.usd,
@@ -504,7 +528,9 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
       change: price?.usd24hChange,
       imageUrl: imageFor(holding.mint),
       key: holding.mint,
+      mint: holding.mint,
       name: symbol ?? ellipsify(holding.mint, 6),
+      sparkline: catalogMarkets.data?.[holding.mint]?.sparkline7d,
       sub: `${formatTokenAmount(holding.amount)}${symbol ? ` ${symbol}` : ''} · ${categoryLabel(category)}`,
       symbol: symbol ?? holding.mint,
       unitPrice: price?.usd,
@@ -567,8 +593,15 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
             isLast={index === sortedRows.length - 1}
             key={row.key}
             name={row.name}
+            onPress={() =>
+              router.push({
+                params: { mint: row.mint, side: 'in', symbol: row.symbol },
+                pathname: '/swap',
+              })
+            }
             priceBig={row.value !== undefined ? formatUsd(row.value) : '...'}
             priceSub={row.unitPrice !== undefined ? `${formatPlain(row.unitPrice)} USD` : undefined}
+            sparkline={row.sparkline}
             sub={row.sub}
             symbol={row.symbol}
           />
@@ -609,6 +642,7 @@ function StockTable({
           onPress={() => onRowPress(stock)}
           priceBig={formatUsd(stock.priceUsd)}
           priceSub={`${formatPlain(stock.priceUsd)} USD`}
+          sparkline={stock.sparkline7d}
           sub={stock.name}
           symbol={stock.symbol}
         />
@@ -784,6 +818,7 @@ export function MarketsFeatureEntry() {
                     }
                     priceBig={entry.priceUsd !== undefined ? formatPlain(entry.priceUsd) : '—'}
                     priceSub={entry.priceUsd !== undefined ? `$${formatPlain(entry.priceUsd)} USD` : undefined}
+                    sparkline={catalogMarkets.data?.[entry.mint]?.sparkline7d}
                     sub={entry.name}
                     symbol={entry.symbol}
                   />

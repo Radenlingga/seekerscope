@@ -7,8 +7,14 @@ import type { AppLanguage } from '@/features/shell/data-access/language-store'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 
 const OPTIONS: { key: AppLanguage; label: string }[] = [
-  { key: 'en', label: 'English' },
   { key: 'id', label: 'Bahasa Indonesia' },
+  { key: 'en', label: 'English' },
+  { key: 'vi', label: 'Tiếng Việt' },
+  { key: 'zh-HK', label: '繁體中文 (Hong Kong)' },
+  { key: 'zh-CN', label: '简体中文 (China)' },
+  { key: 'hi', label: 'हिन्दी (India)' },
+  { key: 'th', label: 'ภาษาไทย' },
+  { key: 'ja', label: '日本語' },
 ]
 
 // Language picker shown in Settings. The choice is stored on the device
