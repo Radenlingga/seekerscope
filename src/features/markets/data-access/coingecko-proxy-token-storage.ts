@@ -1,0 +1,88 @@
+// Durable storage for the optional CoinGecko proxy access token
+// (finding N12).
+//
+// The token is a credential — whoever holds it can spend the proxy
+// owner's CoinGecko quota — but it used to sit as plaintext in the
+// app's MMKV file. It now lives in the platform's secure storage
+// (expo-secure-store: Android Keystore-backed encrypted preferences,
+// iOS Keychain). The other half of the original exposure, the token
+// riding along in Android Auto Backup, was already closed by
+// allowBackup=false; this closes the plaintext-at-rest half.
+//
+// The storage logic here is written against two minimal adapter
+// interfaces so the offline suite can drive it with fakes; the app
+// wires the real SecureStore and MMKV adapters in coingecko-store.
+// Nothing in this module encrypts anything itself, and no key is
+// stored next to the data it protects — the platform keystore owns
+// the keys.
+
+// SecureStore keys accept alphanumerics plus ".", "-" and "_".
+export const PROXY_TOKEN_SECURE_KEY = 'seekerscope.coingecko-proxy-token'
+
+export interface SecureTokenStorage {
+  delete(key: string): Promise<void>
+  get(key: string): Promise<string | null>
+  set(key: string, value: string): Promise<void>
+}
+
+export interface LegacyTokenStorage {
+  get(): string | undefined
+  remove(): void
+}
+
+// Loads the token at startup, migrating a legacy plaintext value on
+// first run:
+// - A secure value wins. Any legacy plaintext copy still lying
+//   around is deleted, so the plaintext era ends even if an earlier
+//   migration was interrupted.
+// - With only a legacy value, it is copied into secure storage and
+//   the plaintext copy is deleted — but only after the secure write
+//   succeeded. If the write fails the value is still returned for
+//   this session and the legacy copy is KEPT, so the next launch
+//   retries the migration instead of losing the token.
+export async function loadProxyToken(secure: SecureTokenStorage, legacy: LegacyTokenStorage): Promise<string> {
+  const secureValue = await secure.get(PROXY_TOKEN_SECURE_KEY)
+  const legacyValue = legacy.get()
+  if (secureValue) {
+    if (legacyValue) {
+      legacy.remove()
+    }
+    return secureValue
+  }
+  if (!legacyValue) {
+    return ''
+  }
+  try {
+    await secure.set(PROXY_TOKEN_SECURE_KEY, legacyValue)
+    legacy.remove()
+  } catch {
+    // Migration failed; the session still gets the value and the
+    // legacy copy stays for a retry on the next launch.
+  }
+  return legacyValue
+}
+
+// Persists a token the user just entered: into secure storage, and
+// any legacy plaintext copy is removed. An empty value clears both.
+// A failed secure write is NOT silently replaced by a plaintext
+// write — that would defeat the point of the move; the in-memory
+// value still applies for the session and the next save or launch
+// retries.
+export async function saveProxyToken(
+  secure: SecureTokenStorage,
+  legacy: LegacyTokenStorage,
+  value: string,
+): Promise<void> {
+  const trimmed = value.trim()
+  if (trimmed === '') {
+    await clearProxyToken(secure, legacy)
+    return
+  }
+  await secure.set(PROXY_TOKEN_SECURE_KEY, trimmed)
+  legacy.remove()
+}
+
+export async function clearProxyToken(secure: SecureTokenStorage, legacy: LegacyTokenStorage): Promise<void> {
+  legacy.remove()
+  await secure.delete(PROXY_TOKEN_SECURE_KEY)
+}

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 
 import {
@@ -25,6 +25,16 @@ export function SettingsFeatureCoingecko() {
   const [saved, setSaved] = useState(false)
   const [rejected, setRejected] = useState(false)
 
+  // The proxy token is loaded from secure storage in the background
+  // (finding N12), so the stored value can land after this screen
+  // mounts. Follow it until the user types in the field themselves.
+  const tokenEditedRef = useRef(false)
+  useEffect(() => {
+    if (!tokenEditedRef.current) {
+      setTokenDraft(proxyToken)
+    }
+  }, [proxyToken])
+
   function handleSave() {
     const accepted = setCoingeckoBaseUrl(draft)
     if (!accepted) {
@@ -42,6 +52,7 @@ export function SettingsFeatureCoingecko() {
   function handleReset() {
     resetCoingeckoBaseUrl()
     setDraft(DEFAULT_COINGECKO_BASE_URL)
+    tokenEditedRef.current = true
     setTokenDraft('')
     setRejected(false)
     setSaved(true)
@@ -82,6 +93,7 @@ export function SettingsFeatureCoingecko() {
           autoCorrect={false}
           className="rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
           onChangeText={(value) => {
+            tokenEditedRef.current = true
             setTokenDraft(value)
             setSaved(false)
           }}

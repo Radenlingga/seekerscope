@@ -1,9 +1,13 @@
 import { address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
 
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { mintDecimalsQueryKey } from '@/features/cluster/data-access/cluster-query-keys'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
 export function useMintDecimals(client: SolanaClient, mint: string | undefined) {
+  const { cluster } = useAppCluster()
+
   return useQuery({
     enabled: Boolean(mint),
     queryFn: async () => {
@@ -21,7 +25,10 @@ export function useMintDecimals(client: SolanaClient, mint: string | undefined) 
       }
       return decimals
     },
-    queryKey: ['mint-decimals', mint],
+    // The key carries the cluster (finding N11): decimals feed the
+    // amount parser for deep-linked mints, so they must come from
+    // the active cluster, never from a previous cluster's cache.
+    queryKey: mintDecimalsQueryKey(cluster, mint),
     staleTime: 300_000,
   })
 }

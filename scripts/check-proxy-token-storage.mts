@@ -1,0 +1,142 @@
+// Offline checks for the CoinGecko proxy token's secure storage
+// and legacy migration. Run with:
+//   node scripts/check-proxy-token-storage.mts
+// Exits non-zero on the first failed assertion.
+//
+// Fresh clone? Run `npm ci` first — the suite loads the app's module
+// graph and needs node_modules in place.
+//
+// Accio's sweep (finding N12) found the proxy access token stored
+// as plaintext in MMKV (createMMKV without an encryption key). The
+// token now lives in expo-secure-store (platform keystore), and the
+// storage module migrates a legacy plaintext value on first load.
+// These checks drive the storage logic with in-memory fakes —
+// including the failure cases, where the migration must never lose
+// the token and never fall back to a plaintext write — and pin the
+// wiring in the store.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { register } from 'node:module'
+
+register(new URL('./alias-hooks.mjs', import.meta.url))
+
+const { PROXY_TOKEN_SECURE_KEY, clearProxyToken, loadProxyToken, saveProxyToken } =
+  await import('../src/features/markets/data-access/coingecko-proxy-token-storage.ts')
+
+let passed = 0
+async function check(name: string, fn: () => Promise<void>) {
+  await fn()
+  passed += 1
+  console.log(`ok - ${name}`)
+}
+
+function fakeSecure(initial?: string, options?: { failSet?: boolean }) {
+  const state = { value: initial ?? null, deleted: false }
+  return {
+    state,
+    delete: async (_key: string) => {
+      state.value = null
+      state.deleted = true
+    },
+    get: async (_key: string) => state.value,
+    set: async (_key: string, value: string) => {
+      if (options?.failSet) {
+        throw new Error('keystore unavailable')
+      }
+      state.value = value
+    },
+  }
+}
+
+function fakeLegacy(initial?: string) {
+  const state = { value: initial, removed: false }
+  return {
+    state,
+    get: () => state.value,
+    remove: () => {
+      state.value = undefined
+      state.removed = true
+    },
+  }
+}
+
+await check('a secure value is returned as-is when no legacy copy exists', async () => {
+  const secure = fakeSecure('token-secure')
+  const legacy = fakeLegacy(undefined)
+  assert.equal(await loadProxyToken(secure, legacy), 'token-secure')
+  assert.equal(legacy.state.removed, false)
+})
+
+await check('a secure value wins and a stale legacy plaintext copy is deleted', async () => {
+  const secure = fakeSecure('token-secure')
+  const legacy = fakeLegacy('token-old-plaintext')
+  assert.equal(await loadProxyToken(secure, legacy), 'token-secure')
+  assert.equal(legacy.state.removed, true, 'the plaintext copy must not survive')
+})
+
+await check('a legacy-only value migrates into secure storage and the plaintext is deleted', async () => {
+  const secure = fakeSecure(undefined)
+  const legacy = fakeLegacy('token-legacy')
+  assert.equal(await loadProxyToken(secure, legacy), 'token-legacy')
+  assert.equal(secure.state.value, 'token-legacy', 'value copied into secure storage')
+  assert.equal(legacy.state.removed, true, 'plaintext copy deleted after a successful migration')
+})
+
+await check('a failed migration keeps the legacy copy so the next launch retries', async () => {
+  const secure = fakeSecure(undefined, { failSet: true })
+  const legacy = fakeLegacy('token-legacy')
+  assert.equal(await loadProxyToken(secure, legacy), 'token-legacy', 'the session still gets the value')
+  assert.equal(legacy.state.removed, false, 'plaintext copy kept for the retry — never lose the token')
+})
+
+await check('no value anywhere loads as empty', async () => {
+  assert.equal(await loadProxyToken(fakeSecure(undefined), fakeLegacy(undefined)), '')
+})
+
+await check('saving writes to secure storage, trims, and removes any plaintext copy', async () => {
+  const secure = fakeSecure(undefined)
+  const legacy = fakeLegacy('token-old-plaintext')
+  await saveProxyToken(secure, legacy, '  token-new  ')
+  assert.equal(secure.state.value, 'token-new')
+  assert.equal(legacy.state.removed, true)
+})
+
+await check('saving an empty value clears both stores', async () => {
+  const secure = fakeSecure('token-secure')
+  const legacy = fakeLegacy('token-old-plaintext')
+  await saveProxyToken(secure, legacy, '   ')
+  assert.equal(secure.state.value, null)
+  assert.equal(legacy.state.removed, true)
+})
+
+await check('clearing removes both stores', async () => {
+  const secure = fakeSecure('token-secure')
+  const legacy = fakeLegacy('token-old-plaintext')
+  await clearProxyToken(secure, legacy)
+  assert.equal(secure.state.value, null)
+  assert.equal(secure.state.deleted, true)
+  assert.equal(legacy.state.removed, true)
+})
+
+await check('the store wiring keeps the token out of plaintext MMKV', () => {
+  const storeSource = readFileSync(
+    new URL('../src/features/markets/data-access/coingecko-store.ts', import.meta.url),
+    'utf8',
+  )
+  assert.ok(storeSource.includes("from 'expo-secure-store'"), 'store reads/writes the platform secure storage')
+  assert.ok(storeSource.includes('loadProxyToken('), 'store loads (and migrates) the token at startup')
+  assert.ok(storeSource.includes('saveProxyToken('), 'store saves through the storage module')
+  assert.ok(!storeSource.includes('storage.set(PROXY_TOKEN_STORAGE_KEY'), 'the token is never written to MMKV')
+  assert.ok(
+    !storeSource.includes('getString(PROXY_TOKEN_STORAGE_KEY) ?? '),
+    'the token is not read back from MMKV as its home',
+  )
+  const pkg = readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+  assert.ok(pkg.includes('"expo-secure-store"'), 'expo-secure-store is a declared dependency')
+  assert.ok(
+    PROXY_TOKEN_SECURE_KEY.length > 0 && !PROXY_TOKEN_SECURE_KEY.includes(':'),
+    'secure key is SecureStore-safe',
+  )
+})
+
+console.log(`\n${passed} proxy token storage checks passed`)

@@ -1,6 +1,8 @@
 import { address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
 
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { mintChecksQueryKey } from '@/features/cluster/data-access/cluster-query-keys'
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 
 export interface MintChecks {
@@ -14,6 +16,8 @@ export interface MintChecks {
 // authorities are revoked, and how much of the supply the largest holder
 // controls. This is the data behind the demo result card's check list.
 export function useMintChecks(client: SolanaClient, mint: string | undefined) {
+  const { cluster } = useAppCluster()
+
   return useQuery({
     enabled: Boolean(mint),
     queryFn: async (): Promise<MintChecks> => {
@@ -56,7 +60,10 @@ export function useMintChecks(client: SolanaClient, mint: string | undefined) {
       }
       return checks
     },
-    queryKey: ['mint-checks', mint],
+    // The key carries the cluster (finding N11): these checks are
+    // read from the active cluster's RPC, so a verdict earned on one
+    // cluster must never be served on another.
+    queryKey: mintChecksQueryKey(cluster, mint),
     staleTime: 300_000,
   })
 }
