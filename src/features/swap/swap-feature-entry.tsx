@@ -317,7 +317,7 @@ export function SwapFeatureEntry() {
   }
 
   const onSwap = async () => {
-    if (!account || !quote.data) {
+    if (!account || !quote.data || !amount) {
       return
     }
     setIsSwapping(true)
@@ -329,8 +329,13 @@ export function SwapFeatureEntry() {
       const signature = await executeJupiterSwap({
         account,
         client,
+        // The amount parsed from the user's own typing is the
+        // authoritative anchor for the pre-signing verification
+        // (finding N9), together with the slippage picked here.
+        expectedInAmount: BigInt(amount),
         quote: quote.data,
         signAndSendTransactions: wallet.signAndSendTransactions,
+        slippageBps,
       })
       setResult({ signature })
       const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
@@ -545,6 +550,16 @@ export function SwapFeatureEntry() {
         {quote.data ? (
           <View className={`mt-3.5 w-full ${BOX_CLASS}`}>
             {rateText ? <DetailRow label={t('swap.rate')} value={rateText} /> : null}
+            {/* You pay sits next to you receive in the confirmation
+                details (finding N9): before this round the panel only
+                showed what arrives, never the parsed amount leaving —
+                the same amount the verification is anchored to. */}
+            {amount ? (
+              <DetailRow
+                label={t('swap.youPay')}
+                value={`${formatBaseUnits(amount, inputToken.decimals)} ${inputToken.symbol}`}
+              />
+            ) : null}
             <DetailRow
               label={t('swap.estimatedReceived')}
               value={`${formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}

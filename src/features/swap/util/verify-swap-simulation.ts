@@ -11,36 +11,45 @@ import {
 import { TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda } from '@solana-program/token'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
-import { TOKEN_2022_PROGRAM_ADDRESS, WRAPPED_SOL_MINT } from '@/features/swap/util/verify-swap-transaction'
+import {
+  MAX_SWAP_SOL_OVERHEAD_LAMPORTS,
+  TOKEN_2022_PROGRAM_ADDRESS,
+  WRAPPED_SOL_MINT,
+} from '@/features/swap/util/verify-swap-transaction'
+
+// Re-exported so this module's surface is unchanged; the constant is
+// defined once in the structural layer's module and shared by both.
+export { MAX_SWAP_SOL_OVERHEAD_LAMPORTS }
 
 // Pre-signing simulation verification for server-built swap
 // transactions (v1.3.7, finding N8, second layer). The structural
 // layer (verify-swap-transaction.ts) cannot see the debit that happens
 // via CPI inside the Jupiter instruction, so before the wallet is
 // asked to sign, the transaction is simulated and the user's resulting
-// balance deltas are compared against the quote:
+// balance deltas are compared against the expectation:
 //
-// - the input mint decreases by EXACTLY the quoted inAmount (zero
+// - the input mint decreases by EXACTLY the expected inAmount (zero
 //   tolerance for excess),
-// - the output mint increases by at least the quote's
+// - the output mint increases by at least the expected
 //   otherAmountThreshold,
 // - no other token account of the user decreases at all,
 // - the SOL loss beyond the swap itself stays within a bounded
 //   fee/rent allowance.
 //
+// The expectation is anchored to the USER, not to the server's own
+// claims (finding N9, see swap-expectation.ts): the inAmount is the
+// amount the user typed, and the threshold is the stricter of the
+// server's otherAmountThreshold and the bound derived from the
+// displayed outAmount and the user's own slippage.
+//
 // HONEST LIMIT: this layer trusts the RPC for the simulation result —
 // a hostile RPC could report deltas that are not what the network
 // would do. That is exactly why the structural layer stays primary
-// (it trusts nothing but the transaction bytes and the quote), why
-// the cluster RPC URL is validated (finding N4), and why this layer
-// only ever ADDS rejections: a simulation that errors, cannot be
-// read, or disagrees with the quote cancels the swap (fail closed).
-
-// Hard bound for SOL spent on top of the swap amount itself: the
-// network fee (including priority fees) plus rent for token accounts
-// the swap creates for the user. Typical swaps cost well under
-// 0.005 SOL; 0.02 SOL is a generous but bounded allowance.
-export const MAX_SWAP_SOL_OVERHEAD_LAMPORTS = 20_000_000n
+// (it trusts nothing but the transaction bytes and the anchored
+// expectation), why the cluster RPC URL is validated (finding N4),
+// and why this layer only ever ADDS rejections: a simulation that
+// errors, cannot be read, or disagrees with the expectation cancels
+// the swap (fail closed).
 
 const TOKEN_ACCOUNT_SIZE = 165
 const TOKEN_AMOUNT_OFFSET = 64
@@ -124,7 +133,7 @@ export function evaluateSwapSimulationDeltas(params: {
     }
   } else {
     if (inputDelta !== -inAmount) {
-      return reject('the simulation does not debit exactly the quoted swap amount of the input token.')
+      return reject('the simulation does not debit exactly the swap amount you entered for the input token.')
     }
     // SOL loss (fee + rent) is bounded separately when SOL is neither
     // side of the swap; when the output is SOL the credit check below
@@ -135,7 +144,7 @@ export function evaluateSwapSimulationDeltas(params: {
   }
 
   if (bucketDelta(outputMint) < otherAmountThreshold) {
-    return reject('the simulation credits less of the output token than the quoted minimum.')
+    return reject('the simulation credits less of the output token than the minimum you accepted.')
   }
   return { ok: true }
 }
@@ -273,6 +282,8 @@ export async function verifySwapBySimulation(params: {
     preTokenAccounts,
   })
   if (!result.ok) {
-    throw new Error(`Swap cancelled before signing: the simulated outcome did not match the quote — ${result.reason}`)
+    throw new Error(
+      `Swap cancelled before signing: the simulated outcome did not match the swap you confirmed — ${result.reason}`,
+    )
   }
 }

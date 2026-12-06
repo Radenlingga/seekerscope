@@ -10,6 +10,7 @@ import {
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { fetchJupiterSwapTransaction, type JupiterQuote } from '@/features/swap/data-access/jupiter-client'
+import { buildSwapExpectation } from '@/features/swap/util/swap-expectation'
 import { verifySwapBySimulation } from '@/features/swap/util/verify-swap-simulation'
 import {
   deriveSwapAllowedSystemDestinations,
@@ -19,14 +20,39 @@ import {
 export async function executeJupiterSwap({
   account,
   client,
+  expectedInAmount,
   quote,
   signAndSendTransactions,
+  slippageBps,
 }: {
   account: Account
   client: SolanaClient
+  // The amount the user typed, in base units, from the swap screen's
+  // own parser — the authoritative input for the verification
+  // expectation (finding N9). The quote is only used if it quotes
+  // exactly this amount.
+  expectedInAmount: bigint
   quote: JupiterQuote
   signAndSendTransactions: (transaction: Transaction, minContextSlot: bigint) => Promise<Uint8Array>
+  // The slippage tolerance the user picked on the swap screen; the
+  // minimum-out bound is derived from it, not from the server.
+  slippageBps: number
 }): Promise<string> {
+  // Anchor the expectation to the user BEFORE the swap transaction
+  // is fetched (finding N9): buildSwapExpectation throws when the
+  // quote's inAmount differs from the amount the user entered, so a
+  // disagreeing quote cancels the swap before any server-built
+  // transaction exists. Both verification layers below measure
+  // against this expectation — the typed amount and the stricter of
+  // the user's slippage bound and the server's threshold — never
+  // against the server's numbers alone.
+  const expectation = buildSwapExpectation({
+    expectedInAmount,
+    quote,
+    slippageBps,
+    userAddress: account.address,
+  })
+
   const swapTransaction = await fetchJupiterSwapTransaction({ quote, userPublicKey: account.address })
   const transactionBytes = getBase64Encoder().encode(swapTransaction)
   const transaction = getTransactionDecoder().decode(transactionBytes)
@@ -43,13 +69,6 @@ export async function executeJupiterSwap({
   // cancels the swap with the reason shown to the user — the same
   // error path every other swap failure takes (the swap screen shows
   // it and the wallet-feedback toast reports the attempt as failed).
-  const expectation = {
-    inAmount: BigInt(quote.inAmount),
-    inputMint: quote.inputMint,
-    otherAmountThreshold: BigInt(quote.otherAmountThreshold),
-    outputMint: quote.outputMint,
-    userAddress: account.address,
-  }
   const structural = await verifySwapTransactionStructure(
     { feePayer: message.feePayer.address, instructions: message.instructions },
     {

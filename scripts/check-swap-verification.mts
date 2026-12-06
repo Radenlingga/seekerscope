@@ -1,5 +1,5 @@
 // Offline checks for the pre-signing swap verification (v1.3.7,
-// finding N8). Run with:
+// findings N8 + N9 + N10). Run with:
 //   node scripts/check-swap-verification.mts
 // Exits non-zero on the first failed assertion.
 //
@@ -28,6 +28,8 @@ const {
   verifySwapTransactionStructure,
 } = await import('../src/features/swap/util/verify-swap-transaction.ts')
 const { verifySwapBySimulation } = await import('../src/features/swap/util/verify-swap-simulation.ts')
+const { buildSwapExpectation, deriveUserMinimumOut } = await import('../src/features/swap/util/swap-expectation.ts')
+const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
 
 const { AccountRole, address, generateKeyPairSigner, getBase58Encoder } = kit
 const {
@@ -42,7 +44,7 @@ const {
   getTransferCheckedInstruction,
   getTransferInstruction,
 } = token
-const { SYSTEM_PROGRAM_ADDRESS, getTransferSolInstruction } = system
+const { SYSTEM_PROGRAM_ADDRESS, getTransferSolInstruction, getTransferSolWithSeedInstruction } = system
 
 let passed = 0
 async function check(name: string, fn: () => void | Promise<void>) {
@@ -93,6 +95,20 @@ function computeBudgetInstruction() {
     data: new Uint8Array([2, 0x40, 0x0d, 0x03, 0x00]),
     programAddress: address('ComputeBudget111111111111111111111111111111'),
   }
+}
+
+function setComputeUnitLimitInstruction(units: number) {
+  const data = new Uint8Array(5)
+  data[0] = 2
+  new DataView(data.buffer).setUint32(1, units, true)
+  return { accounts: [], data, programAddress: address('ComputeBudget111111111111111111111111111111') }
+}
+
+function setComputeUnitPriceInstruction(microLamports: bigint) {
+  const data = new Uint8Array(9)
+  data[0] = 3
+  new DataView(data.buffer).setBigUint64(1, microLamports, true)
+  return { accounts: [], data, programAddress: address('ComputeBudget111111111111111111111111111111') }
 }
 
 function createAtaInstruction(owner: string, mint: string, ataAddress: string) {
@@ -391,6 +407,105 @@ await check('rejects creating an associated token account for a different owner'
   assert.match(result.ok === false ? result.reason : '', /different owner/)
 })
 
+// --- Compute Budget contents (finding N10) -------------------------------
+
+await check('accepts a Jupiter-style compute budget (limit plus a modest priority price)', async () => {
+  // 600,000 units x 50,000 micro-lamports = 30,000 lamports of
+  // priority fee, far inside the 0.02 SOL allowance.
+  const result = await verifySwapTransactionStructure(
+    view([setComputeUnitLimitInstruction(600_000), setComputeUnitPriceInstruction(50_000n), jupiterInstruction()]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.deepEqual(result, { ok: true })
+})
+
+await check('rejects a compute unit limit above the protocol maximum', async () => {
+  const result = await verifySwapTransactionStructure(
+    view([setComputeUnitLimitInstruction(1_400_001), jupiterInstruction()]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /compute units/)
+})
+
+await check('rejects a priority price whose implied fee exceeds the bounded allowance', async () => {
+  // 1,400,000 units x 20 lamports per unit = 28,000,000 lamports,
+  // above the 0.02 SOL overhead allowance.
+  const result = await verifySwapTransactionStructure(
+    view([
+      setComputeUnitLimitInstruction(1_400_000),
+      setComputeUnitPriceInstruction(20_000_000n),
+      jupiterInstruction(),
+    ]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /priority fee/)
+})
+
+await check('rejects a malformed compute budget price instruction', async () => {
+  const malformed = {
+    accounts: [],
+    data: new Uint8Array([3, 0x01, 0x02]),
+    programAddress: address('ComputeBudget111111111111111111111111111111'),
+  }
+  const result = await verifySwapTransactionStructure(
+    view([malformed, jupiterInstruction()]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /malformed compute budget/)
+})
+
+// --- TransferWithSeed recipient index ------------------------------------
+// Layout per @solana-program/system: [derivedSource, base, destination].
+// The base at index 1 is the funder; the recipient is index 2. The old
+// code read index 1 as the recipient (and skipped the instruction
+// whenever the derived source was not the user, which is practically
+// always), so a seeded drain to an attacker passed unexamined.
+
+await check('rejects a TransferWithSeed whose recipient at account index 2 is unexpected', async () => {
+  const seeded = getTransferSolWithSeedInstruction({
+    amount: 1_000n,
+    baseAccount: user,
+    destination: attacker.address,
+    fromOwner: address(SYSTEM_PROGRAM_ADDRESS),
+    fromSeed: 'vault',
+    source: address(routeAccount.address),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), seeded]),
+    await expectation(WRAPPED_SOL_MINT, USDC, 300_000_000n),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /unexpected destination/)
+})
+
+await check('accepts a TransferWithSeed from the user base to the user wSOL ATA and counts its lamports', async () => {
+  const seeded = (amount: bigint) =>
+    getTransferSolWithSeedInstruction({
+      amount,
+      baseAccount: user,
+      destination: address(userWsolAta),
+      fromOwner: address(SYSTEM_PROGRAM_ADDRESS),
+      fromSeed: 'vault',
+      source: address(routeAccount.address),
+    })
+  const okResult = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), seeded(300_000_000n)]),
+    await expectation(WRAPPED_SOL_MINT, USDC, 300_000_000n),
+  )
+  assert.deepEqual(okResult, { ok: true })
+  // One lamport more and the aggregate SOL-out bound trips, proving
+  // the seeded transfer's lamports are counted, not skipped.
+  const overResult = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), seeded(300_000_001n)]),
+    await expectation(WRAPPED_SOL_MINT, USDC, 300_000_000n),
+  )
+  assert.equal(overResult.ok, false)
+  assert.match(overResult.ok === false ? overResult.reason : '', /send more SOL/)
+})
+
 // --- Simulation layer (mock RPC) ----------------------------------------
 
 function tokenAccountData(mint: string, owner: string, amount: bigint): string {
@@ -643,6 +758,175 @@ await check('simulation rejects a SOL-input swap whose combined SOL loss exceeds
     verifySwapBySimulation({ client: client as never, expectation: solExpectation, transaction: dummyTransaction }),
     /more SOL leaving/,
   )
+})
+
+// --- User anchor (finding N9) ----------------------------------------------
+// The N8 layers originally measured the transaction against the
+// quote's own inAmount / otherAmountThreshold — numbers from the same
+// server response as the transaction. A response claiming the whole
+// balance as inAmount and 0 as the threshold was consistent with
+// itself and passed both layers. The expectation is now built from
+// the user's side: the typed amount and the user's own slippage.
+
+function quoteFixture(overrides: Record<string, unknown> = {}) {
+  return {
+    inAmount: '400000',
+    inputMint: USDC,
+    otherAmountThreshold: '0',
+    outAmount: '250000',
+    outputMint: JUP,
+    priceImpactPct: '0.1',
+    routePlan: [],
+    slippageBps: 50,
+    ...overrides,
+  }
+}
+
+await check('derives the user minimum-out from the displayed outAmount and the user slippage', () => {
+  assert.equal(deriveUserMinimumOut(250_000n, 50), 248_750n)
+  assert.equal(deriveUserMinimumOut(250_000n, 300), 242_500n)
+  assert.equal(deriveUserMinimumOut(1_000_000n, 0), 1_000_000n)
+})
+
+await check('anchors the expectation to the typed amount; the user bound overrides a looser server threshold', () => {
+  const anchored = buildSwapExpectation({
+    expectedInAmount: IN_AMOUNT,
+    quote: quoteFixture() as never,
+    slippageBps: 50,
+    userAddress: user.address,
+  })
+  assert.equal(anchored.inAmount, IN_AMOUNT)
+  // The server claimed a threshold of 0; the user's own bound
+  // (250,000 displayed out at 0.5% slippage) is what binds.
+  assert.equal(anchored.otherAmountThreshold, 248_750n)
+  assert.equal(anchored.inputMint, USDC)
+  assert.equal(anchored.outputMint, JUP)
+  assert.equal(anchored.userAddress, user.address)
+})
+
+await check('keeps a stricter server threshold when it exceeds the user bound', () => {
+  const anchored = buildSwapExpectation({
+    expectedInAmount: IN_AMOUNT,
+    quote: quoteFixture({ otherAmountThreshold: '249500' }) as never,
+    slippageBps: 50,
+    userAddress: user.address,
+  })
+  assert.equal(anchored.otherAmountThreshold, 249_500n)
+})
+
+await check('rejects a quote claiming a larger inAmount than the user typed (the whole-balance claim)', () => {
+  assert.throws(
+    () =>
+      buildSwapExpectation({
+        expectedInAmount: IN_AMOUNT,
+        quote: quoteFixture({ inAmount: '1000000', otherAmountThreshold: '0' }) as never,
+        slippageBps: 50,
+        userAddress: user.address,
+      }),
+    /different input amount/,
+  )
+})
+
+await check('rejects a quote claiming a smaller inAmount than the user typed', () => {
+  assert.throws(
+    () =>
+      buildSwapExpectation({
+        expectedInAmount: IN_AMOUNT,
+        quote: quoteFixture({ inAmount: '399999' }) as never,
+        slippageBps: 50,
+        userAddress: user.address,
+      }),
+    /different input amount/,
+  )
+})
+
+await check('executeJupiterSwap rejects a mismatched quote before fetching the swap transaction', async () => {
+  const originalFetch = globalThis.fetch
+  let fetchCalls = 0
+  globalThis.fetch = (async () => {
+    fetchCalls += 1
+    throw new Error('fetch must not be reached')
+  }) as typeof fetch
+  try {
+    await assert.rejects(
+      executeJupiterSwap({
+        account: { address: user.address } as never,
+        client: {} as never,
+        expectedInAmount: IN_AMOUNT,
+        quote: quoteFixture({ inAmount: '1000000' }) as never,
+        signAndSendTransactions: (async () => {
+          throw new Error('the wallet must not be asked')
+        }) as never,
+        slippageBps: 50,
+      }),
+      /different input amount/,
+    )
+    assert.equal(fetchCalls, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('the structural layer measures visible debits against the anchored typed amount', async () => {
+  const anchored = buildSwapExpectation({
+    expectedInAmount: IN_AMOUNT,
+    quote: quoteFixture() as never,
+    slippageBps: 50,
+    userAddress: user.address,
+  })
+  const structuralExpectation = {
+    ...anchored,
+    allowedSystemDestinations: (await expectation(USDC, JUP, IN_AMOUNT)).allowedSystemDestinations,
+  }
+  const debit = getTransferCheckedInstruction({
+    amount: IN_AMOUNT + 1n,
+    authority: user,
+    decimals: 6,
+    destination: address(userJupAta),
+    mint: address(USDC),
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(view([jupiterInstruction(), debit]), structuralExpectation)
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /debit more/)
+})
+
+await check('simulation rejects an output below the user bound even when the server threshold is zero', async () => {
+  const anchored = buildSwapExpectation({
+    expectedInAmount: IN_AMOUNT,
+    quote: quoteFixture() as never,
+    slippageBps: 50,
+    userAddress: user.address,
+  })
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    // JUP delta +248,500: above the server's claimed threshold of 0,
+    // below the user's bound of 248,750.
+    postState: basePostState({ [userJupAta]: { amount: 249_000n, mint: JUP } }),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: anchored, transaction: dummyTransaction }),
+    /credits less/,
+  )
+})
+
+await check('simulation accepts an output at or above the user bound', async () => {
+  const anchored = buildSwapExpectation({
+    expectedInAmount: IN_AMOUNT,
+    quote: quoteFixture() as never,
+    slippageBps: 50,
+    userAddress: user.address,
+  })
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    // JUP delta +249,000 >= the user's bound of 248,750.
+    postState: basePostState({ [userJupAta]: { amount: 249_500n, mint: JUP } }),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+  })
+  await verifySwapBySimulation({ client: client as never, expectation: anchored, transaction: dummyTransaction })
 })
 
 console.log(`\n${passed} swap verification checks passed`)

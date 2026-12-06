@@ -43,6 +43,20 @@ export const MEMO_V1_PROGRAM_ADDRESS = 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxF
 export const ADDRESS_LOOKUP_TABLE_PROGRAM_ADDRESS = 'AddressLookupTab1e1111111111111111111111111' as Address
 export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
 
+// Bounded allowance for SOL spent on top of the swap amount itself
+// (network fee including priority fees, plus rent for token accounts
+// the swap creates for the user). Typical swaps cost well under
+// 0.005 SOL; 0.02 SOL is generous but bounded. This is the single
+// definition both verification layers share: the simulation layer
+// enforces it on measured balance deltas, and the structural layer
+// enforces it on the priority fee implied by the transaction's
+// Compute Budget instructions (finding N10).
+export const MAX_SWAP_SOL_OVERHEAD_LAMPORTS = 20_000_000n
+
+// The protocol allows at most 1.4 million compute units in a single
+// transaction; a SetComputeUnitLimit above that can never execute.
+export const MAX_COMPUTE_UNITS_PER_TRANSACTION = 1_400_000
+
 // The top-level program allowlist. This list is sufficient for a
 // Jupiter v6 swap transaction because every DEX the route crosses runs
 // as a CPI INSIDE the Jupiter instruction — routed programs never
@@ -93,6 +107,14 @@ const TOKEN_IX = {
 
 // System instruction discriminators (u32 little-endian).
 const SYSTEM_IX = { createAccount: 0, assign: 1, transfer: 2, assignWithSeed: 10, transferWithSeed: 11 } as const
+
+// Compute Budget instruction tags (u8). Only the two fee-shaping
+// variants are decoded and bounded (finding N10); the remaining tags
+// (RequestUnitsDeprecated, RequestHeapFrame,
+// SetLoadedAccountsDataSizeLimit) shape no fee this layer prices —
+// and any SOL they could still cost is bounded by the simulation
+// layer's overhead check on measured deltas.
+const COMPUTE_BUDGET_IX = { setComputeUnitLimit: 2, setComputeUnitPrice: 3 } as const
 
 export interface SwapStructureExpectation {
   // Destinations a top-level System transfer OUT of the user's account
@@ -217,6 +239,12 @@ export async function verifySwapTransactionStructure(
   // job. What is visible must still stay within the quoted amount.
   let visibleInputDebit = 0n
   let systemLamportsOut = 0n
+  // Compute Budget fee shaping (finding N10), accumulated across the
+  // transaction's Compute Budget instructions and bounded after the
+  // loop. Duplicates of either setter cannot execute on-chain; taking
+  // the maximum keeps the bound conservative either way.
+  let computeUnitLimit: number | undefined
+  let computeUnitPriceMicroLamports: bigint | undefined
 
   for (const instruction of transaction.instructions) {
     const program = instruction.programAddress as string
@@ -252,14 +280,34 @@ export async function verifySwapTransactionStructure(
       continue
     }
 
-    // Jupiter, Compute Budget, Memo, Address Lookup Table: no further
-    // structural constraints. The Jupiter instruction's internal route
-    // is bounded by the simulation layer; the helpers move no funds.
+    if (program === COMPUTE_BUDGET_PROGRAM_ADDRESS) {
+      const budgetResult = checkComputeBudgetInstruction(data)
+      if (!budgetResult.ok) {
+        return budgetResult
+      }
+      if (budgetResult.unitLimit !== undefined) {
+        computeUnitLimit =
+          computeUnitLimit === undefined ? budgetResult.unitLimit : Math.max(computeUnitLimit, budgetResult.unitLimit)
+      }
+      if (budgetResult.unitPriceMicroLamports !== undefined) {
+        computeUnitPriceMicroLamports =
+          computeUnitPriceMicroLamports === undefined ||
+          budgetResult.unitPriceMicroLamports > computeUnitPriceMicroLamports
+            ? budgetResult.unitPriceMicroLamports
+            : computeUnitPriceMicroLamports
+      }
+      continue
+    }
+
+    // Jupiter, Memo, Address Lookup Table: no further structural
+    // constraints. The Jupiter instruction's internal route is
+    // bounded by the simulation layer; the helpers move no funds.
   }
 
-  // 4. Visible input-mint debits must not exceed the quoted amount.
+  // 4. Visible input-mint debits must not exceed the amount the user
+  // entered (the anchored expectation, finding N9).
   if (visibleInputDebit > inAmount) {
-    return reject('the transaction would debit more of the input token than the quoted swap amount.')
+    return reject('the transaction would debit more of the input token than the swap amount you entered.')
   }
   // Top-level SOL out of the user's account is only the wrap transfer,
   // which never exceeds the input amount when the input is SOL; for a
@@ -269,6 +317,54 @@ export async function verifySwapTransactionStructure(
   const maxSystemOut = inputMint === WRAPPED_SOL_MINT ? inAmount : 0n
   if (systemLamportsOut > maxSystemOut) {
     return reject('the transaction would send more SOL out of your account than the swap allows.')
+  }
+  // 5. Compute Budget content (finding N10): the requested unit limit
+  // may not exceed the protocol maximum for one transaction, and the
+  // implied priority fee — limit x price, in lamports — may not
+  // exceed the same bounded SOL-overhead allowance the simulation
+  // layer enforces on measured deltas. Accio's honest framing is
+  // kept: the economic impact of an unbounded price was NOT proven
+  // (whether simulateTransaction with sigVerify:false even charges
+  // the fee is untested); this is a bound at the code level, closing
+  // the gap where an allowlisted program's contents went unchecked.
+  if (computeUnitLimit !== undefined && computeUnitLimit > MAX_COMPUTE_UNITS_PER_TRANSACTION) {
+    return reject('the transaction requests more compute units than a single transaction may use.')
+  }
+  if (computeUnitPriceMicroLamports !== undefined && computeUnitPriceMicroLamports > 0n) {
+    // With no explicit limit instruction the runtime default depends
+    // on the instruction count; bounding with the protocol maximum
+    // keeps the implied-fee estimate conservative.
+    const effectiveLimit = BigInt(computeUnitLimit ?? MAX_COMPUTE_UNITS_PER_TRANSACTION)
+    const impliedPriorityFeeLamports = (effectiveLimit * computeUnitPriceMicroLamports + 999_999n) / 1_000_000n
+    if (impliedPriorityFeeLamports > MAX_SWAP_SOL_OVERHEAD_LAMPORTS) {
+      return reject('the transaction sets a priority fee above the bounded fee allowance for a swap.')
+    }
+  }
+  return { ok: true }
+}
+
+// Decodes the fee-shaping Compute Budget instructions. Data layouts:
+// SetComputeUnitLimit is tag 2 followed by a u32 LE unit count;
+// SetComputeUnitPrice is tag 3 followed by a u64 LE price in
+// micro-lamports per compute unit. A truncated body for either tag is
+// malformed — fail closed rather than guess.
+function checkComputeBudgetInstruction(
+  data: ReadonlyUint8Array,
+): { ok: true; unitLimit?: number; unitPriceMicroLamports?: bigint } | { ok: false; reason: string } {
+  const tag = data[0]
+  if (tag === COMPUTE_BUDGET_IX.setComputeUnitLimit) {
+    const unitLimit = readU32LE(data, 1)
+    if (unitLimit === undefined) {
+      return reject('the transaction contains a malformed compute budget instruction.')
+    }
+    return { ok: true, unitLimit }
+  }
+  if (tag === COMPUTE_BUDGET_IX.setComputeUnitPrice) {
+    const unitPriceMicroLamports = readU64LE(data, 1)
+    if (unitPriceMicroLamports === undefined) {
+      return reject('the transaction contains a malformed compute budget instruction.')
+    }
+    return { ok: true, unitPriceMicroLamports }
   }
   return { ok: true }
 }
@@ -284,11 +380,25 @@ function checkSystemInstruction(
   }
   const source = accountAt(instruction, 0)
   if (tag === SYSTEM_IX.transfer || tag === SYSTEM_IX.transferWithSeed) {
-    if (source !== expectation.userAddress) {
+    // The two transfers have DIFFERENT account layouts:
+    //   Transfer:         [source, destination]
+    //   TransferWithSeed: [derivedSource, base, destination]
+    // For the seeded variant the money leaves the address derived
+    // from the base account, so the base (index 1, the signer) is the
+    // funder and the recipient sits at index 2. Reading index 1 as the
+    // recipient — the plain Transfer layout — checks the base instead
+    // of the destination; an earlier version of this check did
+    // exactly that and was saved only by accident (the derived source
+    // is practically never the user, so the instruction was skipped
+    // before the wrong index was ever read). The amount is a u64 at
+    // data offset 4 in both layouts.
+    const withSeed = tag === SYSTEM_IX.transferWithSeed
+    const funder = accountAt(instruction, withSeed ? 1 : 0)
+    if (funder !== expectation.userAddress) {
       return { ok: true, userLamportsOut: 0n }
     }
     const lamports = readU64LE(data, 4)
-    const destination = accountAt(instruction, 1)
+    const destination = accountAt(instruction, withSeed ? 2 : 1)
     if (lamports === undefined || destination === undefined) {
       return reject('the transaction contains a malformed SOL transfer.')
     }
@@ -466,7 +576,7 @@ function checkTokenInstruction(
         return reject('the transaction approves a delegate that is not part of the swap route.')
       }
       if (amount > inAmount) {
-        return reject('the transaction approves more of the input token than the quoted swap amount.')
+        return reject('the transaction approves more of the input token than the swap amount you entered.')
       }
       return { ok: true, inputDebit: 0n }
     }
