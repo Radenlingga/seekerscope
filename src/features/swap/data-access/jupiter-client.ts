@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from '@/features/markets/data-access/coingecko-client'
+
 export interface SwapToken {
   decimals: number
   mint: string
@@ -72,7 +74,7 @@ export async function fetchJupiterQuote(params: {
     outputMint: params.outputMint,
     slippageBps: String(params.slippageBps),
   })
-  const response = await fetch(`${JUPITER_SWAP_API}/quote?${query.toString()}`)
+  const response = await fetchWithTimeout(`${JUPITER_SWAP_API}/quote?${query.toString()}`)
   if (!response.ok) {
     throw new Error(`Jupiter quote failed with HTTP ${response.status}. The pair may have no route.`)
   }
@@ -83,16 +85,20 @@ export async function fetchJupiterSwapTransaction(params: {
   quote: JupiterQuote
   userPublicKey: string
 }): Promise<string> {
-  const response = await fetch(`${JUPITER_SWAP_API}/swap`, {
-    body: JSON.stringify({
-      dynamicComputeUnitLimit: true,
-      quoteResponse: params.quote,
-      userPublicKey: params.userPublicKey,
-      wrapAndUnwrapSol: true,
-    }),
-    headers: { 'Content-Type': 'application/json' },
-    method: 'POST',
-  })
+  const response = await fetchWithTimeout(
+    `${JUPITER_SWAP_API}/swap`,
+    {
+      body: JSON.stringify({
+        dynamicComputeUnitLimit: true,
+        quoteResponse: params.quote,
+        userPublicKey: params.userPublicKey,
+        wrapAndUnwrapSol: true,
+      }),
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+    },
+    15_000,
+  )
   if (!response.ok) {
     throw new Error(`Jupiter swap build failed with HTTP ${response.status}. Request a fresh quote and try again.`)
   }

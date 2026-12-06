@@ -2,9 +2,11 @@ import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
 
 import {
+  fetchCatalogMarkets,
   fetchSolanaPrice,
   fetchTokenImages,
   fetchTokenInfo,
+  fetchTokenInfoById,
   fetchTokenPrices,
   fetchTokenizedCommodities,
   fetchTokenizedStocks,
@@ -80,6 +82,28 @@ export function useTokenInfo(tokenAddress: string | undefined) {
     enabled: Boolean(tokenAddress),
     queryFn: async () => await fetchTokenInfo(baseUrl, tokenAddress as string),
     queryKey: ['coingecko', 'token-info', baseUrl, tokenAddress],
+    staleTime: 60_000,
+  })
+}
+
+export function useTokenInfoById(coinId: string | undefined) {
+  const baseUrl = useCoingeckoBaseUrl()
+  return useQuery({
+    enabled: Boolean(coinId),
+    queryFn: async () => await fetchTokenInfoById(baseUrl, coinId as string),
+    queryKey: ['coingecko', 'token-info-by-id', baseUrl, coinId],
+    staleTime: 60_000,
+  })
+}
+
+// The whole token catalog's market data (price, 24h change, volume, logo)
+// in one shared query: every screen that lists catalog tokens reads from
+// this single request instead of firing per-mint calls of its own.
+export function useCatalogMarkets() {
+  const baseUrl = useCoingeckoBaseUrl()
+  return useQuery({
+    queryFn: async () => await fetchCatalogMarkets(baseUrl),
+    queryKey: ['coingecko', 'catalog-markets', baseUrl],
     staleTime: 60_000,
   })
 }

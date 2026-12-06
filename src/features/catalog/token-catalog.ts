@@ -81,3 +81,7 @@ export const TOKEN_CATALOG: CatalogToken[] = [
 export function catalogByMint(mint: string): CatalogToken | undefined {
   return TOKEN_CATALOG.find((entry) => entry.mint === mint)
 }
+
+export function catalogByCoinId(coingeckoId: string): CatalogToken | undefined {
+  return TOKEN_CATALOG.find((entry) => entry.coingeckoId === coingeckoId)
+}

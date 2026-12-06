@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { useSolanaPrice, useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { catalogByMint } from '@/features/catalog/token-catalog'
+import { useCatalogMarkets, useSolanaPrice, useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
@@ -43,7 +44,17 @@ function usePortfolioData(account: Account) {
   const solPrice = useSolanaPrice()
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
   const tokenPrices = useTokenPrices(mints)
-  const tokenImages = useTokenImages([...mints, WRAPPED_SOL_MINT])
+  const catalogMarkets = useCatalogMarkets()
+  // Catalog holdings take their logo from the single catalog-markets
+  // request; only non-catalog mints still use the image endpoint.
+  const tokenImages = useTokenImages(mints.filter((mint) => !catalogByMint(mint)))
+  const tokenImageMap: Record<string, string> = { ...(tokenImages.data ?? {}) }
+  for (const mint of [...mints, WRAPPED_SOL_MINT]) {
+    const url = catalogMarkets.data?.[mint]?.imageUrl
+    if (url) {
+      tokenImageMap[mint] = url
+    }
+  }
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -98,7 +109,7 @@ function usePortfolioData(account: Account) {
     solPrice: solPrice.data,
     solValue,
     tokenAccounts: tokenAccounts.data,
-    tokenImages: tokenImages.data,
+    tokenImages: tokenImageMap,
     totalValue,
   }
 }

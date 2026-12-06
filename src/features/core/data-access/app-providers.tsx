@@ -12,7 +12,17 @@ import { createClusterProps } from '@/features/cluster/data-access/create-cluste
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
 const identity: AppIdentity = { name: 'SeekerScope', uri: 'seekerscope://seekerscope' }
-const queryClient = new QueryClient()
+// Bounded retries: a failing request is retried at most twice with a
+// growing pause, never endlessly, so a bad connection cannot keep the app
+// busy (and the UI stuck) forever.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 2,
+      retryDelay: (attempt) => Math.min(1_500 * 2 ** attempt, 10_000),
+    },
+  },
+})
 const clusterConfig = createClusterProps()
 
 export function AppProviders({ children }: { children: ReactNode }) {

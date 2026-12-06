@@ -7,7 +7,7 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { useCatalogMarkets, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
 import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
@@ -129,7 +129,7 @@ export function SwapFeatureEntry() {
   const solBalance = useGetBalance(account?.address ?? NO_ACCOUNT_ADDRESS)
   const tokenAccounts = useGetTokenAccounts(account?.address ?? NO_ACCOUNT_ADDRESS)
   const prices = useTokenPrices([inputToken.mint, effectiveOutput.mint])
-  const tokenImages = useTokenImages(SWAP_TOKENS.map((token) => token.mint))
+  const tokenImages = useCatalogMarkets()
 
   const balanceOf = (token: SwapToken): number | undefined => {
     if (!account) {
@@ -302,7 +302,7 @@ export function SwapFeatureEntry() {
                 key={token.mint}
                 onPress={() => onPickToken(token)}
               >
-                <WalletUiTokenIcon imageUrl={tokenImages.data?.[token.mint]} label={token.symbol} size={32} />
+                <WalletUiTokenIcon imageUrl={tokenImages.data?.[token.mint]?.imageUrl} label={token.symbol} size={32} />
                 <View className="flex-1">
                   <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{token.symbol}</Text>
                   <Text className="text-sm text-neutral-500 dark:text-[#A1A1AB]">{token.name}</Text>
@@ -332,7 +332,7 @@ export function SwapFeatureEntry() {
             </View>
             <View className="flex-row items-center gap-3">
               <TokenPill
-                imageUrl={tokenImages.data?.[inputToken.mint]}
+                imageUrl={tokenImages.data?.[inputToken.mint]?.imageUrl}
                 onPress={() => setPickerTarget('input')}
                 token={inputToken}
               />
@@ -363,7 +363,7 @@ export function SwapFeatureEntry() {
             </View>
             <View className="flex-row items-center gap-3">
               <TokenPill
-                imageUrl={tokenImages.data?.[effectiveOutput.mint]}
+                imageUrl={tokenImages.data?.[effectiveOutput.mint]?.imageUrl}
                 onPress={() => setPickerTarget('output')}
                 token={effectiveOutput}
               />

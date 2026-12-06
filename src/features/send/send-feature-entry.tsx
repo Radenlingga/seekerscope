@@ -7,7 +7,7 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { TOKEN_CATALOG, type CatalogCategory } from '@/features/catalog/token-catalog'
-import { useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { useCatalogMarkets } from '@/features/markets/data-access/use-coingecko'
 import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
@@ -70,9 +70,9 @@ export function SendFeatureEntry() {
 
   const balance = useGetBalance(account?.address ?? address('11111111111111111111111111111111'))
   const tokenAccounts = useGetTokenAccounts(account?.address ?? address('11111111111111111111111111111111'))
-  const catalogMints = useMemo(() => TOKEN_CATALOG.map((entry) => entry.mint), [])
-  const catalogPrices = useTokenPrices(catalogMints)
-  const tokenImages = useTokenImages(catalogMints)
+  // Catalog prices and logos arrive in the single catalog-markets request;
+  // the picker never fires per-mint calls for its 52 entries.
+  const catalogMarkets = useCatalogMarkets()
 
   const [selectedKey, setSelectedKey] = useState<string>('SOL')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -101,7 +101,7 @@ export function SendFeatureEntry() {
       held: true,
       mint: null,
       name: 'Solana',
-      priceUsd: catalogPrices.data?.[SOL_MINT]?.usd,
+      priceUsd: catalogMarkets.data?.[SOL_MINT]?.priceUsd,
       symbol: 'SOL',
     })
     const heldMints = new Set<string>([SOL_MINT])
@@ -116,7 +116,7 @@ export function SendFeatureEntry() {
         held: true,
         mint: holding.mint,
         name: entry?.name ?? ellipsify(holding.mint, 6),
-        priceUsd: catalogPrices.data?.[holding.mint]?.usd,
+        priceUsd: catalogMarkets.data?.[holding.mint]?.priceUsd,
         symbol: entry?.symbol ?? ellipsify(holding.mint, 4),
       })
     }
@@ -128,11 +128,11 @@ export function SendFeatureEntry() {
       held: false,
       mint: entry.mint,
       name: entry.name,
-      priceUsd: catalogPrices.data?.[entry.mint]?.usd,
+      priceUsd: catalogMarkets.data?.[entry.mint]?.priceUsd,
       symbol: entry.symbol,
     }))
     return [...held, ...catalogOnly]
-  }, [account, balance.data, tokenAccounts.data, catalogPrices.data])
+  }, [account, balance.data, tokenAccounts.data, catalogMarkets.data])
 
   if (!account) {
     return (
@@ -224,7 +224,7 @@ export function SendFeatureEntry() {
         }}
         style={{ opacity: option.held ? 1 : 0.55 }}
       >
-        <WalletUiTokenIcon imageUrl={tokenImages.data?.[imageMint]} label={option.symbol} size={36} />
+        <WalletUiTokenIcon imageUrl={catalogMarkets.data?.[imageMint]?.imageUrl} label={option.symbol} size={36} />
         <View className="flex-1">
           <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{option.symbol}</Text>
           <Text className={`text-xs ${FAINT}`} numberOfLines={1}>
@@ -262,7 +262,7 @@ export function SendFeatureEntry() {
             {selected ? (
               <>
                 <WalletUiTokenIcon
-                  imageUrl={tokenImages.data?.[selected.mint ?? SOL_MINT]}
+                  imageUrl={catalogMarkets.data?.[selected.mint ?? SOL_MINT]?.imageUrl}
                   label={selected.symbol}
                   size={34}
                 />

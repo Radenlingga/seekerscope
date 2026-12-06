@@ -3,9 +3,22 @@
 // self-hosted proxy that injects an Analyst plan key server-side. The API key
 // never ships inside the app. See proxy/server.mjs and the README.
 
+import { TOKEN_CATALOG, catalogByMint } from '@/features/catalog/token-catalog'
+
 export interface SimplePrice {
   usd: number
   usd24hChange?: number
+}
+
+// One catalog token's live market data, from the /coins/markets endpoint:
+// price, 24h change, 24h volume, market cap and the official logo URL, all
+// in a single request for the whole catalog.
+export interface CatalogMarket {
+  change24h?: number
+  imageUrl?: string
+  marketCapUsd?: number
+  priceUsd: number
+  volume24hUsd?: number
 }
 
 export interface TrendingPool {
@@ -43,8 +56,27 @@ export interface TokenizedStock {
   volume24hUsd?: number
 }
 
+// Every network call in the app goes through this timeout wrapper: a hung
+// request on a slow phone connection must never pile up and freeze the UI.
+// ~10 seconds, then the request aborts and the caller can retry or move on.
+export const FETCH_TIMEOUT_MS = 10_000
+
+export async function fetchWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function getJson(baseUrl: string, path: string): Promise<unknown> {
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetchWithTimeout(`${baseUrl}${path}`, {
     headers: { accept: 'application/json' },
   })
   if (!response.ok) {
@@ -82,6 +114,48 @@ export async function fetchSolanaPrice(baseUrl: string): Promise<SimplePrice | u
   return parseSimplePrice(json.solana)
 }
 
+// Parse a /coins/markets response into catalog market data keyed by mint.
+// Rows whose id is not in the catalog are ignored; catalog tokens missing
+// from the response stay absent (their price renders as an honest blank,
+// never an invented number).
+export function parseCatalogMarkets(json: unknown): Record<string, CatalogMarket> {
+  const result: Record<string, CatalogMarket> = {}
+  if (!Array.isArray(json)) {
+    return result
+  }
+  const byId = new Map(TOKEN_CATALOG.map((entry) => [entry.coingeckoId, entry]))
+  for (const item of json) {
+    const record = asRecord(item)
+    const entry = typeof record.id === 'string' ? byId.get(record.id) : undefined
+    const price = toNumber(record.current_price)
+    if (!entry || price === undefined) {
+      continue
+    }
+    result[entry.mint] = {
+      change24h: toNumber(record.price_change_percentage_24h_in_currency) ?? toNumber(record.price_change_percentage_24h),
+      imageUrl: typeof record.image === 'string' && record.image.length > 0 ? record.image : undefined,
+      marketCapUsd: toNumber(record.market_cap),
+      priceUsd: price,
+      volume24hUsd: toNumber(record.total_volume),
+    }
+  }
+  return result
+}
+
+// The whole catalog's prices, changes, volumes and logos in ONE request.
+// This replaces the old per-mint price loop for catalog tokens: the keyless
+// public API allows only one contract address per /simple/token_price call,
+// so pricing 52 catalog tokens used to take 52 sequential requests from the
+// phone, most of which failed or hung.
+export async function fetchCatalogMarkets(baseUrl: string): Promise<Record<string, CatalogMarket>> {
+  const ids = TOKEN_CATALOG.map((entry) => entry.coingeckoId).join(',')
+  const json = await getJson(
+    baseUrl,
+    `/coins/markets?vs_currency=usd&ids=${encodeURIComponent(ids)}&price_change_percentage=24h`,
+  )
+  return parseCatalogMarkets(json)
+}
+
 export async function fetchTokenPrices(
   baseUrl: string,
   mints: string[],
@@ -89,47 +163,48 @@ export async function fetchTokenPrices(
   if (mints.length === 0) {
     return {}
   }
-  // The Analyst proxy accepts a batch of addresses, but the keyless public
-  // API now allows only ONE contract address per request and answers 400 for
-  // batches. Try the batch first; on any failure, fall back to one request
-  // per mint and keep whatever prices come back, so a few unknown or devnet
-  // mints can never break the whole portfolio with an error banner.
-  try {
-    const query = encodeURIComponent(mints.join(','))
-    const json = asRecord(
-      await getJson(
-        baseUrl,
-        `/simple/token_price/solana?contract_addresses=${query}&vs_currencies=usd&include_24hr_change=true`,
-      ),
-    )
-    const result: Record<string, SimplePrice> = {}
-    for (const mint of mints) {
+  const result: Record<string, SimplePrice> = {}
+  // Catalog mints are priced from the single /coins/markets request above.
+  // If that request fails, catalog prices stay empty for this round (React
+  // Query retries) instead of falling back to dozens of per-mint calls.
+  if (mints.some((mint) => catalogByMint(mint))) {
+    try {
+      const markets = await fetchCatalogMarkets(baseUrl)
+      for (const mint of mints) {
+        const market = markets[mint]
+        if (market) {
+          result[mint] = { usd: market.priceUsd, usd24hChange: market.change24h }
+        }
+      }
+    } catch {
+      // Catalog prices unavailable this round; leave them unpriced.
+    }
+  }
+  // Non-catalog mints (e.g. a wallet holding that is not in the catalog)
+  // still use the per-mint endpoint. Those lists are small by construction:
+  // a wallet's own holdings, or the two tokens of a swap pair. Whatever
+  // comes back is kept, so one unknown mint can never break the whole
+  // portfolio with an error banner.
+  for (const mint of mints) {
+    if (catalogByMint(mint) || result[mint]) {
+      continue
+    }
+    try {
+      const json = asRecord(
+        await getJson(
+          baseUrl,
+          `/simple/token_price/solana?contract_addresses=${encodeURIComponent(mint)}&vs_currencies=usd&include_24hr_change=true`,
+        ),
+      )
       const price = parseSimplePrice(json[mint])
       if (price) {
         result[mint] = price
       }
+    } catch {
+      // No public price for this mint. Leave it unpriced.
     }
-    return result
-  } catch {
-    const result: Record<string, SimplePrice> = {}
-    for (const mint of mints) {
-      try {
-        const json = asRecord(
-          await getJson(
-            baseUrl,
-            `/simple/token_price/solana?contract_addresses=${encodeURIComponent(mint)}&vs_currencies=usd&include_24hr_change=true`,
-          ),
-        )
-        const price = parseSimplePrice(json[mint])
-        if (price) {
-          result[mint] = price
-        }
-      } catch {
-        // No public price for this mint. Leave it unpriced.
-      }
-    }
-    return result
   }
+  return result
 }
 
 function parseTrendingPools(json: Record<string, unknown>): TrendingPool[] {
@@ -171,7 +246,7 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
     }
     throw new Error('No pools returned')
   } catch {
-    const response = await fetch('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', {
+    const response = await fetchWithTimeout('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', {
       headers: { accept: 'application/json' },
     })
     if (!response.ok) {
@@ -188,9 +263,11 @@ export async function fetchTokenImages(
   if (mints.length === 0) {
     return {}
   }
-  // Token logos come from the onchain multi-token endpoint (proxy) or, keyless,
-  // from GeckoTerminal, which serves the same payload with CoinGecko CDN image
-  // URLs. Missing images are not an error: the UI falls back to initials.
+  // Token logos for NON-catalog mints (catalog tokens take their logo from
+  // the /coins/markets response instead). Logos come from the onchain
+  // multi-token endpoint (proxy) or, keyless, from GeckoTerminal, which
+  // serves the same payload with CoinGecko CDN image URLs. Missing images
+  // are not an error: the UI falls back to initials.
   const parse = (json: Record<string, unknown>): Record<string, string> => {
     const result: Record<string, string> = {}
     const data = Array.isArray(json.data) ? json.data : []
@@ -209,7 +286,7 @@ export async function fetchTokenImages(
     return parse(asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/multi/${csv}`)))
   } catch {
     try {
-      const response = await fetch(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
+      const response = await fetchWithTimeout(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
         headers: { accept: 'application/json' },
       })
       if (!response.ok) {
@@ -252,20 +329,20 @@ async function fetchTokenInfoOnchain(baseUrl: string, tokenAddress: string): Pro
   }
 }
 
-async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): Promise<TokenInfo> {
-  const json = asRecord(
-    await getJson(
-      baseUrl,
-      `/coins/solana/contract/${tokenAddress}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`,
-    ),
-  )
+function parseCoinDetail(json: Record<string, unknown>, fallbackAddress: string): TokenInfo {
   const marketData = asRecord(json.market_data)
   const detailPlatforms = asRecord(json.detail_platforms)
   const solanaPlatform = asRecord(detailPlatforms.solana)
+  const platforms = asRecord(json.platforms)
   const image = asRecord(json.image)
   const decimals = toNumber(solanaPlatform.decimal_place)
+  const solanaAddress =
+    (typeof platforms.solana === 'string' && platforms.solana.length > 0 ? platforms.solana : undefined) ??
+    (typeof solanaPlatform.contract_address === 'string' && solanaPlatform.contract_address.length > 0
+      ? solanaPlatform.contract_address
+      : undefined)
   return {
-    address: tokenAddress,
+    address: solanaAddress ?? fallbackAddress,
     decimals: decimals !== undefined ? decimals : 0,
     fdvUsd: toNumber(asRecord(marketData.fully_diluted_valuation).usd),
     imageUrl: typeof image.large === 'string' ? image.large : undefined,
@@ -275,6 +352,30 @@ async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): 
     symbol: typeof json.symbol === 'string' ? json.symbol.toUpperCase() : '?',
     volume24hUsd: toNumber(asRecord(marketData.total_volume).usd),
   }
+}
+
+async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): Promise<TokenInfo> {
+  const json = asRecord(
+    await getJson(
+      baseUrl,
+      `/coins/solana/contract/${tokenAddress}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`,
+    ),
+  )
+  return parseCoinDetail(json, tokenAddress)
+}
+
+// Token check for a coin known only by its CoinGecko id (e.g. a tokenized
+// stock from the category list that has no catalogued Solana mint). The
+// coin detail endpoint carries the same market data; the Solana address is
+// filled in when CoinGecko lists one, so on-chain checks can still run.
+export async function fetchTokenInfoById(baseUrl: string, coinId: string): Promise<TokenInfo> {
+  const json = asRecord(
+    await getJson(
+      baseUrl,
+      `/coins/${encodeURIComponent(coinId)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`,
+    ),
+  )
+  return parseCoinDetail(json, coinId)
 }
 
 // Tokenized stocks and ETFs are the long tail this hackathon is named for:

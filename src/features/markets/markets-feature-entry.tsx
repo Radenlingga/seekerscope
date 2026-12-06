@@ -8,7 +8,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { TOKEN_CATALOG } from '@/features/catalog/token-catalog'
+import { TOKEN_CATALOG, catalogByCoinId, catalogByMint, type CatalogToken } from '@/features/catalog/token-catalog'
 import {
   fetchTokenInfo,
   type TokenInfo,
@@ -16,10 +16,12 @@ import {
   type TrendingPool,
 } from '@/features/markets/data-access/coingecko-client'
 import {
+  useCatalogMarkets,
   useCoingeckoBaseUrl,
   useSolanaPrice,
   useTokenImages,
   useTokenInfo,
+  useTokenInfoById,
   useTokenPrices,
   useTokenizedCommodities,
   useTokenizedStocks,
@@ -98,24 +100,17 @@ function CheckRow({ label, ok, value }: { label: string; ok?: boolean; value: st
   )
 }
 
-function TokenCheckResult({ address }: { address: string }) {
+// A Solana mint address is base58, 32–44 chars. CoinGecko ids are not, so
+// this gate keeps the on-chain checks off for results looked up by id.
+function isMintAddress(value: string): boolean {
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)
+}
+
+function TokenCheckCard({ data }: { data: TokenInfo }) {
   const { t } = useLanguage()
   const { client } = useAppCluster()
-  const info = useTokenInfo(address)
-  const checks = useMintChecks(client, address)
-  if (info.isPending) {
-    return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
-  }
-  if (info.isError || !info.data) {
-    return (
-      <WalletUiStatusAlert
-        description={info.error ? formatError(info.error) : 'No data returned.'}
-        status="danger"
-        title="CoinGecko has no data for this address"
-      />
-    )
-  }
-  const data = info.data
+  const checksMint = isMintAddress(data.address) ? data.address : undefined
+  const checks = useMintChecks(client, checksMint)
   const verdict = liquidityVerdict(data)
   const marketCap = data.marketCapUsd ?? data.fdvUsd
   return (
@@ -155,30 +150,68 @@ function TokenCheckResult({ address }: { address: string }) {
         </View>
       </View>
       <View className="gap-2 border-t border-neutral-200 pt-3 dark:border-[#232329]">
-        {checks.data ? (
-          <>
-            <CheckRow
-              label={t('markets.mintAuthority')}
-              ok={checks.data.mintAuthorityDisabled}
-              value={checks.data.mintAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
-            />
-            <CheckRow
-              label={t('markets.freezeAuthority')}
-              ok={checks.data.freezeAuthorityDisabled}
-              value={checks.data.freezeAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
-            />
-            {checks.data.topHolderPct !== undefined ? (
-              <CheckRow label={t('markets.topHolder')} value={`${checks.data.topHolderPct.toFixed(1)}%`} />
-            ) : null}
-          </>
-        ) : (
-          <Text className={`text-xs ${MUTED}`}>{checks.isError ? formatError(checks.error) : 'Reading on-chain checks...'}</Text>
-        )}
+        {checksMint ? (
+          checks.data ? (
+            <>
+              <CheckRow
+                label={t('markets.mintAuthority')}
+                ok={checks.data.mintAuthorityDisabled}
+                value={checks.data.mintAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
+              />
+              <CheckRow
+                label={t('markets.freezeAuthority')}
+                ok={checks.data.freezeAuthorityDisabled}
+                value={checks.data.freezeAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
+              />
+              {checks.data.topHolderPct !== undefined ? (
+                <CheckRow label={t('markets.topHolder')} value={`${checks.data.topHolderPct.toFixed(1)}%`} />
+              ) : null}
+            </>
+          ) : (
+            <Text className={`text-xs ${MUTED}`}>{checks.isError ? formatError(checks.error) : 'Reading on-chain checks...'}</Text>
+          )
+        ) : null}
         <CheckRow label={t('markets.liquidity')} value={verdict.label} />
       </View>
       <Text className={`text-xs leading-relaxed ${MUTED}`}>{verdict.detail}</Text>
     </View>
   )
+}
+
+function TokenCheckResult({ address }: { address: string }) {
+  const info = useTokenInfo(address)
+  if (info.isPending) {
+    return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
+  }
+  if (info.isError || !info.data) {
+    return (
+      <WalletUiStatusAlert
+        description={info.error ? formatError(info.error) : 'No data returned.'}
+        status="danger"
+        title="CoinGecko has no data for this address"
+      />
+    )
+  }
+  return <TokenCheckCard data={info.data} />
+}
+
+// Same check card for a coin reached from a Markets list row that has no
+// catalogued Solana mint: the lookup runs on its CoinGecko id instead.
+function TokenCheckByIdResult({ coinId }: { coinId: string }) {
+  const info = useTokenInfoById(coinId)
+  if (info.isPending) {
+    return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
+  }
+  if (info.isError || !info.data) {
+    return (
+      <WalletUiStatusAlert
+        description={info.error ? formatError(info.error) : 'No data returned.'}
+        status="danger"
+        title="CoinGecko has no data for this token"
+      />
+    )
+  }
+  return <TokenCheckCard data={info.data} />
 }
 
 // Gradient check button from the demo token check card.
@@ -362,16 +395,24 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   const solPrice = useSolanaPrice()
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
   const tokenPrices = useTokenPrices(mints)
-  const tokenImages = useTokenImages([...mints, WRAPPED_SOL_MINT])
+  const catalogMarkets = useCatalogMarkets()
+  // Logos for catalog holdings ride along with the one catalog-markets
+  // request; only non-catalog mints still go through the image endpoint.
+  const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint))
+  const tokenImages = useTokenImages(nonCatalogMints)
+  const imageFor = (mint: string): string | undefined =>
+    catalogMarkets.data?.[mint]?.imageUrl ?? tokenImages.data?.[mint]
   const stocksList = useTokenizedStocks()
   const commoditiesList = useTokenizedCommodities()
   // Symbols per holding mint, used only to split the Asset total into
-  // crypto / stocks / commodities. Unknown mints stay in crypto.
+  // crypto / stocks / commodities. Catalog mints resolve locally; only
+  // unknown mints cost a request. Unknown mints stay in crypto.
+  const unknownMints = mints.filter((mint) => !catalogByMint(mint))
   const symbols = useQuery({
-    enabled: mints.length > 0,
+    enabled: unknownMints.length > 0,
     queryFn: async () => {
       const map: Record<string, string> = {}
-      for (const mint of mints) {
+      for (const mint of unknownMints) {
         try {
           const info = await fetchTokenInfo(baseUrl, mint)
           map[mint] = info.symbol.toUpperCase()
@@ -381,9 +422,11 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
       }
       return map
     },
-    queryKey: ['coingecko', 'token-symbols', baseUrl, mints.join(',')],
+    queryKey: ['coingecko', 'token-symbols', baseUrl, unknownMints.join(',')],
     staleTime: 3_600_000,
   })
+  const symbolOf = (mint: string): string | undefined =>
+    catalogByMint(mint)?.symbol.toUpperCase() ?? symbols.data?.[mint]
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -392,7 +435,7 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   const stockSymbols = new Set((stocksList.data ?? []).map((stock) => stock.symbol.toUpperCase()))
   const commoditySymbols = new Set((commoditiesList.data ?? []).map((item) => item.symbol.toUpperCase()))
   const categoryOf = (mint: string): 'crypto' | 'stocks' | 'commodities' => {
-    const symbol = symbols.data?.[mint]
+    const symbol = symbolOf(mint)
     if (symbol && commoditySymbols.has(symbol)) {
       return 'commodities'
     }
@@ -423,18 +466,20 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
     symbol: string
     unitPrice?: number
     value?: number
+    volume24hUsd?: number
   }
   const rows: AssetRowData[] = []
   if (solAmount !== undefined) {
     rows.push({
       change: solPrice.data?.usd24hChange,
-      imageUrl: tokenImages.data?.[WRAPPED_SOL_MINT],
+      imageUrl: imageFor(WRAPPED_SOL_MINT),
       key: 'sol',
       name: 'SOL',
       sub: `${solAmount.toLocaleString('en-US', { maximumFractionDigits: 4 })} SOL · ${t('markets.crypto')}`,
       symbol: 'SOL',
       unitPrice: solPrice.data?.usd,
       value: solValue,
+      volume24hUsd: catalogMarkets.data?.[WRAPPED_SOL_MINT]?.volume24hUsd,
     })
   }
   for (const holding of tokenAccounts.data ?? []) {
@@ -454,16 +499,17 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
         hasChange = true
       }
     }
-    const symbol = symbols.data?.[holding.mint]
+    const symbol = symbolOf(holding.mint)
     rows.push({
       change: price?.usd24hChange,
-      imageUrl: tokenImages.data?.[holding.mint],
+      imageUrl: imageFor(holding.mint),
       key: holding.mint,
       name: symbol ?? ellipsify(holding.mint, 6),
       sub: `${formatTokenAmount(holding.amount)}${symbol ? ` ${symbol}` : ''} · ${categoryLabel(category)}`,
       symbol: symbol ?? holding.mint,
       unitPrice: price?.usd,
       value,
+      volume24hUsd: catalogMarkets.data?.[holding.mint]?.volume24hUsd,
     })
   }
   const totalValue = solValue !== undefined ? solValue + rows.reduce((sum, row) => sum + (row.key === 'sol' ? 0 : (row.value ?? 0)), 0) : undefined
@@ -477,6 +523,8 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
     sortedRows.sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
   } else if (filter === 'loser') {
     sortedRows.sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
+  } else if (filter === 'volume') {
+    sortedRows.sort((a, b) => (b.volume24hUsd ?? 0) - (a.volume24hUsd ?? 0))
   }
 
   const categoryRows: { label: string; value: number }[] = [
@@ -536,7 +584,15 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   )
 }
 
-function StockTable({ rows, emptyText }: { emptyText: string; rows: TokenizedStock[] }) {
+function StockTable({
+  emptyText,
+  onRowPress,
+  rows,
+}: {
+  emptyText: string
+  onRowPress: (stock: TokenizedStock) => void
+  rows: TokenizedStock[]
+}) {
   if (rows.length === 0) {
     return <Text className={`text-sm ${MUTED}`}>{emptyText}</Text>
   }
@@ -550,6 +606,7 @@ function StockTable({ rows, emptyText }: { emptyText: string; rows: TokenizedSto
           isLast={index === rows.length - 1}
           key={stock.id}
           name={stock.symbol}
+          onPress={() => onRowPress(stock)}
           priceBig={formatUsd(stock.priceUsd)}
           priceSub={`${formatPlain(stock.priceUsd)} USD`}
           sub={stock.name}
@@ -558,6 +615,20 @@ function StockTable({ rows, emptyText }: { emptyText: string; rows: TokenizedSto
       ))}
     </View>
   )
+}
+
+// Match a Markets list row (tokenized stock or commodity from a CoinGecko
+// category list) back to a catalog token with a known Solana mint: first by
+// CoinGecko id, then by symbol with the issuer suffix (X for xStocks, B for
+// bStocks) stripped, so e.g. a "NVDAB" row still finds the NVDAX mint.
+function catalogMatchForStock(stock: TokenizedStock): CatalogToken | undefined {
+  const byId = catalogByCoinId(stock.id)
+  if (byId) {
+    return byId
+  }
+  const base = (symbol: string) => symbol.toUpperCase().replace(/[XB]$/, '')
+  const target = base(stock.symbol)
+  return TOKEN_CATALOG.find((entry) => base(entry.symbol) === target)
 }
 
 export function MarketsFeatureEntry() {
@@ -569,13 +640,29 @@ export function MarketsFeatureEntry() {
   const tokenizedStocks = useTokenizedStocks()
   const tokenizedCommodities = useTokenizedCommodities()
   const catalogCrypto = TOKEN_CATALOG.filter((entry) => entry.category === 'crypto')
-  const catalogPrices = useTokenPrices(catalogCrypto.map((entry) => entry.mint))
-  const catalogImages = useTokenImages(catalogCrypto.map((entry) => entry.mint))
-  const poolImages = useTokenImages(
-    (trending.data ?? []).map((pool) => pool.baseMint).filter((mint): mint is string => Boolean(mint)),
-  )
+  const catalogMarkets = useCatalogMarkets()
+  const poolMints = (trending.data ?? []).map((pool) => pool.baseMint).filter((mint): mint is string => Boolean(mint))
+  const poolImages = useTokenImages(poolMints.filter((mint) => !catalogByMint(mint)))
+  const poolImageFor = (mint: string): string | undefined =>
+    catalogMarkets.data?.[mint]?.imageUrl ?? poolImages.data?.[mint]
   const [draft, setDraft] = useState('')
   const [checkedAddress, setCheckedAddress] = useState<string | undefined>(undefined)
+  const [checkedCoinId, setCheckedCoinId] = useState<string | undefined>(undefined)
+
+  // Every Markets list row must answer a tap: a row whose token is in the
+  // catalog opens Swap with that token preselected; a row without a known
+  // Solana mint opens the token check for its CoinGecko id instead. No
+  // dead rows.
+  function handleStockPress(stock: TokenizedStock) {
+    const entry = catalogMatchForStock(stock)
+    if (entry) {
+      router.push({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })
+      return
+    }
+    setCheckedAddress(undefined)
+    setCheckedCoinId(stock.id)
+    setActiveTab('crypto')
+  }
 
   const pools: TrendingPool[] = sortByFilter(trending.data ?? [], filter)
   const stocks = sortByFilter(tokenizedStocks.data ?? [], filter)
@@ -583,9 +670,9 @@ export function MarketsFeatureEntry() {
   const catalogRows = sortByFilter(
     catalogCrypto.map((entry) => ({
       ...entry,
-      change24h: catalogPrices.data?.[entry.mint]?.usd24hChange,
-      priceUsd: catalogPrices.data?.[entry.mint]?.usd,
-      volume24hUsd: undefined,
+      change24h: catalogMarkets.data?.[entry.mint]?.change24h,
+      priceUsd: catalogMarkets.data?.[entry.mint]?.priceUsd,
+      volume24hUsd: catalogMarkets.data?.[entry.mint]?.volume24hUsd,
     })),
     filter,
   )
@@ -662,10 +749,14 @@ export function MarketsFeatureEntry() {
               <GradientCheckButton
                 disabled={draft.trim().length === 0}
                 label={t('markets.checkButton')}
-                onPress={() => setCheckedAddress(draft.trim())}
+                onPress={() => {
+                  setCheckedCoinId(undefined)
+                  setCheckedAddress(draft.trim())
+                }}
               />
             </View>
             {checkedAddress ? <TokenCheckResult address={checkedAddress} /> : null}
+            {checkedCoinId ? <TokenCheckByIdResult coinId={checkedCoinId} /> : null}
           </View>
 
           <View>
@@ -673,7 +764,7 @@ export function MarketsFeatureEntry() {
               <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('markets.catalogTitle')}</Text>
             </View>
             <Text className={`px-0.5 pt-1 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.catalogNote')}</Text>
-            {catalogPrices.isPending ? (
+            {catalogMarkets.isPending ? (
               <Text className={`py-3 text-sm ${MUTED}`}>Loading token prices...</Text>
             ) : (
               <View>
@@ -681,7 +772,7 @@ export function MarketsFeatureEntry() {
                 {catalogRows.map((entry, index, list) => (
                   <MarketRow
                     change={entry.change24h}
-                    imageUrl={catalogImages.data?.[entry.mint]}
+                    imageUrl={catalogMarkets.data?.[entry.mint]?.imageUrl}
                     isLast={index === list.length - 1}
                     key={entry.mint}
                     name={entry.symbol}
@@ -716,7 +807,7 @@ export function MarketsFeatureEntry() {
                 {pools.slice(0, 10).map((pool, index, list) => (
                   <MarketRow
                     change={pool.change24h}
-                    imageUrl={pool.baseMint ? poolImages.data?.[pool.baseMint] : undefined}
+                    imageUrl={pool.baseMint ? poolImageFor(pool.baseMint) : undefined}
                     isLast={index === list.length - 1}
                     key={pool.id}
                     name={pool.name}
@@ -753,7 +844,7 @@ export function MarketsFeatureEntry() {
               title="Could not load tokenized stocks"
             />
           ) : (
-            <StockTable emptyText={t('markets.noStocks')} rows={stocks} />
+            <StockTable emptyText={t('markets.noStocks')} onRowPress={handleStockPress} rows={stocks} />
           )}
         </View>
       ) : null}
@@ -770,7 +861,7 @@ export function MarketsFeatureEntry() {
               title="Could not load tokenized commodities"
             />
           ) : (
-            <StockTable emptyText={t('markets.noCommodities')} rows={commodities} />
+            <StockTable emptyText={t('markets.noCommodities')} onRowPress={handleStockPress} rows={commodities} />
           )}
         </View>
       ) : null}
