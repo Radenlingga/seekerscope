@@ -1,0 +1,648 @@
+// Offline checks for the pre-signing swap verification (v1.3.7,
+// finding N8). Run with:
+//   node scripts/check-swap-verification.mts
+// Exits non-zero on the first failed assertion.
+//
+// Fresh clone? Run `npm ci` first — these checks import the project's
+// dependencies (@solana/kit, @solana-program/token, ...) and fail with
+// a module-not-found error until node_modules exists.
+//
+// The swap transaction is built by a server and was previously handed
+// to the wallet with no inspection at all. Two layers now verify it
+// before signing: a pure structural check of the decoded transaction
+// (fee payer, program allowlist, token-instruction rules, visible
+// debit bound) and a simulation check that compares the user's
+// balance deltas against the quote through a (here mocked) RPC.
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+
+register(new URL('./alias-hooks.mjs', import.meta.url))
+
+const kit = await import('@solana/kit')
+const token = await import('@solana-program/token')
+const system = await import('@solana-program/system')
+const {
+  JUPITER_V6_PROGRAM_ADDRESS,
+  WRAPPED_SOL_MINT,
+  deriveSwapAllowedSystemDestinations,
+  verifySwapTransactionStructure,
+} = await import('../src/features/swap/util/verify-swap-transaction.ts')
+const { verifySwapBySimulation } = await import('../src/features/swap/util/verify-swap-simulation.ts')
+
+const { AccountRole, address, generateKeyPairSigner, getBase58Encoder } = kit
+const {
+  TOKEN_PROGRAM_ADDRESS,
+  findAssociatedTokenPda,
+  getApproveCheckedInstruction,
+  getApproveInstruction,
+  getCloseAccountInstruction,
+  getCreateAssociatedTokenIdempotentInstruction,
+  getSetAuthorityInstruction,
+  getSyncNativeInstruction,
+  getTransferCheckedInstruction,
+  getTransferInstruction,
+} = token
+const { SYSTEM_PROGRAM_ADDRESS, getTransferSolInstruction } = system
+
+let passed = 0
+async function check(name: string, fn: () => void | Promise<void>) {
+  await fn()
+  passed += 1
+  console.log(`ok - ${name}`)
+}
+
+const user = await generateKeyPairSigner()
+const attacker = await generateKeyPairSigner()
+const routeAccount = await generateKeyPairSigner()
+
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const USDT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
+const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'
+const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'
+
+async function ata(owner: string, mint: string): Promise<string> {
+  const [derived] = await findAssociatedTokenPda({
+    mint: address(mint),
+    owner: address(owner),
+    tokenProgram: address(TOKEN_PROGRAM_ADDRESS),
+  })
+  return derived
+}
+
+const userUsdcAta = await ata(user.address, USDC)
+const userJupAta = await ata(user.address, JUP)
+const userBonkAta = await ata(user.address, BONK)
+const userWsolAta = await ata(user.address, WRAPPED_SOL_MINT)
+
+function jupiterInstruction(extraAccounts: readonly string[] = []) {
+  return {
+    accounts: [
+      { address: address(userUsdcAta), role: AccountRole.WRITABLE },
+      { address: address(userJupAta), role: AccountRole.WRITABLE },
+      ...extraAccounts.map((value) => ({ address: address(value), role: AccountRole.WRITABLE })),
+      { address: user.address, role: AccountRole.READONLY_SIGNER },
+    ],
+    data: new Uint8Array([0x64, 0x198, 0x1d, 0x74, 0x08, 0x00, 0x00, 0x00]),
+    programAddress: address(JUPITER_V6_PROGRAM_ADDRESS),
+  }
+}
+
+function computeBudgetInstruction() {
+  return {
+    accounts: [],
+    data: new Uint8Array([2, 0x40, 0x0d, 0x03, 0x00]),
+    programAddress: address('ComputeBudget111111111111111111111111111111'),
+  }
+}
+
+function createAtaInstruction(owner: string, mint: string, ataAddress: string) {
+  return getCreateAssociatedTokenIdempotentInstruction({
+    ata: address(ataAddress),
+    mint: address(mint),
+    owner: address(owner),
+    payer: user,
+    tokenProgram: address(TOKEN_PROGRAM_ADDRESS),
+  })
+}
+
+async function expectation(inputMint: string, outputMint: string, inAmount: bigint) {
+  return {
+    allowedSystemDestinations: await deriveSwapAllowedSystemDestinations({
+      inputMint,
+      userAddress: user.address,
+    }),
+    inAmount,
+    inputMint,
+    outputMint,
+    userAddress: user.address,
+  }
+}
+
+function view(instructions: readonly unknown[], feePayer: string = user.address) {
+  return { feePayer, instructions }
+}
+
+const IN_AMOUNT = 400_000n
+
+// --- Structural layer ---------------------------------------------------
+
+await check('accepts a Jupiter-shaped token-to-token swap', async () => {
+  const result = await verifySwapTransactionStructure(
+    view([computeBudgetInstruction(), createAtaInstruction(user.address, JUP, userJupAta), jupiterInstruction()]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.deepEqual(result, { ok: true })
+})
+
+await check('rejects a transaction whose fee payer is not the user', async () => {
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction()], attacker.address),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /fee payer/)
+})
+
+await check('rejects a transaction with no Jupiter instruction', async () => {
+  const result = await verifySwapTransactionStructure(
+    view([computeBudgetInstruction(), createAtaInstruction(user.address, JUP, userJupAta)]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /no Jupiter/)
+})
+
+await check('rejects an instruction for a program outside the allowlist', async () => {
+  const foreign = {
+    accounts: [{ address: user.address, role: AccountRole.WRITABLE_SIGNER }],
+    data: new Uint8Array([1, 2, 3]),
+    programAddress: attacker.address,
+  }
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), foreign]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /does not use/)
+})
+
+await check('rejects a top-level transferChecked of a different mint under user authority', async () => {
+  const foreignTransfer = getTransferCheckedInstruction({
+    amount: 1n,
+    authority: user,
+    decimals: 5,
+    destination: address(userJupAta),
+    mint: address(BONK),
+    source: address(userBonkAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), foreignTransfer]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /different token/)
+})
+
+await check('rejects visible input-mint debits above the quoted amount in aggregate', async () => {
+  const debit = (amount: bigint) =>
+    getTransferCheckedInstruction({
+      amount,
+      authority: user,
+      decimals: 6,
+      destination: address(userJupAta),
+      mint: address(USDC),
+      source: address(userUsdcAta),
+    })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), debit(300_000n), debit(200_000n)]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /debit more/)
+})
+
+await check('accepts a visible input-mint debit within the quoted amount', async () => {
+  const debit = getTransferCheckedInstruction({
+    amount: IN_AMOUNT,
+    authority: user,
+    decimals: 6,
+    destination: address(userJupAta),
+    mint: address(USDC),
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), debit]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.deepEqual(result, { ok: true })
+})
+
+await check('rejects an unchecked transfer under user authority (mint not identifiable)', async () => {
+  const unchecked = getTransferInstruction({
+    amount: 1n,
+    authority: user,
+    destination: address(userJupAta),
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), unchecked]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /does not identify its mint/)
+})
+
+await check('rejects an unchecked approve under user authority', async () => {
+  const uncheckedApprove = getApproveInstruction({
+    amount: 1n,
+    delegate: address(routeAccount.address),
+    owner: user,
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction([routeAccount.address]), uncheckedApprove]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /does not identify its mint/)
+})
+
+await check('rejects an approveChecked whose delegate is not part of the route', async () => {
+  const approve = getApproveCheckedInstruction({
+    amount: 1n,
+    decimals: 6,
+    delegate: address(attacker.address),
+    mint: address(USDC),
+    owner: user,
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), approve]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /not part of the swap route/)
+})
+
+await check('rejects an approveChecked above the quoted amount even for a route delegate', async () => {
+  const approve = getApproveCheckedInstruction({
+    amount: IN_AMOUNT + 1n,
+    decimals: 6,
+    delegate: address(routeAccount.address),
+    mint: address(USDC),
+    owner: user,
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction([routeAccount.address]), approve]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /approves more/)
+})
+
+await check('accepts an approveChecked for a route delegate within the quoted amount', async () => {
+  const approve = getApproveCheckedInstruction({
+    amount: IN_AMOUNT,
+    decimals: 6,
+    delegate: address(routeAccount.address),
+    mint: address(USDC),
+    owner: user,
+    source: address(userUsdcAta),
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction([routeAccount.address]), approve]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.deepEqual(result, { ok: true })
+})
+
+await check('rejects setAuthority over a user token account', async () => {
+  const setAuthority = getSetAuthorityInstruction({
+    authorityType: token.AuthorityType.AccountOwner,
+    newAuthority: attacker.address,
+    owned: address(userUsdcAta),
+    owner: user,
+  })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), setAuthority]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /new authority/)
+})
+
+await check('accepts a SOL-input swap with the wrap transfer to the user wSOL ATA', async () => {
+  const wrap = getTransferSolInstruction({ amount: 300_000_000n, destination: address(userWsolAta), source: user })
+  const sync = getSyncNativeInstruction({ account: address(userWsolAta) })
+  const result = await verifySwapTransactionStructure(
+    view([
+      computeBudgetInstruction(),
+      wrap,
+      sync,
+      createAtaInstruction(user.address, USDC, userUsdcAta),
+      jupiterInstruction(),
+    ]),
+    await expectation(WRAPPED_SOL_MINT, USDC, 300_000_000n),
+  )
+  assert.deepEqual(result, { ok: true })
+})
+
+await check('rejects a SOL transfer out of the user account to an unexpected destination', async () => {
+  const drain = getTransferSolInstruction({ amount: 1_000n, destination: attacker.address, source: user })
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), drain]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /unexpected destination/)
+})
+
+await check('rejects a user-funded CreateAccount system instruction', async () => {
+  const data = new Uint8Array(52)
+  new DataView(data.buffer).setUint32(0, 0, true)
+  const create = {
+    accounts: [
+      { address: user.address, role: AccountRole.WRITABLE_SIGNER },
+      { address: attacker.address, role: AccountRole.WRITABLE_SIGNER },
+    ],
+    data,
+    programAddress: address(SYSTEM_PROGRAM_ADDRESS),
+  }
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), create]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /create a new account/)
+})
+
+await check('accepts the wSOL unwrap closeAccount paying the user, rejects one paying someone else', async () => {
+  const closeToUser = getCloseAccountInstruction({
+    account: address(userWsolAta),
+    destination: user.address,
+    owner: user,
+  })
+  const okResult = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), closeToUser]),
+    await expectation(USDC, WRAPPED_SOL_MINT, IN_AMOUNT),
+  )
+  assert.deepEqual(okResult, { ok: true })
+  const closeToAttacker = getCloseAccountInstruction({
+    account: address(userWsolAta),
+    destination: attacker.address,
+    owner: user,
+  })
+  const badResult = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), closeToAttacker]),
+    await expectation(USDC, WRAPPED_SOL_MINT, IN_AMOUNT),
+  )
+  assert.equal(badResult.ok, false)
+  assert.match(badResult.ok === false ? badResult.reason : '', /pay a different address/)
+})
+
+await check('rejects creating an associated token account for a different owner', async () => {
+  const foreignAta = await ata(attacker.address, JUP)
+  const result = await verifySwapTransactionStructure(
+    view([jupiterInstruction(), createAtaInstruction(attacker.address, JUP, foreignAta)]),
+    await expectation(USDC, JUP, IN_AMOUNT),
+  )
+  assert.equal(result.ok, false)
+  assert.match(result.ok === false ? result.reason : '', /different owner/)
+})
+
+// --- Simulation layer (mock RPC) ----------------------------------------
+
+function tokenAccountData(mint: string, owner: string, amount: bigint): string {
+  const bytes = new Uint8Array(165)
+  bytes.set(getBase58Encoder().encode(mint), 0)
+  bytes.set(getBase58Encoder().encode(owner), 32)
+  for (let i = 0; i < 8; i++) {
+    bytes[64 + i] = Number((amount >> BigInt(8 * i)) & 0xffn)
+  }
+  return Buffer.from(bytes).toString('base64')
+}
+
+interface MockPreAccount {
+  amount: bigint
+  mint: string
+  program: 'token' | 'token-2022'
+  pubkey: string
+}
+
+function createMockClient(params: {
+  postLamports: bigint
+  postState: ReadonlyMap<string, { amount: bigint; mint: string } | null>
+  preAccounts: readonly MockPreAccount[]
+  preLamports: bigint
+  simErr?: unknown
+  simThrows?: boolean
+}) {
+  const programFor = (program: 'token' | 'token-2022') =>
+    program === 'token' ? TOKEN_PROGRAM_ADDRESS : 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+  return {
+    rpc: {
+      getBalance: () => ({
+        send: async () => ({ context: { slot: 1 }, value: params.preLamports }),
+      }),
+      getTokenAccountsByOwner: (_owner: unknown, filter: { programId: string }) => ({
+        send: async () => ({
+          context: { slot: 1 },
+          value: params.preAccounts
+            .filter((entry) => programFor(entry.program) === filter.programId)
+            .map((entry) => ({
+              account: {
+                data: [tokenAccountData(entry.mint, user.address, entry.amount), 'base64'],
+                executable: false,
+                lamports: 2_039_280n,
+                owner: programFor(entry.program),
+                space: 165n,
+              },
+              pubkey: entry.pubkey,
+            })),
+        }),
+      }),
+      simulateTransaction: (_transaction: unknown, config: { accounts: { addresses: readonly string[] } }) => ({
+        send: async () => {
+          if (params.simThrows) {
+            throw new Error('mock RPC failure')
+          }
+          return {
+            context: { slot: 1 },
+            value: {
+              accounts: config.accounts.addresses.map((accountAddress) => {
+                if (accountAddress === user.address) {
+                  return {
+                    data: ['', 'base64'],
+                    executable: false,
+                    lamports: params.postLamports,
+                    owner: SYSTEM_PROGRAM_ADDRESS,
+                    space: 0n,
+                  }
+                }
+                const post = params.postState.get(accountAddress)
+                if (!post) {
+                  return null
+                }
+                return {
+                  data: [tokenAccountData(post.mint, user.address, post.amount), 'base64'],
+                  executable: false,
+                  lamports: 2_039_280n,
+                  owner: TOKEN_PROGRAM_ADDRESS,
+                  space: 165n,
+                }
+              }),
+              err: params.simErr ?? null,
+              logs: [],
+              unitsConsumed: 1_000n,
+            },
+          }
+        },
+      }),
+    },
+  }
+}
+
+const dummyTransaction = kit.compileTransaction(
+  kit.pipe(
+    kit.createTransactionMessage({ version: 0 }),
+    (message) => kit.setTransactionMessageFeePayer(user.address, message),
+    (message) =>
+      kit.setTransactionMessageLifetimeUsingBlockhash(
+        { blockhash: 'EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N', lastValidBlockHeight: 1_000n },
+        message,
+      ),
+    (message) => kit.appendTransactionMessageInstructions([jupiterInstruction()], message),
+  ),
+)
+
+function basePreAccounts(): MockPreAccount[] {
+  return [
+    { amount: 1_000_000n, mint: USDC, program: 'token', pubkey: userUsdcAta },
+    { amount: 500n, mint: JUP, program: 'token', pubkey: userJupAta },
+    { amount: 777n, mint: BONK, program: 'token', pubkey: userBonkAta },
+  ]
+}
+
+function basePostState(overrides: Record<string, { amount: bigint; mint: string } | null> = {}) {
+  return new Map<string, { amount: bigint; mint: string } | null>([
+    [userUsdcAta, { amount: 600_000n, mint: USDC }],
+    [userJupAta, { amount: 250_500n, mint: JUP }],
+    [userBonkAta, { amount: 777n, mint: BONK }],
+    ...Object.entries(overrides),
+  ])
+}
+
+const tokenExpectation = {
+  inAmount: IN_AMOUNT,
+  inputMint: USDC,
+  otherAmountThreshold: 240_000n,
+  outputMint: JUP,
+  userAddress: user.address,
+}
+
+await check('simulation accepts deltas matching the quote', async () => {
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    postState: basePostState(),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+  })
+  await verifySwapBySimulation({
+    client: client as never,
+    expectation: tokenExpectation,
+    transaction: dummyTransaction,
+  })
+})
+
+await check('simulation rejects an output credit below the quote threshold', async () => {
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    postState: basePostState({ [userJupAta]: { amount: 200_000n, mint: JUP } }),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: tokenExpectation, transaction: dummyTransaction }),
+    /credits less/,
+  )
+})
+
+await check('simulation rejects an input debit larger than the quoted amount', async () => {
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    postState: basePostState({ [userUsdcAta]: { amount: 500_000n, mint: USDC } }),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: tokenExpectation, transaction: dummyTransaction }),
+    /does not debit exactly/,
+  )
+})
+
+await check('simulation rejects a decrease in an unrelated token account', async () => {
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    postState: basePostState({ [userBonkAta]: { amount: 776n, mint: BONK } }),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: tokenExpectation, transaction: dummyTransaction }),
+    /another of your token accounts/,
+  )
+})
+
+await check('simulation rejects when the simulated transaction itself errors', async () => {
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    postState: basePostState(),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+    simErr: { InstructionError: [1, { Custom: 1 }] },
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: tokenExpectation, transaction: dummyTransaction }),
+    /verification simulation failed/,
+  )
+})
+
+await check('simulation fails closed when the RPC call itself fails', async () => {
+  const client = createMockClient({
+    postLamports: 4_997_900_000n,
+    postState: basePostState(),
+    preAccounts: basePreAccounts(),
+    preLamports: 5_000_000_000n,
+    simThrows: true,
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: tokenExpectation, transaction: dummyTransaction }),
+    /could not be verified by simulation/,
+  )
+})
+
+const solExpectation = {
+  inAmount: 300_000_000n,
+  inputMint: WRAPPED_SOL_MINT,
+  otherAmountThreshold: 500_000_000n,
+  outputMint: USDC,
+  userAddress: user.address,
+}
+
+function solPreAccounts(): MockPreAccount[] {
+  return [
+    { amount: 500_000_000n, mint: WRAPPED_SOL_MINT, program: 'token', pubkey: userWsolAta },
+    { amount: 100_000_000n, mint: USDC, program: 'token', pubkey: userUsdcAta },
+  ]
+}
+
+await check('simulation accepts a SOL-input swap with the wSOL account closed (combined bucket)', async () => {
+  const client = createMockClient({
+    // 2.0 SOL + 0.5 wSOL returned on close - 0.3 swap - fee/rent.
+    postLamports: 2_187_960_720n,
+    postState: new Map<string, { amount: bigint; mint: string } | null>([
+      [userUsdcAta, { amount: 600_000_000n, mint: USDC }],
+    ]),
+    preAccounts: solPreAccounts(),
+    preLamports: 2_000_000_000n,
+  })
+  await verifySwapBySimulation({ client: client as never, expectation: solExpectation, transaction: dummyTransaction })
+})
+
+await check('simulation rejects a SOL-input swap whose combined SOL loss exceeds the bound', async () => {
+  const client = createMockClient({
+    postLamports: 1_500_000_000n,
+    postState: new Map<string, { amount: bigint; mint: string } | null>([
+      [userUsdcAta, { amount: 600_000_000n, mint: USDC }],
+    ]),
+    preAccounts: solPreAccounts(),
+    preLamports: 2_000_000_000n,
+  })
+  await assert.rejects(
+    verifySwapBySimulation({ client: client as never, expectation: solExpectation, transaction: dummyTransaction }),
+    /more SOL leaving/,
+  )
+})
+
+console.log(`\n${passed} swap verification checks passed`)
