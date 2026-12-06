@@ -1,4 +1,4 @@
-import { fetchWithTimeout } from '@/features/markets/data-access/coingecko-client'
+import { fetchJsonWithTimeout } from '@/features/markets/data-access/coingecko-client'
 
 export interface SwapToken {
   decimals: number
@@ -74,18 +74,21 @@ export async function fetchJupiterQuote(params: {
     outputMint: params.outputMint,
     slippageBps: String(params.slippageBps),
   })
-  const response = await fetchWithTimeout(`${JUPITER_SWAP_API}/quote?${query.toString()}`)
+  // fetchJsonWithTimeout, not the raw-response wrapper: the timeout
+  // covers reading the body too (finding N16) — a stalled quote body
+  // used to leave the swap screen on "fetching quote" forever.
+  const response = await fetchJsonWithTimeout(`${JUPITER_SWAP_API}/quote?${query.toString()}`)
   if (!response.ok) {
     throw new Error(`Swap quote failed with HTTP ${response.status}. The pair may have no route.`)
   }
-  return (await response.json()) as JupiterQuote
+  return response.data as JupiterQuote
 }
 
 export async function fetchJupiterSwapTransaction(params: {
   quote: JupiterQuote
   userPublicKey: string
 }): Promise<string> {
-  const response = await fetchWithTimeout(
+  const response = await fetchJsonWithTimeout(
     `${JUPITER_SWAP_API}/swap`,
     {
       body: JSON.stringify({
@@ -102,7 +105,7 @@ export async function fetchJupiterSwapTransaction(params: {
   if (!response.ok) {
     throw new Error(`Swap build failed with HTTP ${response.status}. Request a fresh quote and try again.`)
   }
-  const data = (await response.json()) as { swapTransaction?: string }
+  const data = response.data as { swapTransaction?: string }
   if (!data.swapTransaction) {
     throw new Error('The swap service did not return a transaction.')
   }

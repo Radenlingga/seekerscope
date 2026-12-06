@@ -5,6 +5,7 @@
 
 import { TOKEN_CATALOG, catalogByMint } from '@/features/catalog/token-catalog'
 import { assertCleartextAllowed } from '@/features/core/util/cleartext-guard'
+import { isOfficialCoingeckoHost } from '@/features/markets/data-access/coingecko-base-url'
 import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
 import { resolveChange24h } from '@/features/markets/util/chart-range'
 
@@ -61,7 +62,7 @@ export interface TokenizedStock {
   volume24hUsd?: number
 }
 
-// Every network call in the app goes through this timeout wrapper: a hung
+// Every network call in the app goes through a timeout wrapper: a hung
 // request on a slow phone connection must never pile up and freeze the UI.
 // ~10 seconds, then the request aborts and the caller can retry or move on.
 // The cleartext guard is asserted here as well (finding N1): plain http
@@ -69,6 +70,10 @@ export interface TokenizedStock {
 // too — not just at the base-URL validator that configured the URL.
 export const FETCH_TIMEOUT_MS = 10_000
 
+// Raw-response variant: the timer covers the wait for the response
+// HEADERS only. Callers that read a JSON body must use
+// fetchJsonWithTimeout below instead (finding N16) — reading the body
+// after this timer has been cleared can hang forever.
 export async function fetchWithTimeout(
   url: string,
   init?: RequestInit,
@@ -84,20 +89,82 @@ export async function fetchWithTimeout(
   }
 }
 
+export interface TimedJsonResponse {
+  data: unknown
+  ok: boolean
+  status: number
+}
+
+// JSON variant (finding N16): the abort timer stays armed until the
+// body has been read AND parsed, not just until the headers arrive.
+// fetchWithTimeout cleared its timer in a finally block as soon as
+// fetch resolved, and every caller then read response.json() outside
+// the timeout — a server that sent headers and half a body and then
+// stalled left the promise pending forever: React Query never saw an
+// error, its retry never ran, and the screen sat on a skeleton until
+// the app was restarted. Here the same controller covers both phases
+// and the timer is cleared only after the parse settles.
+//
+// Status behaviour matches the old call sites exactly: for an error
+// response the status is reported and a non-JSON error body does not
+// mask it (data comes back undefined); for a success response a body
+// that fails to parse throws the parse error, as response.json() did.
+export async function fetchJsonWithTimeout(
+  url: string,
+  init?: RequestInit,
+  timeoutMs: number = FETCH_TIMEOUT_MS,
+): Promise<TimedJsonResponse> {
+  assertCleartextAllowed(url)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal })
+    let data: unknown
+    try {
+      data = await response.json()
+    } catch (error) {
+      if (response.ok) {
+        throw error
+      }
+      data = undefined
+    }
+    return { data, ok: response.ok, status: response.status }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// The proxy access token belongs to the user's own self-hosted proxy
+// and must only ever be sent there. getJson used to attach it to every
+// request regardless of the base URL, so resetting the base URL back
+// to the public default kept leaking the token to api.coingecko.com
+// on every call. The token is attached only when the base URL is NOT
+// an official CoinGecko host — i.e. when it is the custom proxy the
+// user configured. (GeckoTerminal calls never pass through getJson
+// and never carry the token.)
+export function shouldAttachProxyToken(baseUrl: string): boolean {
+  try {
+    return !isOfficialCoingeckoHost(new URL(baseUrl).hostname)
+  } catch {
+    return false
+  }
+}
+
 async function getJson(baseUrl: string, path: string): Promise<unknown> {
   // When the user configured a proxy access token (Settings > CoinGecko),
-  // send it so a token-protected self-hosted proxy accepts the request.
+  // send it so a token-protected self-hosted proxy accepts the request —
+  // but only to that proxy, never to the official API (see above).
   const proxyToken = getActiveCoingeckoProxyToken()
-  const response = await fetchWithTimeout(`${baseUrl}${path}`, {
+  const response = await fetchJsonWithTimeout(`${baseUrl}${path}`, {
     headers: {
       accept: 'application/json',
-      ...(proxyToken ? { 'x-proxy-token': proxyToken } : {}),
+      ...(proxyToken && shouldAttachProxyToken(baseUrl) ? { 'x-proxy-token': proxyToken } : {}),
     },
   })
   if (!response.ok) {
     throw new Error(`CoinGecko request failed with status ${response.status} for ${path}`)
   }
-  return (await response.json()) as unknown
+  return response.data
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -283,13 +350,13 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
     }
     throw new Error('No pools returned')
   } catch {
-    const response = await fetchWithTimeout('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', {
+    const response = await fetchJsonWithTimeout('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', {
       headers: { accept: 'application/json' },
     })
     if (!response.ok) {
       throw new Error(`Trending pools request failed with status ${response.status}`)
     }
-    return parseTrendingPools(asRecord(await response.json()))
+    return parseTrendingPools(asRecord(response.data))
   }
 }
 
@@ -323,13 +390,13 @@ export async function fetchTokenImages(
     return parse(asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/multi/${csv}`)))
   } catch {
     try {
-      const response = await fetchWithTimeout(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
+      const response = await fetchJsonWithTimeout(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
         headers: { accept: 'application/json' },
       })
       if (!response.ok) {
         return {}
       }
-      return parse(asRecord(await response.json()))
+      return parse(asRecord(response.data))
     } catch {
       return {}
     }

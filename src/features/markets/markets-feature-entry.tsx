@@ -31,6 +31,12 @@ import { useMintChecks } from '@/features/markets/data-access/use-mint-checks'
 import { MarketsUiPriceChart } from '@/features/markets/ui/markets-ui-price-chart'
 import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
+import {
+  authorityCheckStatus,
+  liquidityCheckStatus,
+  topHolderCheckStatus,
+  type TokenCheckStatus,
+} from '@/features/markets/util/token-check-status'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
@@ -54,21 +60,34 @@ function formatPlain(value: number): string {
   return value.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 2 })
 }
 
-function liquidityVerdict(info: TokenInfo): { label: string; detail: string } {
+function liquidityVerdict(info: TokenInfo): { label: string; detail: string; status: TokenCheckStatus } {
   const reserve = info.totalReserveUsd
   if (reserve !== undefined) {
     if (reserve >= 100_000) {
-      return { detail: 'Deep pool reserves. Normal trade sizes should execute close to the quoted price.', label: 'Deep liquidity' }
+      return {
+        detail: 'Deep pool reserves. Normal trade sizes should execute close to the quoted price.',
+        label: 'Deep liquidity',
+        status: liquidityCheckStatus('deep'),
+      }
     }
     if (reserve >= 10_000) {
-      return { detail: 'Moderate pool reserves. Larger trades can move the price, so size positions carefully.', label: 'Moderate liquidity' }
+      return {
+        detail: 'Moderate pool reserves. Larger trades can move the price, so size positions carefully.',
+        label: 'Moderate liquidity',
+        status: liquidityCheckStatus('moderate'),
+      }
     }
     if (reserve >= 1_000) {
-      return { detail: 'Thin pool reserves. Expect slippage even on small trades.', label: 'Thin liquidity' }
+      return {
+        detail: 'Thin pool reserves. Expect slippage even on small trades.',
+        label: 'Thin liquidity',
+        status: liquidityCheckStatus('thin'),
+      }
     }
     return {
       detail: 'Almost no pool reserves. Most buy or sell orders will fail or execute at extreme prices.',
       label: 'Almost no liquidity',
+      status: liquidityCheckStatus('almost-none'),
     }
   }
   // Keyless fallback data has no pool reserves, so judge by market size and
@@ -77,25 +96,41 @@ function liquidityVerdict(info: TokenInfo): { label: string; detail: string } {
   const volume = info.volume24hUsd ?? 0
   const basis = 'CoinGecko pool reserves need the Analyst proxy for this token, so this verdict is based on market cap and 24h trading volume instead.'
   if (marketCap >= 10_000_000 && volume >= 100_000) {
-    return { detail: `Large, actively traded market. ${basis}`, label: 'Deep liquidity' }
+    return { detail: `Large, actively traded market. ${basis}`, label: 'Deep liquidity', status: liquidityCheckStatus('deep') }
   }
   if (marketCap >= 1_000_000 && volume >= 10_000) {
-    return { detail: `Mid-sized market with steady trading. ${basis}`, label: 'Moderate liquidity' }
+    return {
+      detail: `Mid-sized market with steady trading. ${basis}`,
+      label: 'Moderate liquidity',
+      status: liquidityCheckStatus('moderate'),
+    }
   }
   if (marketCap >= 100_000) {
-    return { detail: `Small market. Expect slippage and wide spreads. ${basis}`, label: 'Thin liquidity' }
+    return { detail: `Small market. Expect slippage and wide spreads. ${basis}`, label: 'Thin liquidity', status: liquidityCheckStatus('thin') }
   }
-  return { detail: `Tiny or inactive market. Most orders will struggle to execute fairly. ${basis}`, label: 'Almost no liquidity' }
+  return {
+    detail: `Tiny or inactive market. Most orders will struggle to execute fairly. ${basis}`,
+    label: 'Almost no liquidity',
+    status: liquidityCheckStatus('almost-none'),
+  }
 }
 
-function CheckRow({ label, ok, value }: { label: string; ok?: boolean; value: string }) {
+// Amber for the 'warn' status, matching the amber accent the swap
+// and send screens already use for caution text (#F5C15C on dark).
+const CHECK_WARN_COLOR = '#F59E0B'
+
+// One check row of the token check card. The status is REQUIRED and
+// explicit (finding N15): before v1.3.7 it was an optional boolean
+// and anything not explicitly false rendered as a green checkmark,
+// so the top-holder and liquidity rows showed green next to any
+// verdict at all — "Almost no liquidity" included. Callers compute
+// the status from the value via util/token-check-status; there is
+// no default to fall back to.
+function CheckRow({ label, status, value }: { label: string; status: TokenCheckStatus; value: string }) {
+  const color = status === 'ok' ? CHANGE_GREEN : status === 'warn' ? CHECK_WARN_COLOR : CHANGE_RED
   return (
     <View className="flex-row items-center gap-2">
-      <Ionicons
-        color={ok === false ? CHANGE_RED : CHANGE_GREEN}
-        name={ok === false ? 'alert-circle' : 'checkmark-circle'}
-        size={16}
-      />
+      <Ionicons color={color} name={status === 'ok' ? 'checkmark-circle' : 'alert-circle'} size={16} />
       <Text className="flex-1 text-[13px] text-neutral-700 dark:text-[#D8D8DE]">{label}</Text>
       <Text className={`text-xs ${MUTED}`}>{value}</Text>
     </View>
@@ -168,23 +203,27 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
             <>
               <CheckRow
                 label={t('markets.mintAuthority')}
-                ok={checks.data.mintAuthorityDisabled}
+                status={authorityCheckStatus(checks.data.mintAuthorityDisabled === true)}
                 value={checks.data.mintAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
               />
               <CheckRow
                 label={t('markets.freezeAuthority')}
-                ok={checks.data.freezeAuthorityDisabled}
+                status={authorityCheckStatus(checks.data.freezeAuthorityDisabled === true)}
                 value={checks.data.freezeAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
               />
               {checks.data.topHolderPct !== undefined ? (
-                <CheckRow label={t('markets.topHolder')} value={`${checks.data.topHolderPct.toFixed(1)}%`} />
+                <CheckRow
+                  label={t('markets.topHolder')}
+                  status={topHolderCheckStatus(checks.data.topHolderPct)}
+                  value={`${checks.data.topHolderPct.toFixed(1)}%`}
+                />
               ) : null}
             </>
           ) : (
             <Text className={`text-xs ${MUTED}`}>{checks.isError ? formatError(checks.error) : 'Reading on-chain checks...'}</Text>
           )
         ) : null}
-        <CheckRow label={t('markets.liquidity')} value={verdict.label} />
+        <CheckRow label={t('markets.liquidity')} status={verdict.status} value={verdict.label} />
       </View>
       <Text className={`text-xs leading-relaxed ${MUTED}`}>{verdict.detail}</Text>
     </View>
