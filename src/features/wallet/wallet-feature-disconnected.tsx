@@ -5,7 +5,10 @@ import { Pressable, Text, View } from 'react-native'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { DataSourceCard, WalletScreenHeader } from '@/features/wallet/wallet-feature-connected'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
-import { WalletUiGradientConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
+import {
+  useConnectHandler,
+  WalletUiGradientConnectButton,
+} from '@/features/wallet/ui/wallet-ui-connect-button'
 
 function QuickAction({
   icon,
@@ -82,6 +85,10 @@ export function WalletConnectCard({
 export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<unknown> }) {
   const { t } = useLanguage()
   const router = useRouter()
+  // The Send/Receive shortcuts start a connect too; route them through
+  // the shared handler so they get the same outcome toasts instead of
+  // calling connect() bare with no feedback at all.
+  const onConnect = useConnectHandler(connect)
 
   return (
     <View className="gap-4">
@@ -108,8 +115,8 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
       <DataSourceCard />
 
       <View className="w-full flex-row gap-2.5">
-        <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={() => void connect()} />
-        <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={() => void connect()} />
+        <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={onConnect} />
+        <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={onConnect} />
         <QuickAction
           icon="swap-horizontal"
           iconColor="#14F195"

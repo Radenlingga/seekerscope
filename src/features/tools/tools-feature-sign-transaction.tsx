@@ -1,9 +1,19 @@
+import { useStore } from '@nanostores/react'
 import { useMutation } from '@tanstack/react-query'
 import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useEffect, useRef, useState } from 'react'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { ToolsUiActionCard } from '@/features/tools/ui/tools-ui-action-card'
+import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
+import {
+  $walletFeedbackState,
+  beginTrackedWalletAttempt,
+  settleTrackedWalletAttempt,
+} from '@/features/wallet/data-access/wallet-feedback-store'
 import { executeWalletSignTransaction } from '@/features/wallet/util/execute-wallet-sign-transaction'
+import { formatError } from '@/features/wallet/util/format-error'
+import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 
 export function ToolsFeatureSignTransaction({
   account,
@@ -17,20 +27,54 @@ export function ToolsFeatureSignTransaction({
   const { isPending, mutateAsync } = useMutation({
     mutationFn: (text: string) => executeWalletSignTransaction({ account, client, signTransactions, text }),
   })
+  // Same feedback treatment as the other sign surfaces: inline alert on
+  // the card, a toast for the outcome, and foreground reporting when
+  // the wallet app swallows the result.
+  const showWalletFeedback = useWalletFeedbackToasts()
+  const feedbackState = useStore($walletFeedbackState)
+  const attemptRef = useRef<string | undefined>(undefined)
+  const [interrupted, setInterrupted] = useState(false)
+
+  useEffect(() => {
+    const attemptId = attemptRef.current
+    if (attemptId && !feedbackState.pending[attemptId]) {
+      attemptRef.current = undefined
+      setInterrupted(true)
+    }
+  }, [feedbackState])
 
   return (
     <ToolsUiActionCard
       actionLabel="Sign Transaction"
       defaultText="Hello Solana!"
       description="Create a memo transaction and request a wallet signature."
-      isLoading={isPending}
+      isLoading={isPending && !interrupted}
       onSubmit={async (text) => {
-        const signature = await mutateAsync(text)
-
-        return {
-          description: `Signature: ${signature}`,
-          status: 'success',
-          title: 'Transaction signed',
+        setInterrupted(false)
+        const attemptId = beginTrackedWalletAttempt('signTransaction')
+        attemptRef.current = attemptId
+        try {
+          const signature = await mutateAsync(text)
+          const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
+          if (plan) {
+            showWalletFeedback(plan)
+          }
+          return {
+            description: `Signature: ${signature}`,
+            status: 'success',
+            title: 'Transaction signed',
+          }
+        } catch (error) {
+          const plan = settleTrackedWalletAttempt(
+            attemptId,
+            classifyWalletError(error) === 'canceled'
+              ? { status: 'canceled' }
+              : { errorMessage: formatError(error), status: 'error' },
+          )
+          if (plan) {
+            showWalletFeedback(plan)
+          }
+          throw error
         }
       }}
       title="Sign Transaction"

@@ -1,0 +1,167 @@
+// Offline checks for the wallet-attempt feedback planner (v1.3.7,
+// real-device finding). Run with:
+//   node scripts/check-wallet-feedback.mts
+// Exits non-zero on the first failed assertion.
+//
+// Fresh clone? Run `npm ci` first — the suite loads the app's module
+// graph and needs node_modules in place.
+//
+// On a real phone (Solflare), a successful connect and a completed
+// signature produced no notification at all: the connect handler only
+// toasted errors, nothing re-checked the session when the app returned
+// to the foreground, and a promise swallowed by the wallet app left
+// screens stuck on "Waiting for wallet...". The pure planner in
+// src/features/wallet/util/wallet-feedback.ts decides the single toast
+// each attempt ends with; these checks pin that behavior down.
+import assert from 'node:assert/strict'
+import { register } from 'node:module'
+
+register(new URL('./alias-hooks.mjs', import.meta.url))
+
+const {
+  WALLET_FEEDBACK_FOREGROUND_GRACE_MS,
+  beginWalletAttempt,
+  classifyWalletError,
+  createWalletFeedbackState,
+  planForegroundFeedback,
+  settleWalletAttempt,
+} = await import('../src/features/wallet/util/wallet-feedback.ts')
+
+let passed = 0
+function check(name: string, fn: () => void) {
+  fn()
+  passed += 1
+  console.log(`ok - ${name}`)
+}
+
+const GRACE = WALLET_FEEDBACK_FOREGROUND_GRACE_MS
+
+// --- Settled attempts report exactly once -------------------------------
+check('a settled connect success plans one success toast with the wallet identity', () => {
+  let state = createWalletFeedbackState()
+  const begun = beginWalletAttempt(state, 'connect')
+  state = begun.state
+  const { plan, state: settled } = settleWalletAttempt(state, begun.attemptId, {
+    accountAddress: '8x3fJk2ExampleAddress1111111111111111',
+    accountLabel: 'Solflare',
+    status: 'success',
+  })
+  assert.equal(plan?.status, 'success')
+  assert.equal(plan?.variant, 'success')
+  assert.equal(plan?.labelKey, 'feedback.connectSuccess')
+  assert.equal(plan?.accountLabel, 'Solflare')
+  assert.equal(plan?.allowRetry, false)
+  // A second settle of the same attempt reports nothing.
+  const again = settleWalletAttempt(settled, begun.attemptId, { status: 'success' })
+  assert.equal(again.plan, null)
+})
+
+check('a dismissed wallet prompt classifies and plans as canceled, an ordinary failure as error', () => {
+  assert.equal(classifyWalletError({ code: 'ERROR_ASSOCIATION_CANCELLED' }), 'canceled')
+  assert.equal(classifyWalletError(new Error('Local association cancelled by user')), 'canceled')
+  assert.equal(classifyWalletError(new Error('Socket closed')), 'error')
+
+  let state = createWalletFeedbackState()
+  const begun = beginWalletAttempt(state, 'signMessage')
+  state = begun.state
+  const canceled = settleWalletAttempt(state, begun.attemptId, { status: 'canceled' })
+  assert.equal(canceled.plan?.status, 'canceled')
+  assert.equal(canceled.plan?.variant, 'warning')
+  assert.equal(canceled.plan?.labelKey, 'feedback.signCanceled')
+
+  const begun2 = beginWalletAttempt(canceled.state, 'signTransaction')
+  const errored = settleWalletAttempt(begun2.state, begun2.attemptId, {
+    errorMessage: 'blockhash not found',
+    status: 'error',
+  })
+  assert.equal(errored.plan?.status, 'error')
+  assert.equal(errored.plan?.variant, 'danger')
+  assert.equal(errored.plan?.labelKey, 'feedback.txFailed')
+  assert.equal(errored.plan?.descriptionText, 'blockhash not found')
+})
+
+// --- Foreground reconciliation ------------------------------------------
+check('foreground with a pending connect and a live session reports connected, once', () => {
+  let state = createWalletFeedbackState()
+  const begun = beginWalletAttempt(state, 'connect')
+  state = begun.state
+  const first = planForegroundFeedback(
+    state,
+    { accountAddress: '8x3fJk2ExampleAddress1111111111111111', accountLabel: 'Solflare', accountPresent: true },
+    10_000,
+  )
+  assert.equal(first.plans.length, 1)
+  assert.equal(first.plans[0]?.status, 'success')
+  assert.equal(first.plans[0]?.accountLabel, 'Solflare')
+  // Already reported: a later foreground pass stays silent.
+  const second = planForegroundFeedback(first.state, { accountPresent: true }, 20_000)
+  assert.equal(second.plans.length, 0)
+  // And the promise settling late cannot report a second time.
+  const late = settleWalletAttempt(first.state, begun.attemptId, { status: 'success' })
+  assert.equal(late.plan, null)
+})
+
+check('foreground with a pending connect and no session defers inside the grace window, then reports no result', () => {
+  let state = createWalletFeedbackState()
+  const begun = beginWalletAttempt(state, 'connect')
+  state = begun.state
+  const t0 = 50_000
+  const first = planForegroundFeedback(state, { accountPresent: false }, t0)
+  assert.equal(first.plans.length, 0)
+  assert.deepEqual(first.deferredAttemptIds, [begun.attemptId])
+  const insideGrace = planForegroundFeedback(first.state, { accountPresent: false }, t0 + GRACE - 1)
+  assert.equal(insideGrace.plans.length, 0)
+  assert.deepEqual(insideGrace.deferredAttemptIds, [begun.attemptId])
+  const afterGrace = planForegroundFeedback(insideGrace.state, { accountPresent: false }, t0 + GRACE)
+  assert.equal(afterGrace.plans.length, 1)
+  assert.equal(afterGrace.plans[0]?.status, 'noResult')
+  assert.equal(afterGrace.plans[0]?.labelKey, 'feedback.connectFailed')
+  // Reported once: nothing more on later passes.
+  const later = planForegroundFeedback(afterGrace.state, { accountPresent: false }, t0 + GRACE + 60_000)
+  assert.equal(later.plans.length, 0)
+})
+
+check('a session landing inside the grace window still reports connected, not failed', () => {
+  let state = createWalletFeedbackState()
+  const begun = beginWalletAttempt(state, 'connect')
+  state = begun.state
+  const t0 = 90_000
+  const first = planForegroundFeedback(state, { accountPresent: false }, t0)
+  assert.equal(first.plans.length, 0)
+  const landed = planForegroundFeedback(
+    first.state,
+    { accountLabel: 'Phantom', accountPresent: true },
+    t0 + GRACE - 500,
+  )
+  assert.equal(landed.plans.length, 1)
+  assert.equal(landed.plans[0]?.status, 'success')
+  assert.equal(landed.plans[0]?.accountLabel, 'Phantom')
+})
+
+check('foreground with a pending sign attempt defers, then reports interrupted — never a fake outcome', () => {
+  let state = createWalletFeedbackState()
+  const begun = beginWalletAttempt(state, 'signTransaction')
+  state = begun.state
+  const t0 = 130_000
+  // Session state says nothing about a signature: even with an account
+  // present the attempt is only deferred, never "successful".
+  const first = planForegroundFeedback(state, { accountPresent: true }, t0)
+  assert.equal(first.plans.length, 0)
+  assert.deepEqual(first.deferredAttemptIds, [begun.attemptId])
+  const afterGrace = planForegroundFeedback(first.state, { accountPresent: true }, t0 + GRACE)
+  assert.equal(afterGrace.plans.length, 1)
+  assert.equal(afterGrace.plans[0]?.status, 'interrupted')
+  assert.equal(afterGrace.plans[0]?.labelKey, 'feedback.signInterrupted')
+  // A promise settling after the interrupted report is suppressed.
+  const late = settleWalletAttempt(afterGrace.state, begun.attemptId, { status: 'success' })
+  assert.equal(late.plan, null)
+})
+
+check('foreground with nothing pending plans nothing', () => {
+  const state = createWalletFeedbackState()
+  const result = planForegroundFeedback(state, { accountPresent: false }, 0)
+  assert.equal(result.plans.length, 0)
+  assert.equal(result.deferredAttemptIds.length, 0)
+})
+
+console.log(`\n${passed} wallet-feedback checks passed`)

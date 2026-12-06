@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import { address } from '@solana/kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Clipboard from 'expo-clipboard'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -20,6 +21,12 @@ import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { formatBaseUnits } from '@/features/swap/util/amount'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
+import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
+import {
+  $walletFeedbackState,
+  beginTrackedWalletAttempt,
+  settleTrackedWalletAttempt,
+} from '@/features/wallet/data-access/wallet-feedback-store'
 import { useWalletSendTransfer } from '@/features/wallet/data-access/use-wallet-send-transfer'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
 import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
@@ -28,6 +35,7 @@ import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
 import { checkSendAmount, isValidRecipient, maxSendableBaseUnits } from '@/features/wallet/util/send-validation'
+import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 
 const MUTED = 'text-neutral-500 dark:text-[#A1A1AB]'
@@ -87,6 +95,23 @@ export function SendFeatureEntry() {
   const [amountText, setAmountText] = useState('')
   const [result, setResult] = useState<string | undefined>(undefined)
   const [sendError, setSendError] = useState<string | undefined>(undefined)
+  // Wallet-attempt feedback (v1.3.7): the send's signing outcome is
+  // toasted exactly once, and if the wallet app swallows the result the
+  // foreground watcher reports the attempt instead — sendInterrupted
+  // then releases the button, which the still-pending mutation alone
+  // would keep on "Waiting for wallet..." forever.
+  const showWalletFeedback = useWalletFeedbackToasts()
+  const feedbackState = useStore($walletFeedbackState)
+  const sendAttemptRef = useRef<string | undefined>(undefined)
+  const [sendInterrupted, setSendInterrupted] = useState(false)
+
+  useEffect(() => {
+    const attemptId = sendAttemptRef.current
+    if (attemptId && !feedbackState.pending[attemptId]) {
+      sendAttemptRef.current = undefined
+      setSendInterrupted(true)
+    }
+  }, [feedbackState])
 
   const sendTransfer = useWalletSendTransfer({
     account: account ?? ({ address: address('11111111111111111111111111111111') } as never),
@@ -170,7 +195,8 @@ export function SendFeatureEntry() {
             ? 'send.errorZero'
             : 'send.errorInvalidAmount'
         : undefined
-  const canSend = Boolean(selected?.held) && recipientValid && amountCheck.ok && !sendTransfer.isPending
+  const canSend =
+    Boolean(selected?.held) && recipientValid && amountCheck.ok && (!sendTransfer.isPending || sendInterrupted)
   // Confirmation-layer mitigation (Accio re-review of v1.3.7): the
   // parsed amount is shown formatted id-ID next to the token symbol,
   // so the user judges the magnitude that will execute — not the raw
@@ -209,6 +235,9 @@ export function SendFeatureEntry() {
     }
     setResult(undefined)
     setSendError(undefined)
+    setSendInterrupted(false)
+    const attemptId = beginTrackedWalletAttempt('signTransaction')
+    sendAttemptRef.current = attemptId
     try {
       const signature = await sendTransfer.mutateAsync({
         amountBaseUnits: amountCheck.baseUnits,
@@ -220,8 +249,21 @@ export function SendFeatureEntry() {
       setAmountText('')
       void balance.refetch()
       void tokenAccounts.refetch()
+      const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
+      if (plan) {
+        showWalletFeedback(plan)
+      }
     } catch (error) {
       setSendError(formatError(error))
+      const plan = settleTrackedWalletAttempt(
+        attemptId,
+        classifyWalletError(error) === 'canceled'
+          ? { status: 'canceled' }
+          : { errorMessage: formatError(error), status: 'error' },
+      )
+      if (plan) {
+        showWalletFeedback(plan)
+      }
     }
   }
 
@@ -378,7 +420,9 @@ export function SendFeatureEntry() {
         <Text className={`text-xs leading-relaxed ${FAINT}`}>{t('send.feeNote')}</Text>
 
         <ShellUiGradientButton disabled={!canSend} onPress={() => void handleSend()}>
-          {sendTransfer.isPending ? t('swap.waitingWallet') : `${t('wallet.send')} ${selected?.symbol ?? ''}`}
+          {sendTransfer.isPending && !sendInterrupted
+            ? t('swap.waitingWallet')
+            : `${t('wallet.send')} ${selected?.symbol ?? ''}`}
         </ShellUiGradientButton>
 
         {sendError ? <WalletUiStatusAlert description={sendError} status="danger" title={t('send.failed')} /> : null}

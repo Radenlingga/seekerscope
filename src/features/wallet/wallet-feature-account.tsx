@@ -1,17 +1,25 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Chip } from 'heroui-native/chip'
 import { useToast } from 'heroui-native/toast'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
+import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
+import {
+  $walletFeedbackState,
+  beginTrackedWalletAttempt,
+  settleTrackedWalletAttempt,
+} from '@/features/wallet/data-access/wallet-feedback-store'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { executeWalletSignMessage } from '@/features/wallet/util/execute-wallet-sign-message'
 import { formatError } from '@/features/wallet/util/format-error'
+import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 
 const WALLET_DISCONNECT_TOAST_ID = 'wallet-disconnect-error'
 const SIGN_MESSAGE_TEXT = 'SeekerScope login'
@@ -31,10 +39,24 @@ export function WalletFeatureAccount({
   const label = account.label ?? 'Mobile wallet'
   const { t } = useLanguage()
   const { toast } = useToast()
+  const showWalletFeedback = useWalletFeedbackToasts()
+  const feedbackState = useStore($walletFeedbackState)
+  const signAttemptRef = useRef<string | undefined>(undefined)
   const [isDisconnecting, setIsDisconnecting] = useState(false)
   const [isSigning, setIsSigning] = useState(false)
   const [signNote, setSignNote] = useState<string | undefined>(undefined)
   const [signDone, setSignDone] = useState(false)
+
+  // If the wallet app swallows the sign result, the foreground watcher
+  // reports the attempt from session state; release the button then
+  // instead of leaving it on "signing" forever.
+  useEffect(() => {
+    const attemptId = signAttemptRef.current
+    if (attemptId && !feedbackState.pending[attemptId]) {
+      signAttemptRef.current = undefined
+      setIsSigning(false)
+    }
+  }, [feedbackState])
   const { data: skrDomain } = useGetPrimarySkrDomain(account.address)
   const { data: isSeekerVerified } = useHasSeekerGenesisToken(account.address)
 
@@ -65,13 +87,32 @@ export function WalletFeatureAccount({
       return
     }
     setIsSigning(true)
+    // Track the attempt so its outcome is toasted exactly once — here on
+    // settle, or by the foreground watcher when the wallet app returns
+    // without settling the promise (the small inline note alone was the
+    // only feedback before, and it never updated in that case).
+    const attemptId = beginTrackedWalletAttempt('signMessage')
+    signAttemptRef.current = attemptId
     try {
       const signature = await executeWalletSignMessage({ signMessages, text: SIGN_MESSAGE_TEXT })
       setSignNote(`Signed · sig ${ellipsify(signature, 4)}`)
       setSignDone(true)
+      const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
+      if (plan) {
+        showWalletFeedback(plan)
+      }
     } catch (error) {
       setSignNote(formatError(error))
       setSignDone(false)
+      const plan = settleTrackedWalletAttempt(
+        attemptId,
+        classifyWalletError(error) === 'canceled'
+          ? { status: 'canceled' }
+          : { errorMessage: formatError(error), status: 'error' },
+      )
+      if (plan) {
+        showWalletFeedback(plan)
+      }
     } finally {
       setIsSigning(false)
     }

@@ -10,6 +10,7 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
+import { WalletFeedbackWatcher } from '@/features/wallet/ui/wallet-feedback-watcher'
 
 const identity: AppIdentity = { name: 'SeekerScope', uri: 'seekerscope://seekerscope' }
 // Bounded retries: a failing request is retried at most twice with a
@@ -48,6 +49,7 @@ function AppWalletProviders({ children }: PropsWithChildren) {
     <MobileWalletProvider cluster={cluster} identity={identity}>
       <View className="flex-1 bg-white dark:bg-black">
         {children}
+        <WalletFeedbackWatcher />
         <ShellUiThemeStatusBar />
       </View>
     </MobileWalletProvider>

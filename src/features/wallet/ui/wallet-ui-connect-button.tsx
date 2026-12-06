@@ -1,71 +1,49 @@
 import { Button, type ButtonRootProps } from 'heroui-native/button'
-import { useToast } from 'heroui-native/toast'
 import type { PropsWithChildren } from 'react'
 
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
+import {
+  beginTrackedWalletAttempt,
+  settleTrackedWalletAttempt,
+} from '@/features/wallet/data-access/wallet-feedback-store'
+import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
 import { formatError } from '@/features/wallet/util/format-error'
+import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 
-const WALLET_CONNECT_TOAST_ID = 'wallet-connect-error'
-
-function getErrorCode(error: unknown) {
-  if (error !== null && typeof error === 'object' && 'code' in error) {
-    return String(error.code)
-  }
-
-  return ''
-}
-
-function getErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    return error.message
-  }
-
-  if (error !== null && typeof error === 'object' && 'message' in error) {
-    return String(error.message)
-  }
-
-  return typeof error === 'string' ? error : ''
-}
-
-function isWalletConnectionCanceled(error: unknown) {
-  const code = getErrorCode(error)
-  const message = getErrorMessage(error)
-
-  return (
-    code === 'ERROR_ASSOCIATION_CANCELLED' ||
-    code === 'Session not established: Local association cancelled by user' ||
-    message.includes('CancellationException') ||
-    message.includes('Local association cancelled by user')
-  )
-}
-
-// Shared connect flow: runs the wallet connection and reports failures
-// (including a dismissed wallet prompt) as a toast with a retry action.
+// Shared connect flow: runs the wallet connection and reports the
+// outcome as a toast — success included. Before v1.3.7 only failures
+// toasted, so a connect that completed in the wallet app unlocked the
+// tabs with no notification at all (real-device finding). The attempt is
+// tracked in the wallet feedback store, so when the wallet app swallows
+// the promise result on the way back, the foreground watcher still
+// reports the attempt from the real session state, exactly once.
 export function useConnectHandler(connect: () => Promise<unknown>) {
-  const { toast } = useToast()
+  const showWalletFeedback = useWalletFeedbackToasts()
 
   async function handleConnect() {
+    const attemptId = beginTrackedWalletAttempt('connect')
     try {
-      toast.hide(WALLET_CONNECT_TOAST_ID)
-      await connect()
-    } catch (error) {
-      const isCanceled = isWalletConnectionCanceled(error)
-
-      toast.show({
-        actionLabel: 'Try again',
-        description: isCanceled
-          ? 'The wallet connection request was dismissed before authorization completed.'
-          : formatError(error),
-        duration: 'persistent',
-        id: WALLET_CONNECT_TOAST_ID,
-        label: isCanceled ? 'Wallet connection canceled' : 'Could not connect wallet',
-        onActionPress: ({ hide }) => {
-          hide(WALLET_CONNECT_TOAST_ID)
-          void handleConnect()
-        },
-        placement: 'bottom',
-        variant: isCanceled ? 'warning' : 'danger',
+      const result = await connect()
+      const account =
+        result !== null && typeof result === 'object' ? (result as { address?: unknown; label?: string }) : undefined
+      const plan = settleTrackedWalletAttempt(attemptId, {
+        accountAddress: account?.address ? String(account.address) : undefined,
+        accountLabel: account?.label,
+        status: 'success',
       })
+      if (plan) {
+        showWalletFeedback(plan)
+      }
+    } catch (error) {
+      const plan = settleTrackedWalletAttempt(
+        attemptId,
+        classifyWalletError(error) === 'canceled'
+          ? { status: 'canceled' }
+          : { errorMessage: formatError(error), status: 'error' },
+      )
+      if (plan) {
+        showWalletFeedback(plan, { onRetry: () => void handleConnect() })
+      }
     }
   }
 
