@@ -1,13 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Address } from '@solana/kit'
+import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { Button } from 'heroui-native/button'
 import { useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 
-import type { TokenInfo, TokenizedStock, TrendingPool } from '@/features/markets/data-access/coingecko-client'
 import {
+  fetchTokenInfo,
+  type TokenInfo,
+  type TokenizedStock,
+  type TrendingPool,
+} from '@/features/markets/data-access/coingecko-client'
+import {
+  useCoingeckoBaseUrl,
   useSolanaPrice,
   useTokenImages,
   useTokenInfo,
@@ -136,8 +143,13 @@ function ChangePill({ change }: { change?: number }) {
   }
   const positive = change >= 0
   return (
-    <View className="min-w-16 items-center rounded-md px-2 py-1" style={{ backgroundColor: positive ? '#0ECB81' : '#F6465D' }}>
-      <Text className="text-sm font-bold text-white">{formatChange(change)}</Text>
+    <View
+      className="min-w-16 items-center rounded-full px-2 py-1"
+      style={{ backgroundColor: positive ? '#14F195' : '#FF7A8A' }}
+    >
+      <Text className="text-sm font-bold" style={{ color: positive ? '#052E16' : '#3D0A12' }}>
+        {formatChange(change)}
+      </Text>
     </View>
   )
 }
@@ -188,12 +200,34 @@ function AssetTab() {
 
 function AssetHoldings({ address }: { address: Address }) {
   const { t } = useLanguage()
+  const baseUrl = useCoingeckoBaseUrl()
   const balance = useGetBalance(address)
   const tokenAccounts = useGetTokenAccounts(address)
   const solPrice = useSolanaPrice()
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
   const tokenPrices = useTokenPrices(mints)
   const tokenImages = useTokenImages([...mints, WRAPPED_SOL_MINT])
+  const stocksList = useTokenizedStocks()
+  const commoditiesList = useTokenizedCommodities()
+  // Symbols per holding mint, used only to split the Asset total into
+  // crypto / stocks / commodities. Unknown mints stay in crypto.
+  const symbols = useQuery({
+    enabled: mints.length > 0,
+    queryFn: async () => {
+      const map: Record<string, string> = {}
+      for (const mint of mints) {
+        try {
+          const info = await fetchTokenInfo(baseUrl, mint)
+          map[mint] = info.symbol.toUpperCase()
+        } catch {
+          // No symbol for this mint; it counts as crypto below.
+        }
+      }
+      return map
+    },
+    queryKey: ['coingecko', 'token-symbols', baseUrl, mints.join(',')],
+    staleTime: 3_600_000,
+  })
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -210,6 +244,28 @@ function AssetHoldings({ address }: { address: Address }) {
   const totalValue = solValue !== undefined ? solValue + tokenValue : undefined
   const priceError = solPrice.error ?? tokenPrices.error
 
+  const stockSymbols = new Set((stocksList.data ?? []).map((stock) => stock.symbol.toUpperCase()))
+  const commoditySymbols = new Set((commoditiesList.data ?? []).map((item) => item.symbol.toUpperCase()))
+  let cryptoValue = solValue ?? 0
+  let stocksValue = 0
+  let commoditiesValue = 0
+  for (const row of rows) {
+    const value = row.value ?? 0
+    const symbol = symbols.data?.[row.mint]
+    if (symbol && commoditySymbols.has(symbol)) {
+      commoditiesValue += value
+    } else if (symbol && stockSymbols.has(symbol)) {
+      stocksValue += value
+    } else {
+      cryptoValue += value
+    }
+  }
+  const categoryRows: { label: string; value: number }[] = [
+    { label: t('markets.crypto'), value: cryptoValue },
+    { label: t('markets.stocks'), value: stocksValue },
+    { label: t('markets.commodities'), value: commoditiesValue },
+  ]
+
   return (
     <View className="w-full gap-3">
       <View className="w-full gap-1 rounded-3xl bg-neutral-100 p-4 dark:bg-[#121218]">
@@ -217,6 +273,16 @@ function AssetHoldings({ address }: { address: Address }) {
         <Text className="text-3xl font-bold text-neutral-900 dark:text-white">
           {totalValue !== undefined ? formatUsd(totalValue) : priceError ? t('wallet.pricesUnavailable') : 'Loading...'}
         </Text>
+        <View className="mt-2 gap-1.5">
+          {categoryRows.map((row) => (
+            <View className="flex-row items-center justify-between" key={row.label}>
+              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{row.label}</Text>
+              <Text className="text-sm font-semibold text-neutral-900 dark:text-white">
+                {totalValue !== undefined ? formatUsd(row.value) : '...'}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
       <View className="w-full gap-3 px-1">
         <TableHeader />
