@@ -17,15 +17,7 @@ export default function WalletLayout() {
       <Stack.Screen
         name="index"
         options={{
-          headerRight: () => <ClusterUiSelect contentWidth={280} triggerClassName="min-w-36 rounded-xl px-3 py-2" />,
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="wallet-outline"
-              tintColor={tintColor}
-              title="Wallet"
-            />
-          ),
+          headerShown: false,
           title: 'Wallet',
         }}
       />

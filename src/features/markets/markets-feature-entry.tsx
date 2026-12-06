@@ -3,10 +3,11 @@ import type { Address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { Button } from 'heroui-native/button'
 import { useState } from 'react'
-import { Pressable, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import {
   fetchTokenInfo,
   type TokenInfo,
@@ -23,17 +24,29 @@ import {
   useTokenizedStocks,
   useTrendingPools,
 } from '@/features/markets/data-access/use-coingecko'
+import { useMintChecks } from '@/features/markets/data-access/use-mint-checks'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
-import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
+import { CARD_CLASS, CHANGE_GREEN, CHANGE_RED } from '@/features/wallet/wallet-feature-portfolio'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
+
+const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
+const FAINT = 'text-neutral-400 dark:text-[#6D6D77]'
+const MUTED = 'text-neutral-500 dark:text-[#A1A1AB]'
+
+// Plain number without a currency sign, the way the demo prints unit
+// prices ("214.36", "0.00002184").
+function formatPlain(value: number): string {
+  const digits = value !== 0 && Math.abs(value) < 0.01 ? 8 : 2
+  return value.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 2 })
+}
 
 function liquidityVerdict(info: TokenInfo): { label: string; detail: string } {
   const reserve = info.totalReserveUsd
@@ -69,10 +82,27 @@ function liquidityVerdict(info: TokenInfo): { label: string; detail: string } {
   return { detail: `Tiny or inactive market. Most orders will struggle to execute fairly. ${basis}`, label: 'Almost no liquidity' }
 }
 
+function CheckRow({ label, ok, value }: { label: string; ok?: boolean; value: string }) {
+  return (
+    <View className="flex-row items-center gap-2">
+      <Ionicons
+        color={ok === false ? CHANGE_RED : CHANGE_GREEN}
+        name={ok === false ? 'alert-circle' : 'checkmark-circle'}
+        size={16}
+      />
+      <Text className="flex-1 text-[13px] text-neutral-700 dark:text-[#D8D8DE]">{label}</Text>
+      <Text className={`text-xs ${MUTED}`}>{value}</Text>
+    </View>
+  )
+}
+
 function TokenCheckResult({ address }: { address: string }) {
+  const { t } = useLanguage()
+  const { client } = useAppCluster()
   const info = useTokenInfo(address)
+  const checks = useMintChecks(client, address)
   if (info.isPending) {
-    return <Text className="text-sm text-neutral-500 dark:text-neutral-400">Checking token with CoinGecko...</Text>
+    return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
   }
   if (info.isError || !info.data) {
     return (
@@ -83,39 +113,95 @@ function TokenCheckResult({ address }: { address: string }) {
       />
     )
   }
-  const verdict = liquidityVerdict(info.data)
+  const data = info.data
+  const verdict = liquidityVerdict(data)
+  const marketCap = data.marketCapUsd ?? data.fdvUsd
   return (
-    <View className="gap-2">
+    <View className="gap-3.5 rounded-[20px] bg-neutral-100 p-4 dark:bg-[#1E1E26]">
       <View className="flex-row items-center gap-3">
-        <WalletUiTokenIcon imageUrl={info.data.imageUrl} label={info.data.symbol} />
-        <Text className="text-lg font-bold text-neutral-900 dark:text-white">
-          {info.data.name} ({info.data.symbol})
-        </Text>
-      </View>
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">Price</Text>
-        <Text className="text-base text-neutral-900 dark:text-white">{formatUsd(info.data.priceUsd, 6)}</Text>
-      </View>
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">Pool reserves (all pools)</Text>
-        <Text className="text-base text-neutral-900 dark:text-white">
-          {info.data.totalReserveUsd !== undefined ? formatCompactUsd(info.data.totalReserveUsd) : 'Via proxy only'}
-        </Text>
-      </View>
-      {info.data.volume24hUsd !== undefined ? (
-        <View className="flex-row items-center justify-between">
-          <Text className="text-sm text-neutral-500 dark:text-neutral-400">24h trading volume</Text>
-          <Text className="text-base text-neutral-900 dark:text-white">{formatCompactUsd(info.data.volume24hUsd)}</Text>
+        <WalletUiTokenIcon imageUrl={data.imageUrl} label={data.symbol} size={42} />
+        <View className="flex-1">
+          <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{data.symbol}</Text>
+          <Text className={`text-[11.5px] ${FAINT}`}>{ellipsify(data.address, 6)}</Text>
         </View>
-      ) : null}
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">Fully diluted value</Text>
-        <Text className="text-base text-neutral-900 dark:text-white">
-          {info.data.fdvUsd !== undefined ? formatCompactUsd(info.data.fdvUsd) : 'Unknown'}
-        </Text>
+        <View className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}>
+          <Text className="text-[11px] font-extrabold text-[#14F195]">{verdict.label}</Text>
+        </View>
       </View>
-      <WalletUiStatusAlert description={verdict.detail} status="success" title={verdict.label} />
+      <View className="flex-row flex-wrap">
+        <View className="w-1/2 gap-0.5 pb-2.5">
+          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.price')}</Text>
+          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">{formatUsd(data.priceUsd, 6)}</Text>
+        </View>
+        <View className="w-1/2 gap-0.5 pb-2.5">
+          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.volume24h')}</Text>
+          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
+            {data.volume24hUsd !== undefined ? formatCompactUsd(data.volume24hUsd) : '—'}
+          </Text>
+        </View>
+        <View className="w-1/2 gap-0.5">
+          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.marketCap')}</Text>
+          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
+            {marketCap !== undefined ? formatCompactUsd(marketCap) : '—'}
+          </Text>
+        </View>
+        <View className="w-1/2 gap-0.5">
+          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.liquidity')}</Text>
+          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
+            {data.totalReserveUsd !== undefined ? formatCompactUsd(data.totalReserveUsd) : 'Via proxy only'}
+          </Text>
+        </View>
+      </View>
+      <View className="gap-2 border-t border-neutral-200 pt-3 dark:border-[#232329]">
+        {checks.data ? (
+          <>
+            <CheckRow
+              label={t('markets.mintAuthority')}
+              ok={checks.data.mintAuthorityDisabled}
+              value={checks.data.mintAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
+            />
+            <CheckRow
+              label={t('markets.freezeAuthority')}
+              ok={checks.data.freezeAuthorityDisabled}
+              value={checks.data.freezeAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
+            />
+            {checks.data.topHolderPct !== undefined ? (
+              <CheckRow label={t('markets.topHolder')} value={`${checks.data.topHolderPct.toFixed(1)}%`} />
+            ) : null}
+          </>
+        ) : (
+          <Text className={`text-xs ${MUTED}`}>{checks.isError ? formatError(checks.error) : 'Reading on-chain checks...'}</Text>
+        )}
+        <CheckRow label={t('markets.liquidity')} value={verdict.label} />
+      </View>
+      <Text className={`text-xs leading-relaxed ${MUTED}`}>{verdict.detail}</Text>
     </View>
+  )
+}
+
+// Gradient check button from the demo token check card.
+function GradientCheckButton({ disabled, label, onPress }: { disabled: boolean; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}
+    >
+      <View className="min-h-[48px] overflow-hidden rounded-[15px]">
+        <Svg height="100%" width="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+          <Defs>
+            <LinearGradient id="checkGradient" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#9945FF" />
+              <Stop offset="0.42" stopColor="#7B5CFF" />
+              <Stop offset="1" stopColor="#14F195" />
+            </LinearGradient>
+          </Defs>
+          <Rect fill="url(#checkGradient)" height="100%" width="100%" x="0" y="0" />
+        </Svg>
+        <Text className="px-[18px] py-3.5 text-center text-sm font-extrabold text-[#0A0F0C]">{label}</Text>
+      </View>
+    </Pressable>
   )
 }
 
@@ -137,19 +223,23 @@ const FILTERS: { key: MarketFilter; labelKey: TranslationKey }[] = [
   { key: 'volume', labelKey: 'markets.volume' },
 ]
 
+// Demo change pill: solid teal when up, solid pink when down, white bold
+// text, 9px radius, filling its 82px column.
 function ChangePill({ change }: { change?: number }) {
   if (change === undefined) {
-    return <Text className="text-sm text-neutral-500 dark:text-neutral-400">-</Text>
+    return (
+      <View className="w-[82px] items-center rounded-[9px] py-[9px]">
+        <Text className={`text-[13px] font-extrabold ${FAINT}`}>-</Text>
+      </View>
+    )
   }
   const positive = change >= 0
   return (
     <View
-      className="min-w-16 items-center rounded-full px-2 py-1"
-      style={{ backgroundColor: positive ? '#14F195' : '#FF7A8A' }}
+      className="w-[82px] items-center rounded-[9px] py-[9px]"
+      style={{ backgroundColor: positive ? '#0EA89B' : '#E91E63' }}
     >
-      <Text className="text-sm font-bold" style={{ color: positive ? '#052E16' : '#3D0A12' }}>
-        {formatChange(change)}
-      </Text>
+      <Text className="text-[13px] font-extrabold text-white">{formatChange(change)}</Text>
     </View>
   )
 }
@@ -157,14 +247,67 @@ function ChangePill({ change }: { change?: number }) {
 function TableHeader() {
   const { t } = useLanguage()
   return (
-    <View className="flex-row items-center justify-between">
-      <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.name')}</Text>
-      <View className="flex-row items-center gap-4">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.price')}</Text>
-        <Text className="min-w-16 text-center text-sm text-neutral-500 dark:text-neutral-400">{t('markets.change')}</Text>
-      </View>
+    <View className="flex-row items-center gap-2.5 px-0.5 pb-1 pt-2.5">
+      <Text className={`flex-1 text-[13.5px] font-semibold ${FAINT}`}>{t('markets.name')}</Text>
+      <Text className={`w-24 text-right text-[13.5px] font-semibold ${FAINT}`}>{t('markets.price')}</Text>
+      <Text className={`w-[82px] text-right text-[13.5px] font-semibold ${FAINT}`}>{t('markets.change')}</Text>
     </View>
   )
+}
+
+// One demo table row: logo and name on the left, big price with the unit
+// price under it in the middle column, change pill on the right, and a
+// hairline under every row but the last.
+function MarketRow({
+  change,
+  imageUrl,
+  isLast,
+  name,
+  onPress,
+  priceBig,
+  priceSub,
+  sub,
+  symbol,
+}: {
+  change?: number
+  imageUrl?: string
+  isLast: boolean
+  name: string
+  onPress?: () => void
+  priceBig: string
+  priceSub?: string
+  sub: string
+  symbol: string
+}) {
+  const content = (
+    <>
+      <View className="flex-1 flex-row items-center gap-[11px]">
+        <WalletUiTokenIcon imageUrl={imageUrl} label={symbol} size={38} />
+        <View className="flex-1">
+          <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white" numberOfLines={1}>
+            {name}
+          </Text>
+          <Text className={`mt-0.5 text-[11.5px] ${FAINT}`} numberOfLines={1}>
+            {sub}
+          </Text>
+        </View>
+      </View>
+      <View className="w-24 items-end">
+        <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{priceBig}</Text>
+        {priceSub ? <Text className={`mt-0.5 text-[11.5px] ${FAINT}`}>{priceSub}</Text> : null}
+      </View>
+      <ChangePill change={change} />
+    </>
+  )
+  const className = `flex-row items-center gap-2.5 px-0.5 py-[13px] ${isLast ? '' : 'border-b border-neutral-100 dark:border-[#232329]'}`
+  if (onPress) {
+    return (
+      <Pressable accessibilityRole="button" className={className} onPress={onPress}>
+        {content}
+      </Pressable>
+    )
+  }
+  return <View className={className}>{content}</View>
 }
 
 function sortByFilter<T extends { change24h?: number; volume24hUsd?: number }>(rows: T[], filter: MarketFilter): T[] {
@@ -179,26 +322,21 @@ function sortByFilter<T extends { change24h?: number; volume24hUsd?: number }>(r
   return sorted
 }
 
-const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
-
-// The Asset tab: the connected wallet's own holdings combined into one
-// total across crypto, tokenized stocks and commodities, with the holdings
-// listed under it in the same table style as the market tabs.
-function AssetTab() {
+function AssetTab({ filter }: { filter: MarketFilter }) {
   const { account } = useMobileWallet()
   const { t } = useLanguage()
   if (!account) {
     return (
-      <View className="w-full gap-2 px-1">
-        <Text className="text-xl font-bold text-neutral-900 dark:text-white">{t('markets.yourAssets')}</Text>
-        <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.connectHint')}</Text>
+      <View className="w-full gap-2 px-0.5">
+        <Text className="text-xl font-extrabold text-neutral-900 dark:text-white">{t('markets.yourAssets')}</Text>
+        <Text className={`leading-relaxed ${MUTED}`}>{t('markets.connectHint')}</Text>
       </View>
     )
   }
-  return <AssetHoldings address={account.address} />
+  return <AssetHoldings address={account.address} filter={filter} />
 }
 
-function AssetHoldings({ address }: { address: Address }) {
+function AssetHoldings({ address, filter }: { address: Address; filter: MarketFilter }) {
   const { t } = useLanguage()
   const baseUrl = useCoingeckoBaseUrl()
   const balance = useGetBalance(address)
@@ -231,35 +369,98 @@ function AssetHoldings({ address }: { address: Address }) {
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
-  const rows = (tokenAccounts.data ?? []).map((holding) => {
-    const price = tokenPrices.data?.[holding.mint]
-    return {
-      amount: holding.amount,
-      change: price?.usd24hChange,
-      mint: holding.mint,
-      value: price ? holding.amount * price.usd : undefined,
-    }
-  })
-  const tokenValue = rows.reduce((sum, row) => sum + (row.value ?? 0), 0)
-  const totalValue = solValue !== undefined ? solValue + tokenValue : undefined
   const priceError = solPrice.error ?? tokenPrices.error
 
   const stockSymbols = new Set((stocksList.data ?? []).map((stock) => stock.symbol.toUpperCase()))
   const commoditySymbols = new Set((commoditiesList.data ?? []).map((item) => item.symbol.toUpperCase()))
+  const categoryOf = (mint: string): 'crypto' | 'stocks' | 'commodities' => {
+    const symbol = symbols.data?.[mint]
+    if (symbol && commoditySymbols.has(symbol)) {
+      return 'commodities'
+    }
+    if (symbol && stockSymbols.has(symbol)) {
+      return 'stocks'
+    }
+    return 'crypto'
+  }
+  const categoryLabel = (category: 'crypto' | 'stocks' | 'commodities'): string =>
+    category === 'stocks' ? t('markets.stocks') : category === 'commodities' ? t('markets.commodities') : t('markets.crypto')
+
   let cryptoValue = solValue ?? 0
   let stocksValue = 0
   let commoditiesValue = 0
-  for (const row of rows) {
-    const value = row.value ?? 0
-    const symbol = symbols.data?.[row.mint]
-    if (symbol && commoditySymbols.has(symbol)) {
-      commoditiesValue += value
-    } else if (symbol && stockSymbols.has(symbol)) {
-      stocksValue += value
-    } else {
-      cryptoValue += value
-    }
+  let changeValue = 0
+  let hasChange = false
+  if (solValue !== undefined && solPrice.data?.usd24hChange !== undefined) {
+    changeValue += (solValue * solPrice.data.usd24hChange) / 100
+    hasChange = true
   }
+
+  type AssetRowData = {
+    change?: number
+    imageUrl?: string
+    key: string
+    name: string
+    sub: string
+    symbol: string
+    unitPrice?: number
+    value?: number
+  }
+  const rows: AssetRowData[] = []
+  if (solAmount !== undefined) {
+    rows.push({
+      change: solPrice.data?.usd24hChange,
+      imageUrl: tokenImages.data?.[WRAPPED_SOL_MINT],
+      key: 'sol',
+      name: 'SOL',
+      sub: `${solAmount.toLocaleString('en-US', { maximumFractionDigits: 4 })} SOL · ${t('markets.crypto')}`,
+      symbol: 'SOL',
+      unitPrice: solPrice.data?.usd,
+      value: solValue,
+    })
+  }
+  for (const holding of tokenAccounts.data ?? []) {
+    const price = tokenPrices.data?.[holding.mint]
+    const value = price ? holding.amount * price.usd : undefined
+    const category = categoryOf(holding.mint)
+    if (value !== undefined) {
+      if (category === 'stocks') {
+        stocksValue += value
+      } else if (category === 'commodities') {
+        commoditiesValue += value
+      } else {
+        cryptoValue += value
+      }
+      if (price?.usd24hChange !== undefined) {
+        changeValue += (value * price.usd24hChange) / 100
+        hasChange = true
+      }
+    }
+    const symbol = symbols.data?.[holding.mint]
+    rows.push({
+      change: price?.usd24hChange,
+      imageUrl: tokenImages.data?.[holding.mint],
+      key: holding.mint,
+      name: symbol ?? ellipsify(holding.mint, 6),
+      sub: `${formatTokenAmount(holding.amount)}${symbol ? ` ${symbol}` : ''} · ${categoryLabel(category)}`,
+      symbol: symbol ?? holding.mint,
+      unitPrice: price?.usd,
+      value,
+    })
+  }
+  const totalValue = solValue !== undefined ? solValue + rows.reduce((sum, row) => sum + (row.key === 'sol' ? 0 : (row.value ?? 0)), 0) : undefined
+  const changePct =
+    hasChange && totalValue !== undefined && totalValue - changeValue !== 0
+      ? (changeValue / (totalValue - changeValue)) * 100
+      : undefined
+
+  const sortedRows = [...rows]
+  if (filter === 'gainer') {
+    sortedRows.sort((a, b) => (b.change ?? 0) - (a.change ?? 0))
+  } else if (filter === 'loser') {
+    sortedRows.sort((a, b) => (a.change ?? 0) - (b.change ?? 0))
+  }
+
   const categoryRows: { label: string; value: number }[] = [
     { label: t('markets.crypto'), value: cryptoValue },
     { label: t('markets.stocks'), value: stocksValue },
@@ -268,67 +469,46 @@ function AssetHoldings({ address }: { address: Address }) {
 
   return (
     <View className="w-full gap-3">
-      <View className="w-full gap-1 rounded-3xl bg-neutral-100 p-4 dark:bg-[#121218]">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.totalAsset')}</Text>
-        <Text className="text-3xl font-bold text-neutral-900 dark:text-white">
+      <View className={`${CARD_CLASS} gap-1 p-5`}>
+        <Text className={`text-[13px] font-semibold ${MUTED}`}>{t('markets.totalAsset')}</Text>
+        <Text className="text-[32px] font-extrabold leading-[38px] text-neutral-900 dark:text-white">
           {totalValue !== undefined ? formatUsd(totalValue) : priceError ? t('wallet.pricesUnavailable') : 'Loading...'}
         </Text>
-        <View className="mt-2 gap-1.5">
+        {changePct !== undefined ? (
+          <Text className="text-sm font-bold" style={{ color: changeValue >= 0 ? CHANGE_GREEN : CHANGE_RED }}>
+            {`${changeValue >= 0 ? '+' : '-'}${formatUsd(Math.abs(changeValue))} (${changePct.toFixed(2)}%) `}
+            <Text className={`font-semibold ${MUTED}`}>{t('wallet.today')}</Text>
+          </Text>
+        ) : null}
+        <View className="mt-3.5 gap-1.5 border-t border-neutral-100 pt-3 dark:border-[#232329]">
           {categoryRows.map((row) => (
             <View className="flex-row items-center justify-between" key={row.label}>
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{row.label}</Text>
-              <Text className="text-sm font-semibold text-neutral-900 dark:text-white">
+              <Text className={`text-[13px] ${MUTED}`}>{row.label}</Text>
+              <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">
                 {totalValue !== undefined ? formatUsd(row.value) : '...'}
               </Text>
             </View>
           ))}
         </View>
       </View>
-      <View className="w-full gap-3 px-1">
+      <Text className={`px-0.5 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.assetNote')}</Text>
+      <View>
         <TableHeader />
-        {solAmount !== undefined ? (
-          <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-3">
-              <WalletUiTokenIcon imageUrl={tokenImages.data?.[WRAPPED_SOL_MINT]} label="SOL" />
-              <View>
-                <Text className="text-base font-bold text-neutral-900 dark:text-white">SOL</Text>
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                  {solAmount.toLocaleString('en-US', { maximumFractionDigits: 4 })} SOL
-                </Text>
-              </View>
-            </View>
-            <View className="flex-row items-center gap-4">
-              <View className="items-end">
-                <Text className="text-base text-neutral-900 dark:text-white">
-                  {solValue !== undefined ? formatUsd(solValue) : '...'}
-                </Text>
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                  {solPrice.data ? formatUsd(solPrice.data.usd) : ''}
-                </Text>
-              </View>
-              <ChangePill change={solPrice.data?.usd24hChange} />
-            </View>
-          </View>
-        ) : null}
-        {rows.map((row) => (
-          <View className="flex-row items-center justify-between" key={row.mint}>
-            <View className="flex-row items-center gap-3">
-              <WalletUiTokenIcon imageUrl={tokenImages.data?.[row.mint]} label={row.mint} />
-              <View>
-                <Text className="text-base font-bold text-neutral-900 dark:text-white">{ellipsify(row.mint)}</Text>
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">{formatTokenAmount(row.amount)}</Text>
-              </View>
-            </View>
-            <View className="flex-row items-center gap-4">
-              <Text className="text-base text-neutral-900 dark:text-white">
-                {row.value !== undefined ? formatUsd(row.value) : 'No price'}
-              </Text>
-              <ChangePill change={row.change} />
-            </View>
-          </View>
+        {sortedRows.map((row, index) => (
+          <MarketRow
+            change={row.change}
+            imageUrl={row.imageUrl}
+            isLast={index === sortedRows.length - 1}
+            key={row.key}
+            name={row.name}
+            priceBig={row.value !== undefined ? formatUsd(row.value) : '...'}
+            priceSub={row.unitPrice !== undefined ? `${formatPlain(row.unitPrice)} USD` : undefined}
+            sub={row.sub}
+            symbol={row.symbol}
+          />
         ))}
         {tokenAccounts.data && tokenAccounts.data.length === 0 && solAmount === 0 ? (
-          <Text className="text-sm text-neutral-500 dark:text-neutral-400">No assets found for this wallet yet.</Text>
+          <Text className={`py-3 text-sm ${MUTED}`}>No assets found for this wallet yet.</Text>
         ) : null}
         {priceError ? (
           <WalletUiStatusAlert description={formatError(priceError)} status="danger" title="Price error" />
@@ -340,37 +520,29 @@ function AssetHoldings({ address }: { address: Address }) {
 
 function StockTable({ rows, emptyText }: { emptyText: string; rows: TokenizedStock[] }) {
   if (rows.length === 0) {
-    return <Text className="text-sm text-neutral-500 dark:text-neutral-400">{emptyText}</Text>
+    return <Text className={`text-sm ${MUTED}`}>{emptyText}</Text>
   }
   return (
-    <>
+    <View>
       <TableHeader />
-      {rows.map((stock) => (
-        <View className="flex-row items-center justify-between" key={stock.id}>
-          <View className="flex-row items-center gap-3">
-            <WalletUiTokenIcon imageUrl={stock.imageUrl} label={stock.symbol} />
-            <View>
-              <Text className="text-base font-bold text-neutral-900 dark:text-white">{stock.symbol}</Text>
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{stock.name}</Text>
-            </View>
-          </View>
-          <View className="flex-row items-center gap-4">
-            <View className="items-end">
-              <Text className="text-base text-neutral-900 dark:text-white">{formatUsd(stock.priceUsd)}</Text>
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                {stock.marketCapUsd !== undefined ? formatCompactUsd(stock.marketCapUsd) : ''}
-              </Text>
-            </View>
-            <ChangePill change={stock.change24h} />
-          </View>
-        </View>
+      {rows.map((stock, index) => (
+        <MarketRow
+          change={stock.change24h}
+          imageUrl={stock.imageUrl}
+          isLast={index === rows.length - 1}
+          key={stock.id}
+          name={stock.symbol}
+          priceBig={formatUsd(stock.priceUsd)}
+          priceSub={`${formatPlain(stock.priceUsd)} USD`}
+          sub={stock.name}
+          symbol={stock.symbol}
+        />
       ))}
-    </>
+    </View>
   )
 }
 
 export function MarketsFeatureEntry() {
-  const { tintColor } = useTheme()
   const { t } = useLanguage()
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<MarketTab>('asset')
@@ -390,47 +562,47 @@ export function MarketsFeatureEntry() {
 
   return (
     <ShellUiPage>
-      <View className="w-full flex-row items-end gap-5 px-1">
+      <View className="px-0.5">
+        <Text className="text-2xl font-extrabold text-neutral-900 dark:text-white">{t('tab.markets')}</Text>
+        <Text className={`mt-0.5 text-[13px] ${MUTED}`}>{t('markets.subtitle')}</Text>
+      </View>
+
+      <View className="w-full flex-row gap-6 px-0.5">
         {TABS.map((tab) => {
           const active = tab.key === activeTab
           return (
             <Pressable accessibilityRole="tab" key={tab.key} onPress={() => setActiveTab(tab.key)}>
               <Text
                 className={
-                  active ? 'text-xl font-bold text-neutral-900 dark:text-white' : 'text-xl text-neutral-500 dark:text-neutral-400'
+                  active
+                    ? 'text-[19px] font-extrabold text-neutral-900 dark:text-white'
+                    : `text-[19px] font-semibold ${FAINT}`
                 }
               >
                 {t(tab.labelKey)}
               </Text>
               <View
-                className="mt-1 h-[3px] w-7 self-center rounded-full"
-                style={{ backgroundColor: active ? tintColor : 'transparent' }}
+                className={`mt-1 h-1 w-[26px] self-center rounded-full ${active ? 'bg-neutral-900 dark:bg-white' : 'bg-transparent'}`}
               />
             </Pressable>
           )
         })}
       </View>
 
-      {activeTab !== 'asset' ? (
-        <View className="w-full flex-row flex-wrap gap-2 px-1">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <View className="flex-row gap-1.5 px-0.5">
           {FILTERS.map((item) => {
             const active = item.key === filter
             return (
               <Pressable
                 accessibilityRole="button"
-                className={
-                  active
-                    ? 'rounded-lg bg-neutral-800 px-3 py-1.5 dark:bg-neutral-200'
-                    : 'rounded-lg px-3 py-1.5'
-                }
+                className={`min-h-[38px] items-center justify-center rounded-[10px] px-[15px] ${active ? 'bg-neutral-200 dark:bg-[#26262F]' : ''}`}
                 key={item.key}
                 onPress={() => setFilter(item.key)}
               >
                 <Text
                   className={
-                    active
-                      ? 'text-sm font-bold text-white dark:text-neutral-900'
-                      : 'text-sm text-neutral-500 dark:text-neutral-400'
+                    active ? 'text-sm font-bold text-neutral-900 dark:text-white' : `text-sm font-bold ${MUTED}`
                   }
                 >
                   {t(item.labelKey)}
@@ -439,129 +611,108 @@ export function MarketsFeatureEntry() {
             )
           })}
         </View>
-      ) : null}
+      </ScrollView>
 
-      {activeTab === 'asset' ? <AssetTab /> : null}
+      {activeTab === 'asset' ? <AssetTab filter={filter} /> : null}
 
       {activeTab === 'crypto' ? (
-        <>
-          <View className="w-full gap-3 px-1">
-              <View className="flex-row items-center gap-2">
-                <Ionicons color={tintColor} name="shield-checkmark-outline" size={22} />
-                <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.checkTitle')}</Text>
-              </View>
-              <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.checkDesc')}</Text>
+        <View className="w-full gap-4">
+          <View className={`${CARD_CLASS} gap-3 p-5`}>
+            <Text className={`text-[13px] font-bold ${MUTED}`}>{t('markets.checkTitle')}</Text>
+            <View className="flex-row gap-2">
               <TextInput
                 autoCapitalize="none"
                 autoCorrect={false}
-                className="rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
+                className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2E2E38] dark:bg-[#1E1E26] dark:text-white"
                 onChangeText={setDraft}
                 placeholder="Token address, e.g. So11111111111111111111111111111111111111112"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor="#6D6D77"
                 value={draft}
               />
-              <Button
-                isDisabled={draft.trim().length === 0}
+              <GradientCheckButton
+                disabled={draft.trim().length === 0}
+                label={t('markets.checkButton')}
                 onPress={() => setCheckedAddress(draft.trim())}
-                variant="primary"
-              >
-                <Button.Label>{t('markets.checkButton')}</Button.Label>
-              </Button>
-              {checkedAddress ? <TokenCheckResult address={checkedAddress} /> : null}
+              />
             </View>
+            {checkedAddress ? <TokenCheckResult address={checkedAddress} /> : null}
+          </View>
 
-          <View className="w-full gap-3 px-1">
-              <View className="flex-row items-center gap-2">
-                <Ionicons color={tintColor} name="flame-outline" size={22} />
-                <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.trendingTitle')}</Text>
-              </View>
-              {trending.isPending ? (
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.loadingPools')}</Text>
-              ) : trending.isError ? (
-                <WalletUiStatusAlert description={formatError(trending.error)} status="danger" title="Could not load pools" />
-              ) : (
-                <>
-                  <TableHeader />
-                  {pools.slice(0, 10).map((pool) => (
-                    <Pressable
-                      accessibilityRole="button"
-                      className="flex-row items-center justify-between"
-                      key={pool.id}
-                      onPress={() =>
-                        pool.baseMint
-                          ? router.push({ params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' }, pathname: '/swap' })
-                          : undefined
-                      }
-                    >
-                      <View className="flex-row items-center gap-3">
-                        <WalletUiTokenIcon
-                          imageUrl={pool.baseMint ? poolImages.data?.[pool.baseMint] : undefined}
-                          label={pool.baseSymbol ?? pool.name}
-                        />
-                        <View>
-                          <Text className="text-base font-bold text-neutral-900 dark:text-white">
-                            {pool.baseSymbol ?? pool.name}
-                          </Text>
-                          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                            {t('markets.liquidity')} {formatCompactUsd(pool.reserveUsd)} · Vol {formatCompactUsd(pool.volume24hUsd)}
-                          </Text>
-                        </View>
-                      </View>
-                      <View className="flex-row items-center gap-4">
-                        <Text className="text-base text-neutral-900 dark:text-white">{formatUsd(pool.priceUsd, 6)}</Text>
-                        <ChangePill change={pool.change24h} />
-                      </View>
-                    </Pressable>
-                  ))}
-                </>
-              )}
+          <View>
+            <View className="flex-row items-baseline justify-between px-0.5">
+              <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('markets.trendingTitle')}</Text>
+              <Text className={`text-xs ${MUTED}`}>{t('markets.tapPool')}</Text>
             </View>
-        </>
+            {trending.isPending ? (
+              <Text className={`py-3 text-sm ${MUTED}`}>{t('markets.loadingPools')}</Text>
+            ) : trending.isError ? (
+              <WalletUiStatusAlert description={formatError(trending.error)} status="danger" title="Could not load pools" />
+            ) : (
+              <View>
+                <TableHeader />
+                {pools.slice(0, 10).map((pool, index, list) => (
+                  <MarketRow
+                    change={pool.change24h}
+                    imageUrl={pool.baseMint ? poolImages.data?.[pool.baseMint] : undefined}
+                    isLast={index === list.length - 1}
+                    key={pool.id}
+                    name={pool.name}
+                    onPress={
+                      pool.baseMint
+                        ? () =>
+                            router.push({
+                              params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' },
+                              pathname: '/swap',
+                            })
+                        : undefined
+                    }
+                    priceBig={formatPlain(pool.priceUsd)}
+                    priceSub={`$${formatPlain(pool.priceUsd)} USD`}
+                    sub={`Vol ${formatCompactUsd(pool.volume24hUsd)} · ${t('markets.liquidity')} ${formatCompactUsd(pool.reserveUsd)}`}
+                    symbol={pool.baseSymbol ?? pool.name}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        </View>
       ) : null}
 
       {activeTab === 'saham' ? (
-        <View className="w-full gap-3 px-1">
-            <View className="flex-row items-center gap-2">
-              <Ionicons color={tintColor} name="briefcase-outline" size={22} />
-              <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.stocksTitle')}</Text>
-            </View>
-            <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.stocksDesc')}</Text>
-            {tokenizedStocks.isPending ? (
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.loadingStocks')}</Text>
-            ) : tokenizedStocks.isError ? (
-              <WalletUiStatusAlert
-                description={formatError(tokenizedStocks.error)}
-                status="danger"
-                title="Could not load tokenized stocks"
-              />
-            ) : (
-              <StockTable emptyText={t('markets.noStocks')} rows={stocks} />
-            )}
-          </View>
+        <View className="w-full gap-2">
+          <Text className={`px-0.5 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.stocksDesc')}</Text>
+          {tokenizedStocks.isPending ? (
+            <Text className={`text-sm ${MUTED}`}>{t('markets.loadingStocks')}</Text>
+          ) : tokenizedStocks.isError ? (
+            <WalletUiStatusAlert
+              description={formatError(tokenizedStocks.error)}
+              status="danger"
+              title="Could not load tokenized stocks"
+            />
+          ) : (
+            <StockTable emptyText={t('markets.noStocks')} rows={stocks} />
+          )}
+        </View>
       ) : null}
 
       {activeTab === 'komoditas' ? (
-        <View className="w-full gap-3 px-1">
-            <View className="flex-row items-center gap-2">
-              <Ionicons color={tintColor} name="diamond-outline" size={22} />
-              <Text className="flex-1 text-xl font-bold text-neutral-900 dark:text-white">{t('markets.commoditiesTitle')}</Text>
-            </View>
-            <Text className="leading-relaxed text-neutral-500 dark:text-neutral-400">{t('markets.commoditiesDesc')}</Text>
-            {tokenizedCommodities.isPending ? (
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('markets.loadingCommodities')}</Text>
-            ) : tokenizedCommodities.isError ? (
-              <WalletUiStatusAlert
-                description={formatError(tokenizedCommodities.error)}
-                status="danger"
-                title="Could not load tokenized commodities"
-              />
-            ) : (
-              <StockTable emptyText={t('markets.noCommodities')} rows={commodities} />
-            )}
-          </View>
+        <View className="w-full gap-2">
+          <Text className={`px-0.5 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.commoditiesDesc')}</Text>
+          {tokenizedCommodities.isPending ? (
+            <Text className={`text-sm ${MUTED}`}>{t('markets.loadingCommodities')}</Text>
+          ) : tokenizedCommodities.isError ? (
+            <WalletUiStatusAlert
+              description={formatError(tokenizedCommodities.error)}
+              status="danger"
+              title="Could not load tokenized commodities"
+            />
+          ) : (
+            <StockTable emptyText={t('markets.noCommodities')} rows={commodities} />
+          )}
+        </View>
       ) : null}
 
-      <Text className="w-full text-center text-xs text-neutral-500 dark:text-neutral-400">{t('markets.dataBy')}</Text>
+      <Text className={`w-full px-0.5 text-xs leading-relaxed ${FAINT}`}>{t('markets.dataBy')}</Text>
     </ShellUiPage>
   )
 }

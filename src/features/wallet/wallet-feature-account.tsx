@@ -1,27 +1,40 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { Account } from '@wallet-ui/react-native-kit'
+import { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Chip } from 'heroui-native/chip'
 import { useToast } from 'heroui-native/toast'
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { useLanguage } from '@/features/shell/data-access/i18n'
-import { useTheme } from '@/features/shell/data-access/use-theme'
+import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
 import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
+import { executeWalletSignMessage } from '@/features/wallet/util/execute-wallet-sign-message'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const WALLET_DISCONNECT_TOAST_ID = 'wallet-disconnect-error'
+const SIGN_MESSAGE_TEXT = 'SeekerScope login'
 
-// Connected wallet card in the demo layout: wallet icon in a purple tile,
-// name and address, a green Connected pill, and a disconnect action.
-export function WalletFeatureAccount({ account, disconnect }: { account: Account; disconnect: () => Promise<void> }) {
+// Connected wallet card in the demo layout: green-tinted wallet tile, the
+// wallet name with a soft Connected pill and a Disconnect link on the
+// right, and a Sign message row under a hairline divider.
+export function WalletFeatureAccount({
+  account,
+  disconnect,
+  signMessages,
+}: {
+  account: Account
+  disconnect: () => Promise<void>
+  signMessages: ReturnType<typeof useMobileWallet>['signMessages']
+}) {
   const label = account.label ?? 'Mobile wallet'
-  const { tintColor } = useTheme()
   const { t } = useLanguage()
   const { toast } = useToast()
   const [isDisconnecting, setIsDisconnecting] = useState(false)
+  const [isSigning, setIsSigning] = useState(false)
+  const [signNote, setSignNote] = useState<string | undefined>(undefined)
+  const [signDone, setSignDone] = useState(false)
   const { data: skrDomain } = useGetPrimarySkrDomain(account.address)
   const { data: isSeekerVerified } = useHasSeekerGenesisToken(account.address)
 
@@ -47,44 +60,79 @@ export function WalletFeatureAccount({ account, disconnect }: { account: Account
     }
   }
 
+  async function handleSignMessage() {
+    if (isSigning) {
+      return
+    }
+    setIsSigning(true)
+    try {
+      const signature = await executeWalletSignMessage({ signMessages, text: SIGN_MESSAGE_TEXT })
+      setSignNote(`Signed · sig ${ellipsify(signature, 4)}`)
+      setSignDone(true)
+    } catch (error) {
+      setSignNote(formatError(error))
+      setSignDone(false)
+    } finally {
+      setIsSigning(false)
+    }
+  }
+
   return (
-    <View className="w-full gap-3 rounded-3xl bg-neutral-100 p-4 dark:bg-[#121218]">
-      <View className="flex-row items-center gap-3">
-        <View className="items-center justify-center rounded-2xl bg-[#9945FF] p-2.5">
-          <Ionicons color="#FFFFFF" name="wallet" size={20} />
+    <View className={`${CARD_CLASS} p-5`}>
+      <View className="flex-row items-center gap-[13px]">
+        <View
+          className="h-11 w-11 items-center justify-center rounded-[15px]"
+          style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}
+        >
+          <Ionicons color="#14F195" name="wallet" size={22} />
         </View>
         <View className="flex-1">
-          <Text className="text-base font-bold text-neutral-900 dark:text-white">{t('wallet.connectedWallet')}</Text>
-          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-            {skrDomain ? `${skrDomain} · ` : ''}
-            {ellipsify(account.address)}
+          <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">
+            {label} {t('wallet.connected').toLowerCase()}
           </Text>
-        </View>
-        <View className="rounded-full bg-[#14F195] px-2.5 py-1">
-          <Text className="text-xs font-bold text-black">{t('wallet.connected')}</Text>
-        </View>
-      </View>
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{label}</Text>
-        <View className="flex-row items-center gap-3">
+          <Text className="mt-0.5 text-xs text-neutral-500 dark:text-[#A1A1AB]">
+            {skrDomain ? `${skrDomain} · ` : ''}
+            {ellipsify(String(account.address))}
+          </Text>
           {isSeekerVerified ? (
-            <Chip color="success" size="sm" variant="soft">
-              {t('wallet.seekerVerified')}
-            </Chip>
+            <View className="mt-1.5 self-start">
+              <Chip color="success" size="sm" variant="soft">
+                {t('wallet.seekerVerified')}
+              </Chip>
+            </View>
           ) : null}
+        </View>
+        <View className="items-end">
+          <View className="rounded-full px-2.5 py-[5px]" style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}>
+            <Text className="text-[11px] font-extrabold text-[#14F195]">{t('wallet.connected')}</Text>
+          </View>
           <Pressable
             accessibilityLabel={t('wallet.disconnect')}
             accessibilityRole="button"
-            className="flex-row items-center gap-1"
             disabled={isDisconnecting}
             onPress={() => void handleDisconnect()}
           >
-            <Ionicons color={tintColor} name="power" size={16} />
-            <Text className="text-sm font-semibold" style={{ color: tintColor }}>
-              {t('wallet.disconnect')}
-            </Text>
+            <Text className="mt-1 text-xs font-bold text-[#CDA6FF]">{t('wallet.disconnect')}</Text>
           </Pressable>
         </View>
+      </View>
+      <View className="mt-[15px] flex-row items-center gap-3 border-t border-neutral-100 pt-3.5 dark:border-[#232329]">
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-[44px] flex-row items-center gap-1.5 rounded-[13px] px-3.5"
+          disabled={isSigning}
+          onPress={() => void handleSignMessage()}
+          style={{ backgroundColor: 'rgba(153,69,255,0.14)', borderColor: 'rgba(153,69,255,0.5)', borderWidth: 1 }}
+        >
+          <Ionicons color="#E2CCFF" name="create-outline" size={15} />
+          <Text className="text-[13px] font-extrabold text-[#E2CCFF]">{t('wallet.signMessage')}</Text>
+        </Pressable>
+        <Text
+          className={`flex-1 text-[11.5px] leading-relaxed ${signDone ? '' : 'text-neutral-500 dark:text-[#A1A1AB]'}`}
+          style={signDone ? { color: '#14F195' } : undefined}
+        >
+          {signNote ?? t('wallet.signNote')}
+        </Text>
       </View>
     </View>
   )

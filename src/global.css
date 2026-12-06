@@ -18,12 +18,12 @@
       --accent: #9945ff;
       --accent-foreground: #ffffff;
       --success: #14f195;
-      --background: #060608;
-      --surface: #121218;
-      --surface-secondary: #1a1a22;
-      --surface-tertiary: #23232e;
-      --border: #23232e;
-      --separator: #23232e;
+      --background: #0b0b0f;
+      --surface: #17171d;
+      --surface-secondary: #1e1e26;
+      --surface-tertiary: #23232d;
+      --border: #232329;
+      --separator: #232329;
     }
   }
 }

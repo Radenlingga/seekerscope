@@ -1,5 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Account } from '@wallet-ui/react-native-kit'
+import * as Clipboard from 'expo-clipboard'
+import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -16,6 +18,23 @@ import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 
 const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
+
+export const CARD_CLASS = 'w-full rounded-[26px] border border-neutral-200 bg-white dark:border-[#232329] dark:bg-[#17171D]'
+export const CHANGE_GREEN = '#14F195'
+export const CHANGE_RED = '#FF7A7A'
+
+export function changeTextColor(change: number | undefined): string | undefined {
+  if (change === undefined) {
+    return undefined
+  }
+  if (change > 0.005) {
+    return CHANGE_GREEN
+  }
+  if (change < -0.005) {
+    return CHANGE_RED
+  }
+  return undefined
+}
 
 function usePortfolioData(account: Account) {
   const { cluster } = useAppCluster()
@@ -39,6 +58,24 @@ function usePortfolioData(account: Account) {
   })
   const tokenValue = rows.reduce((sum, row) => sum + (row.value ?? 0), 0)
   const totalValue = solValue !== undefined ? solValue + tokenValue : undefined
+  // Weighted 24h change across everything priced, for the demo-style
+  // "+$x (y%) today" line under the total.
+  let changeValue = 0
+  let hasChange = false
+  if (solValue !== undefined && solPrice.data?.usd24hChange !== undefined) {
+    changeValue += (solValue * solPrice.data.usd24hChange) / 100
+    hasChange = true
+  }
+  for (const row of rows) {
+    if (row.value !== undefined && row.change !== undefined) {
+      changeValue += (row.value * row.change) / 100
+      hasChange = true
+    }
+  }
+  const changePct =
+    hasChange && totalValue !== undefined && totalValue - changeValue !== 0
+      ? (changeValue / (totalValue - changeValue)) * 100
+      : undefined
   const isFetching = balance.isFetching || tokenAccounts.isFetching || solPrice.isFetching || tokenPrices.isFetching
   const priceError = solPrice.error ?? tokenPrices.error
 
@@ -50,6 +87,8 @@ function usePortfolioData(account: Account) {
   }
 
   return {
+    changePct,
+    changeValue: hasChange ? changeValue : undefined,
     handleRefresh,
     isFetching,
     isMainnet: cluster.id === 'solana:mainnet',
@@ -64,31 +103,53 @@ function usePortfolioData(account: Account) {
   }
 }
 
-// Big total block at the top of the Wallet tab, in the demo layout: small
-// label, large combined value, then the address chip and cluster line.
+// Portfolio card at the top of the Wallet tab, in the demo layout: small
+// label, large total, green change line, then the address pill with a copy
+// button — all inside one rounded card.
 export function WalletPortfolioTotal({ account }: { account: Account }) {
   const { tintColor } = useTheme()
   const { t } = useLanguage()
   const data = usePortfolioData(account)
+  const [copied, setCopied] = useState(false)
+  const walletName = account.label ?? t('wallet.mainWallet')
+
+  async function handleCopy() {
+    await Clipboard.setStringAsync(String(account.address))
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1600)
+  }
 
   return (
-    <View className="w-full gap-2 px-1">
+    <View className={`${CARD_CLASS} gap-1 p-5`}>
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('wallet.totalBalance')}</Text>
+        <Text className="text-[13px] font-semibold text-neutral-500 dark:text-[#A1A1AB]">{t('wallet.totalBalance')}</Text>
         <Pressable accessibilityLabel="Refresh portfolio" disabled={data.isFetching} onPress={data.handleRefresh}>
           <Ionicons color={tintColor} name={data.isFetching ? 'sync-outline' : 'refresh-outline'} size={18} />
         </Pressable>
       </View>
-      <Text className="text-4xl font-bold text-neutral-900 dark:text-white">
+      <Text className="text-[38px] font-extrabold leading-[44px] text-neutral-900 dark:text-white">
         {data.totalValue !== undefined ? formatUsd(data.totalValue) : data.priceError ? t('wallet.pricesUnavailable') : 'Loading...'}
       </Text>
-      <View className="mt-1 flex-row items-center gap-2">
-        <View className="rounded-lg bg-neutral-200 px-2.5 py-1.5 dark:bg-[#1A1A22]">
-          <Text className="text-xs text-neutral-700 dark:text-neutral-300">{ellipsify(account.address, 6)}</Text>
-        </View>
-        <Text className="text-xs text-neutral-500 dark:text-neutral-400">
-          {data.isMainnet ? t('wallet.pricesBy') : `${t('wallet.pricesBy')} · Mainnet`}
+      {data.changePct !== undefined && data.changeValue !== undefined ? (
+        <Text className="text-sm font-bold" style={{ color: data.changeValue >= 0 ? CHANGE_GREEN : CHANGE_RED }}>
+          {`${data.changeValue >= 0 ? '+' : '-'}${formatUsd(Math.abs(data.changeValue))} (${data.changePct.toFixed(2)}%) `}
+          <Text className="font-semibold text-neutral-500 dark:text-[#A1A1AB]">{t('wallet.today')}</Text>
         </Text>
+      ) : null}
+      <View className="mt-3 flex-row gap-2">
+        <View className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-[14px] bg-neutral-100 px-3 dark:bg-[#1E1E26]">
+          <View className="h-2 w-2 rounded-full bg-[#14F195]" />
+          <Text className="text-[13px] text-neutral-700 dark:text-[#D8D8DE]">{ellipsify(String(account.address), 4)}</Text>
+          <Text className="text-[13px] text-neutral-400 dark:text-[#6D6D77]">· {walletName}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-[44px] flex-row items-center gap-1.5 rounded-[14px] border border-neutral-200 bg-neutral-100 px-3.5 dark:border-[#232329] dark:bg-[#1E1E26]"
+          onPress={() => void handleCopy()}
+        >
+          <Ionicons color="#A1A1AB" name="copy-outline" size={14} />
+          <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">{copied ? t('wallet.copied') : t('wallet.copy')}</Text>
+        </Pressable>
       </View>
       {data.priceError ? (
         <WalletUiStatusAlert description={formatError(data.priceError)} status="danger" title="Price error" />
@@ -97,69 +158,98 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
   )
 }
 
-// Token rows under the total, demo style: icon, name and amount on the
-// left, value and colored 24h change on the right.
+function TokenRow({
+  amountText,
+  change,
+  imageUrl,
+  isLast,
+  name,
+  symbol,
+  valueText,
+}: {
+  amountText: string
+  change?: number
+  imageUrl?: string
+  isLast: boolean
+  name?: string
+  symbol: string
+  valueText: string
+}) {
+  const color = changeTextColor(change)
+  return (
+    <View
+      className={`flex-row items-center gap-3 px-4 py-3.5 ${isLast ? '' : 'border-b border-neutral-100 dark:border-[#232329]'}`}
+    >
+      <WalletUiTokenIcon imageUrl={imageUrl} label={symbol} size={42} />
+      <View className="flex-1">
+        <View className="flex-row items-baseline gap-1.5">
+          <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{symbol}</Text>
+          {name ? <Text className="text-xs font-semibold text-neutral-500 dark:text-[#A1A1AB]">{name}</Text> : null}
+        </View>
+        <Text className="mt-0.5 text-xs text-neutral-500 dark:text-[#A1A1AB]">{amountText}</Text>
+      </View>
+      <View className="items-end">
+        <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{valueText}</Text>
+        {change !== undefined ? (
+          color ? (
+            <Text className="mt-0.5 text-xs font-bold" style={{ color }}>
+              {formatChange(change)}
+            </Text>
+          ) : (
+            <Text className="mt-0.5 text-xs font-bold text-neutral-500 dark:text-[#A1A1AB]">{formatChange(change)}</Text>
+          )
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+// Token list under the total, demo style: one card, hairline-separated
+// rows with the logo, symbol and balance on the left and the value plus
+// colored 24h change on the right.
 export function WalletPortfolioTokens({ account }: { account: Account }) {
   const { t } = useLanguage()
   const data = usePortfolioData(account)
   const count = (data.solAmount !== undefined ? 1 : 0) + data.rows.length
 
   return (
-    <View className="w-full gap-3 px-1">
-      <Text className="text-lg font-bold text-neutral-900 dark:text-white">{t('wallet.tokens')}{count > 0 ? ` (${count})` : ''}</Text>
-      {data.solAmount !== undefined ? (
-        <View className="flex-row items-center justify-between">
-          <View className="flex-row items-center gap-3">
-            <WalletUiTokenIcon imageUrl={data.tokenImages?.[WRAPPED_SOL_MINT]} label="SOL" />
-            <View>
-              <Text className="text-base font-bold text-neutral-900 dark:text-white">Solana</Text>
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-                {data.solAmount.toLocaleString('en-US', { maximumFractionDigits: 4 })} SOL
-              </Text>
-            </View>
-          </View>
-          <View className="items-end">
-            <Text className="text-base text-neutral-900 dark:text-white">
-              {data.solValue !== undefined ? formatUsd(data.solValue) : '...'}
-            </Text>
-            {data.solPrice ? (
-              <Text
-                className="text-sm"
-                style={{ color: (data.solPrice.usd24hChange ?? 0) >= 0 ? '#14F195' : '#F6465D' }}
-              >
-                {formatChange(data.solPrice.usd24hChange)}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
-      {data.rows.map((row) => (
-        <View className="flex-row items-center justify-between" key={row.mint}>
-          <View className="flex-row items-center gap-3">
-            <WalletUiTokenIcon imageUrl={data.tokenImages?.[row.mint]} label={row.mint} />
-            <View>
-              <Text className="text-base font-bold text-neutral-900 dark:text-white">{ellipsify(row.mint)}</Text>
-              <Text className="text-sm text-neutral-500 dark:text-neutral-400">{formatTokenAmount(row.amount)}</Text>
-            </View>
-          </View>
-          <View className="items-end">
-            <Text className="text-base text-neutral-900 dark:text-white">
-              {row.value !== undefined ? formatUsd(row.value) : t('wallet.noPrice')}
-            </Text>
-            {row.change !== undefined ? (
-              <Text className="text-sm" style={{ color: row.change >= 0 ? '#14F195' : '#F6465D' }}>
-                {formatChange(row.change)}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      ))}
-      {data.tokenAccounts && data.tokenAccounts.length === 0 ? (
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('wallet.noTokens')}</Text>
-      ) : null}
-      <Text className="text-xs text-neutral-500 dark:text-neutral-400">
-        {t('wallet.pricesBy')}{data.isMainnet ? '.' : ' (mainnet market data, shown on every cluster).'}
-      </Text>
+    <View className="w-full gap-2.5">
+      <View className="flex-row items-baseline justify-between px-0.5">
+        <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('wallet.tokens')}</Text>
+        {count > 0 ? (
+          <Text className="text-xs text-neutral-500 dark:text-[#A1A1AB]">
+            {count} {t('wallet.assets')}
+          </Text>
+        ) : null}
+      </View>
+      <View className={`${CARD_CLASS} overflow-hidden p-0`}>
+        {data.solAmount !== undefined ? (
+          <TokenRow
+            amountText={`${data.solAmount.toLocaleString('en-US', { maximumFractionDigits: 4 })} SOL`}
+            change={data.solPrice?.usd24hChange}
+            imageUrl={data.tokenImages?.[WRAPPED_SOL_MINT]}
+            isLast={data.rows.length === 0}
+            name="Solana"
+            symbol="SOL"
+            valueText={data.solValue !== undefined ? formatUsd(data.solValue) : '...'}
+          />
+        ) : null}
+        {data.rows.map((row, index) => (
+          <TokenRow
+            amountText={formatTokenAmount(row.amount)}
+            change={row.change}
+            imageUrl={data.tokenImages?.[row.mint]}
+            isLast={index === data.rows.length - 1}
+            key={row.mint}
+            symbol={ellipsify(row.mint, 6)}
+            valueText={row.value !== undefined ? formatUsd(row.value) : t('wallet.noPrice')}
+          />
+        ))}
+        {data.tokenAccounts && data.tokenAccounts.length === 0 && data.solAmount === undefined ? (
+          <Text className="px-4 py-3.5 text-sm text-neutral-500 dark:text-[#A1A1AB]">{t('wallet.noTokens')}</Text>
+        ) : null}
+      </View>
+      <Text className="px-0.5 text-xs leading-relaxed text-neutral-400 dark:text-[#6D6D77]">{t('wallet.footer')}</Text>
     </View>
   )
 }
