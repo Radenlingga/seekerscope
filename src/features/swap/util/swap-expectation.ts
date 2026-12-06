@@ -50,6 +50,22 @@ export function deriveUserMinimumOut(outAmount: bigint, slippageBps: number): bi
   return (outAmount * BigInt(10_000 - bps)) / 10_000n
 }
 
+// The minimum output the verification actually enforces for a quote:
+// whichever bound is stricter — the user's own bound derived above,
+// or the server's otherAmountThreshold when the route's threshold is
+// higher. The server's number is computed from the same response as
+// everything else, so it can only ever tighten the user's bound,
+// never loosen it. buildSwapExpectation stores exactly this value in
+// the expectation, and the confirmation panel prints it as
+// "Minimum received" — the row used to print the raw server
+// threshold, which understated the enforced minimum whenever the
+// user's bound was the stricter one (Accio display-honesty note).
+export function enforcedMinimumOut(quote: JupiterQuote, slippageBps: number): bigint {
+  const userMinimumOut = deriveUserMinimumOut(BigInt(quote.outAmount), slippageBps)
+  const serverThreshold = BigInt(quote.otherAmountThreshold)
+  return serverThreshold > userMinimumOut ? serverThreshold : userMinimumOut
+}
+
 export function buildSwapExpectation(params: {
   expectedInAmount: bigint
   // The mints of the tokens the user selected on the swap screen
@@ -77,19 +93,14 @@ export function buildSwapExpectation(params: {
       'Swap cancelled before signing: the swap service quoted a different output token than the one you selected, so nothing was signed.',
     )
   }
-  const userMinimumOut = deriveUserMinimumOut(BigInt(quote.outAmount), slippageBps)
-  const serverThreshold = BigInt(quote.otherAmountThreshold)
   return {
     inAmount: expectedInAmount,
     // The anchored pair is the user's selection; the checks above
     // have already proven the quote names the same mints.
     inputMint: expectedInputMint,
-    // The binding minimum is whichever bound is stricter. The
-    // server's threshold is computed from the same response as
-    // everything else, so it can only tighten the user's bound (for
-    // example when the route's own threshold is higher), never
-    // loosen it.
-    otherAmountThreshold: serverThreshold > userMinimumOut ? serverThreshold : userMinimumOut,
+    // The binding minimum, from the one derivation the panel also
+    // prints (see enforcedMinimumOut above).
+    otherAmountThreshold: enforcedMinimumOut(quote, slippageBps),
     outputMint: expectedOutputMint,
     userAddress,
   }

@@ -29,7 +29,9 @@ const {
   verifySwapTransactionStructure,
 } = await import('../src/features/swap/util/verify-swap-transaction.ts')
 const { verifySwapBySimulation } = await import('../src/features/swap/util/verify-swap-simulation.ts')
-const { buildSwapExpectation, deriveUserMinimumOut } = await import('../src/features/swap/util/swap-expectation.ts')
+const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } = await import(
+  '../src/features/swap/util/swap-expectation.ts'
+)
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
 const { decimalsMismatchMessage, hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
 
@@ -1079,6 +1081,39 @@ await check('the swap screen wiring stops the quote and the swap on a decimals m
   assert.ok(entrySource.includes("title=\"Token data mismatch\""), 'the mismatch raises a visible alert on the screen')
   const messageUses = entrySource.match(/decimalsMismatchMessage\(inputToken\.symbol/g) ?? []
   assert.equal(messageUses.length, 2, 'the alert and the press-time refusal carry the same message')
+})
+
+await check('the enforced minimum is the stricter of the server threshold and the user bound', () => {
+  // Fixture: outAmount 250,000 at 50 bps slippage -> user bound 248,750.
+  assert.equal(enforcedMinimumOut(quoteFixture({ otherAmountThreshold: '0' }) as never, 50), 248_750n)
+  assert.equal(enforcedMinimumOut(quoteFixture({ otherAmountThreshold: '240000' }) as never, 50), 248_750n)
+  assert.equal(enforcedMinimumOut(quoteFixture({ otherAmountThreshold: '249500' }) as never, 50), 249_500n)
+})
+
+await check('the expectation stores exactly the enforced minimum the panel prints', () => {
+  for (const threshold of ['0', '240000', '249500']) {
+    const anchored = buildSwapExpectation({
+      expectedInAmount: IN_AMOUNT,
+      expectedInputMint: USDC,
+      expectedOutputMint: JUP,
+      quote: quoteFixture({ otherAmountThreshold: threshold }) as never,
+      slippageBps: 50,
+      userAddress: user.address,
+    })
+    assert.equal(anchored.otherAmountThreshold, enforcedMinimumOut(quoteFixture({ otherAmountThreshold: threshold }) as never, 50))
+  }
+})
+
+await check('the confirmation panel prints the enforced minimum, not the raw server threshold', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(
+    entrySource.includes('enforcedMinimumOut(quote.data, slippageBps)'),
+    'the Minimum received row derives its value from the shared enforced-minimum function',
+  )
+  assert.ok(
+    !entrySource.includes('quote.data.otherAmountThreshold'),
+    'the raw server threshold is never printed anywhere on the screen anymore',
+  )
 })
 
 console.log(`\n${passed} swap verification checks passed`)

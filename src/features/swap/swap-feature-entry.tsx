@@ -22,6 +22,7 @@ import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
 import { decimalsMismatchMessage, hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
+import { enforcedMinimumOut } from '@/features/swap/util/swap-expectation'
 import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
@@ -600,9 +601,19 @@ export function SwapFeatureEntry() {
               label={t('swap.estimatedReceived')}
               value={`${formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
             />
+            {/* Minimum received prints the bound the verification
+                actually enforces (enforcedMinimumOut: the stricter of
+                the server threshold and the user's own slippage bound
+                — the very value buildSwapExpectation stores), not the
+                raw server threshold, which understated the enforced
+                minimum whenever the user's bound was stricter. The
+                panel cannot call buildSwapExpectation itself: it
+                throws on an anchor mismatch, and that throw belongs
+                to the execute path, so the row derives the same value
+                through the shared pure function instead. */}
             <DetailRow
               label={t('swap.minimumReceived')}
-              value={`${formatBaseUnits(quote.data.otherAmountThreshold, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
+              value={`${formatBaseUnits(enforcedMinimumOut(quote.data, slippageBps).toString(), effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
             />
             <DetailRow
               label={t('swap.priceImpact')}
