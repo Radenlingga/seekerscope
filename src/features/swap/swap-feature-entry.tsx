@@ -279,9 +279,9 @@ export function SwapFeatureEntry() {
     `${t('swap.balance')} ${balance !== undefined ? `${formatTokenAmount(balance)} ${token.symbol}` : '—'}`
 
   return (
-    <ShellUiPage>
+    <ShellUiPage safeTop>
       <View className="w-full px-0.5">
-        <Text className="text-2xl font-extrabold text-neutral-900 dark:text-white">{t('swap.title')}</Text>
+        <Text className="text-[22px] font-extrabold text-neutral-900 dark:text-white">{t('swap.title')}</Text>
       </View>
 
       {pickerTarget ? (

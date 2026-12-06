@@ -8,6 +8,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { TOKEN_CATALOG } from '@/features/catalog/token-catalog'
 import {
   fetchTokenInfo,
   type TokenInfo,
@@ -567,6 +568,9 @@ export function MarketsFeatureEntry() {
   const trending = useTrendingPools()
   const tokenizedStocks = useTokenizedStocks()
   const tokenizedCommodities = useTokenizedCommodities()
+  const catalogCrypto = TOKEN_CATALOG.filter((entry) => entry.category === 'crypto')
+  const catalogPrices = useTokenPrices(catalogCrypto.map((entry) => entry.mint))
+  const catalogImages = useTokenImages(catalogCrypto.map((entry) => entry.mint))
   const poolImages = useTokenImages(
     (trending.data ?? []).map((pool) => pool.baseMint).filter((mint): mint is string => Boolean(mint)),
   )
@@ -576,11 +580,20 @@ export function MarketsFeatureEntry() {
   const pools: TrendingPool[] = sortByFilter(trending.data ?? [], filter)
   const stocks = sortByFilter(tokenizedStocks.data ?? [], filter)
   const commodities = sortByFilter(tokenizedCommodities.data ?? [], filter)
+  const catalogRows = sortByFilter(
+    catalogCrypto.map((entry) => ({
+      ...entry,
+      change24h: catalogPrices.data?.[entry.mint]?.usd24hChange,
+      priceUsd: catalogPrices.data?.[entry.mint]?.usd,
+      volume24hUsd: undefined,
+    })),
+    filter,
+  )
 
   return (
-    <ShellUiPage>
+    <ShellUiPage safeTop>
       <View className="px-0.5">
-        <Text className="text-2xl font-extrabold text-neutral-900 dark:text-white">{t('tab.markets')}</Text>
+        <Text className="text-[22px] font-extrabold text-neutral-900 dark:text-white">{t('tab.markets')}</Text>
         <Text className={`mt-0.5 text-[13px] ${MUTED}`}>{t('markets.subtitle')}</Text>
       </View>
 
@@ -653,6 +666,39 @@ export function MarketsFeatureEntry() {
               />
             </View>
             {checkedAddress ? <TokenCheckResult address={checkedAddress} /> : null}
+          </View>
+
+          <View>
+            <View className="flex-row items-baseline justify-between px-0.5">
+              <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('markets.catalogTitle')}</Text>
+            </View>
+            <Text className={`px-0.5 pt-1 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.catalogNote')}</Text>
+            {catalogPrices.isPending ? (
+              <Text className={`py-3 text-sm ${MUTED}`}>Loading token prices...</Text>
+            ) : (
+              <View>
+                <TableHeader />
+                {catalogRows.map((entry, index, list) => (
+                  <MarketRow
+                    change={entry.change24h}
+                    imageUrl={catalogImages.data?.[entry.mint]}
+                    isLast={index === list.length - 1}
+                    key={entry.mint}
+                    name={entry.symbol}
+                    onPress={() =>
+                      router.push({
+                        params: { mint: entry.mint, symbol: entry.symbol },
+                        pathname: '/swap',
+                      })
+                    }
+                    priceBig={entry.priceUsd !== undefined ? formatPlain(entry.priceUsd) : '—'}
+                    priceSub={entry.priceUsd !== undefined ? `$${formatPlain(entry.priceUsd)} USD` : undefined}
+                    sub={entry.name}
+                    symbol={entry.symbol}
+                  />
+                ))}
+              </View>
+            )}
           </View>
 
           <View>

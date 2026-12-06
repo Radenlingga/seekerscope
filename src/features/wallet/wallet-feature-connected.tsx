@@ -1,8 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
-import * as Clipboard from 'expo-clipboard'
 import { useRouter } from 'expo-router'
-import { useToast } from 'heroui-native/toast'
 import { Pressable, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
@@ -10,7 +8,6 @@ import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { CARD_CLASS, WalletPortfolioTokens, WalletPortfolioTotal } from '@/features/wallet/wallet-feature-portfolio'
-import { ellipsify } from '@/features/wallet/util/ellipsify'
 
 function clusterLabel(clusterId: string): string {
   if (clusterId.includes('mainnet')) {
@@ -101,8 +98,8 @@ export function WalletScreenHeader({ avatarLabel }: { avatarLabel: string }) {
   return (
     <View className="flex-row items-center justify-between px-0.5">
       <View>
-        <Text className="text-2xl font-extrabold text-neutral-900 dark:text-white">{t('tab.wallet')}</Text>
-        <Text className="mt-0.5 text-[13px] text-neutral-500 dark:text-[#A1A1AB]">
+        <Text className="text-[22px] font-extrabold text-neutral-900 dark:text-white">{t('tab.wallet')}</Text>
+        <Text className="mt-0.5 text-xs text-neutral-500 dark:text-[#A1A1AB]">
           Seeker Wallet · Solana {clusterLabel(cluster.id)}
         </Text>
       </View>
@@ -133,17 +130,7 @@ export function WalletFeatureConnected({
 }) {
   const { t } = useLanguage()
   const router = useRouter()
-  const { toast } = useToast()
   const walletName = account.label ?? 'SeekerScope'
-
-  async function handleReceive() {
-    await Clipboard.setStringAsync(String(account.address))
-    toast.show({
-      description: ellipsify(String(account.address), 8),
-      label: t('wallet.copied'),
-      placement: 'bottom',
-    })
-  }
 
   return (
     <View className="gap-4">
@@ -154,8 +141,8 @@ export function WalletFeatureConnected({
       <DataSourceCard />
 
       <View className="w-full flex-row gap-2.5">
-        <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={() => router.push('/tools/wallet-actions')} />
-        <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={() => void handleReceive()} />
+        <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={() => router.push('/send')} />
+        <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={() => router.push('/receive')} />
         <QuickAction
           icon="swap-horizontal"
           iconColor="#14F195"

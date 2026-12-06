@@ -1,0 +1,364 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { address } from '@solana/kit'
+import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import * as Clipboard from 'expo-clipboard'
+import { useMemo, useState } from 'react'
+import { Pressable, Text, TextInput, View } from 'react-native'
+
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { TOKEN_CATALOG, type CatalogCategory } from '@/features/catalog/token-catalog'
+import { useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
+import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
+import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
+import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { formatBaseUnits } from '@/features/swap/util/amount'
+import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
+import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
+import { useWalletSendTransfer } from '@/features/wallet/data-access/use-wallet-send-transfer'
+import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
+import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
+import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
+import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
+import { ellipsify } from '@/features/wallet/util/ellipsify'
+import { formatError } from '@/features/wallet/util/format-error'
+import { checkSendAmount, isValidRecipient, maxSendableBaseUnits } from '@/features/wallet/util/send-validation'
+import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
+
+const MUTED = 'text-neutral-500 dark:text-[#A1A1AB]'
+const FAINT = 'text-neutral-400 dark:text-[#6D6D77]'
+// One signature fee, held back on SOL sends so a send can never strand
+// the wallet below the network fee.
+const SOL_FEE_RESERVE_LAMPORTS = 5_000n
+const SOL_MINT = 'So11111111111111111111111111111111111111112'
+
+interface SendTokenOption {
+  balance: number
+  balanceBaseUnits: bigint
+  category?: CatalogCategory
+  decimals: number
+  held: boolean
+  mint: string | null
+  name: string
+  priceUsd?: number
+  symbol: string
+}
+
+const CATEGORY_LABELS: Record<CatalogCategory, TranslationKey> = {
+  commodities: 'markets.commodities',
+  crypto: 'markets.crypto',
+  stocks: 'markets.stocks',
+}
+
+function toBaseUnits(uiAmount: number, decimals: number): bigint {
+  if (!Number.isFinite(uiAmount) || uiAmount <= 0) {
+    return 0n
+  }
+  return BigInt(Math.round(uiAmount * 10 ** decimals))
+}
+
+// Send screen: pick a token (wallet holdings first with real balances,
+// then the full catalog with prices), enter a recipient and an amount,
+// and send a real SOL or SPL transfer signed by the connected wallet.
+// Validation runs against the live balances; catalog tokens with a zero
+// balance are listed with the reason they cannot be sent.
+export function SendFeatureEntry() {
+  const { t } = useLanguage()
+  const wallet = useMobileWallet()
+  const { client } = useAppCluster()
+  const { account, connect } = wallet
+
+  const balance = useGetBalance(account?.address ?? address('11111111111111111111111111111111'))
+  const tokenAccounts = useGetTokenAccounts(account?.address ?? address('11111111111111111111111111111111'))
+  const catalogMints = useMemo(() => TOKEN_CATALOG.map((entry) => entry.mint), [])
+  const catalogPrices = useTokenPrices(catalogMints)
+  const tokenImages = useTokenImages(catalogMints)
+
+  const [selectedKey, setSelectedKey] = useState<string>('SOL')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [recipient, setRecipient] = useState('')
+  const [amountText, setAmountText] = useState('')
+  const [result, setResult] = useState<string | undefined>(undefined)
+  const [sendError, setSendError] = useState<string | undefined>(undefined)
+
+  const sendTransfer = useWalletSendTransfer({
+    account: account ?? ({ address: address('11111111111111111111111111111111') } as never),
+    client,
+    getTransactionSigner: wallet.getTransactionSigner,
+  })
+
+  const options = useMemo<SendTokenOption[]>(() => {
+    if (!account) {
+      return []
+    }
+    const held: SendTokenOption[] = []
+    const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : 0
+    held.push({
+      balance: solAmount,
+      balanceBaseUnits: balance.data ? BigInt(balance.data.value) : 0n,
+      category: 'crypto',
+      decimals: 9,
+      held: true,
+      mint: null,
+      name: 'Solana',
+      priceUsd: catalogPrices.data?.[SOL_MINT]?.usd,
+      symbol: 'SOL',
+    })
+    const heldMints = new Set<string>([SOL_MINT])
+    for (const holding of tokenAccounts.data ?? []) {
+      heldMints.add(holding.mint)
+      const entry = TOKEN_CATALOG.find((item) => item.mint === holding.mint)
+      held.push({
+        balance: holding.amount,
+        balanceBaseUnits: toBaseUnits(holding.amount, holding.decimals),
+        category: entry?.category,
+        decimals: holding.decimals,
+        held: true,
+        mint: holding.mint,
+        name: entry?.name ?? ellipsify(holding.mint, 6),
+        priceUsd: catalogPrices.data?.[holding.mint]?.usd,
+        symbol: entry?.symbol ?? ellipsify(holding.mint, 4),
+      })
+    }
+    const catalogOnly = TOKEN_CATALOG.filter((entry) => !heldMints.has(entry.mint)).map<SendTokenOption>((entry) => ({
+      balance: 0,
+      balanceBaseUnits: 0n,
+      category: entry.category,
+      decimals: entry.decimals,
+      held: false,
+      mint: entry.mint,
+      name: entry.name,
+      priceUsd: catalogPrices.data?.[entry.mint]?.usd,
+      symbol: entry.symbol,
+    }))
+    return [...held, ...catalogOnly]
+  }, [account, balance.data, tokenAccounts.data, catalogPrices.data])
+
+  if (!account) {
+    return (
+      <ShellUiPage>
+        <WalletConnectCard connect={connect} />
+      </ShellUiPage>
+    )
+  }
+
+  const selected = options.find((option) => (option.mint ?? 'SOL') === selectedKey) ?? options[0]
+  const recipientValid = isValidRecipient(recipient)
+  const amountCheck = selected
+    ? checkSendAmount({
+        amountText,
+        balanceBaseUnits: selected.balanceBaseUnits,
+        decimals: selected.decimals,
+        feeReserveLamports: SOL_FEE_RESERVE_LAMPORTS,
+        isSol: selected.mint === null,
+      })
+    : ({ ok: false, reason: 'empty' } as const)
+  const amountErrorKey: TranslationKey | undefined =
+    amountText.trim() === ''
+      ? undefined
+      : !amountCheck.ok
+        ? amountCheck.reason === 'exceeds-balance' || amountCheck.reason === 'exceeds-spendable'
+          ? 'send.errorExceeds'
+          : amountCheck.reason === 'zero'
+            ? 'send.errorZero'
+            : 'send.errorInvalidAmount'
+        : undefined
+  const canSend = Boolean(selected?.held) && recipientValid && amountCheck.ok && !sendTransfer.isPending
+
+  function handleMax() {
+    if (!selected) {
+      return
+    }
+    const max = maxSendableBaseUnits({
+      balanceBaseUnits: selected.balanceBaseUnits,
+      feeReserveLamports: SOL_FEE_RESERVE_LAMPORTS,
+      isSol: selected.mint === null,
+    })
+    setAmountText(formatBaseUnits(max.toString(), selected.decimals, selected.decimals))
+  }
+
+  async function handlePaste() {
+    const text = await Clipboard.getStringAsync()
+    if (text) {
+      setRecipient(text.trim())
+    }
+  }
+
+  async function handleSend() {
+    if (!selected || !amountCheck.ok || !recipientValid) {
+      return
+    }
+    setResult(undefined)
+    setSendError(undefined)
+    try {
+      const signature = await sendTransfer.mutateAsync({
+        amountBaseUnits: amountCheck.baseUnits,
+        decimals: selected.decimals,
+        mint: selected.mint,
+        recipient: address(recipient.trim()),
+      })
+      setResult(signature)
+      setAmountText('')
+      void balance.refetch()
+      void tokenAccounts.refetch()
+    } catch (error) {
+      setSendError(formatError(error))
+    }
+  }
+
+  function renderOption(option: SendTokenOption) {
+    const key = option.mint ?? 'SOL'
+    const isSelected = selected ? (selected.mint ?? 'SOL') === key : false
+    const imageMint = option.mint ?? SOL_MINT
+    return (
+      <Pressable
+        accessibilityRole="button"
+        className="flex-row items-center gap-3 py-2"
+        disabled={!option.held}
+        key={key}
+        onPress={() => {
+          setSelectedKey(key)
+          setPickerOpen(false)
+          setResult(undefined)
+          setSendError(undefined)
+        }}
+        style={{ opacity: option.held ? 1 : 0.55 }}
+      >
+        <WalletUiTokenIcon imageUrl={tokenImages.data?.[imageMint]} label={option.symbol} size={36} />
+        <View className="flex-1">
+          <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{option.symbol}</Text>
+          <Text className={`text-xs ${FAINT}`} numberOfLines={1}>
+            {option.name}
+            {option.priceUsd !== undefined ? ` · ${formatUsd(option.priceUsd, option.priceUsd < 0.01 ? 6 : 2)}` : ''}
+          </Text>
+        </View>
+        <View className="items-end">
+          <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">
+            {formatTokenAmount(option.balance)} {option.symbol}
+          </Text>
+          <Text className={`text-[11px] ${FAINT}`}>{option.held ? t('swap.balance') : t('send.noBalance')}</Text>
+        </View>
+        {isSelected ? <Ionicons color="#14F195" name="checkmark-circle" size={22} /> : null}
+      </Pressable>
+    )
+  }
+
+  const heldOptions = options.filter((option) => option.held)
+  const catalogOptions = options.filter((option) => !option.held)
+  const catalogGroups = (['crypto', 'stocks', 'commodities'] as CatalogCategory[])
+    .map((category) => ({ category, rows: catalogOptions.filter((option) => option.category === category) }))
+    .filter((group) => group.rows.length > 0)
+
+  return (
+    <ShellUiPage>
+      <View className={`${CARD_CLASS} gap-4 p-5`}>
+        <View className="gap-2">
+          <Text className={`text-xs font-bold ${MUTED}`}>{t('send.token')}</Text>
+          <Pressable
+            accessibilityRole="button"
+            className="flex-row items-center gap-3 rounded-[15px] bg-neutral-100 px-3.5 py-3 dark:bg-[#1E1E26]"
+            onPress={() => setPickerOpen((open) => !open)}
+          >
+            {selected ? (
+              <>
+                <WalletUiTokenIcon
+                  imageUrl={tokenImages.data?.[selected.mint ?? SOL_MINT]}
+                  label={selected.symbol}
+                  size={34}
+                />
+                <View className="flex-1">
+                  <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">{selected.symbol}</Text>
+                  <Text className={`text-xs ${FAINT}`}>
+                    {t('swap.balance')} {formatTokenAmount(selected.balance)} {selected.symbol}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <Text className={`flex-1 text-sm ${MUTED}`}>{t('send.loadingBalances')}</Text>
+            )}
+            <Ionicons color="#9CA3AF" name={pickerOpen ? 'chevron-up' : 'chevron-down'} size={18} />
+          </Pressable>
+          {pickerOpen ? (
+            <View className="gap-1 rounded-[15px] bg-neutral-100 px-3.5 py-2 dark:bg-[#1E1E26]">
+              <Text className={`pb-1 pt-2 text-[11px] font-bold uppercase ${FAINT}`}>{t('send.yourTokens')}</Text>
+              {heldOptions.map(renderOption)}
+              {catalogGroups.map((group) => (
+                <View key={group.category}>
+                  <Text className={`pb-1 pt-3 text-[11px] font-bold uppercase ${FAINT}`}>{t(CATEGORY_LABELS[group.category])}</Text>
+                  {group.rows.map(renderOption)}
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </View>
+
+        <View className="gap-2">
+          <Text className={`text-xs font-bold ${MUTED}`}>{t('send.recipient')}</Text>
+          <View className="flex-row gap-2">
+            <TextInput
+              autoCapitalize="none"
+              autoCorrect={false}
+              className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2E2E38] dark:bg-[#1E1E26] dark:text-white"
+              onChangeText={setRecipient}
+              placeholder={t('send.recipientPlaceholder')}
+              placeholderTextColor="#6D6D77"
+              value={recipient}
+            />
+            <Pressable
+              accessibilityRole="button"
+              className="min-h-[48px] items-center justify-center rounded-[15px] border border-neutral-300 px-4 dark:border-[#2E2E38]"
+              onPress={() => void handlePaste()}
+            >
+              <Text className="text-[13px] font-extrabold text-[#9945FF] dark:text-[#CDA6FF]">{t('send.paste')}</Text>
+            </Pressable>
+          </View>
+          {recipient.trim() !== '' && !recipientValid ? (
+            <Text className="text-xs font-semibold text-[#FF7A7A]">{t('send.errorInvalidAddress')}</Text>
+          ) : null}
+        </View>
+
+        <View className="gap-2">
+          <View className="flex-row items-center justify-between">
+            <Text className={`text-xs font-bold ${MUTED}`}>{t('send.amount')}</Text>
+            {selected ? (
+              <Pressable accessibilityRole="button" onPress={handleMax}>
+                <Text className="text-xs font-extrabold text-[#9945FF] dark:text-[#CDA6FF]">{t('swap.max')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <TextInput
+            autoCapitalize="none"
+            autoCorrect={false}
+            className="min-h-[52px] rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[19px] font-extrabold text-neutral-900 dark:border-[#2E2E38] dark:bg-[#1E1E26] dark:text-white"
+            keyboardType="decimal-pad"
+            onChangeText={setAmountText}
+            placeholder="0.0"
+            placeholderTextColor="#52525B"
+            value={amountText}
+          />
+          {amountErrorKey ? <Text className="text-xs font-semibold text-[#FF7A7A]">{t(amountErrorKey)}</Text> : null}
+          {selected && selected.priceUsd !== undefined && amountCheck.ok ? (
+            <Text className={`text-xs ${FAINT}`}>
+              ≈ {formatUsd(Number(formatBaseUnits(amountCheck.baseUnits.toString(), selected.decimals)) * selected.priceUsd)}
+            </Text>
+          ) : null}
+        </View>
+
+        <Text className={`text-xs leading-relaxed ${FAINT}`}>{t('send.feeNote')}</Text>
+
+        <ShellUiGradientButton disabled={!canSend} onPress={() => void handleSend()}>
+          {sendTransfer.isPending ? t('swap.waitingWallet') : `${t('wallet.send')} ${selected?.symbol ?? ''}`}
+        </ShellUiGradientButton>
+
+        {sendError ? <WalletUiStatusAlert description={sendError} status="danger" title={t('send.failed')} /> : null}
+        {result ? (
+          <WalletUiStatusAlert
+            description={`${t('send.signature')}: ${ellipsify(result, 10)}`}
+            status="success"
+            title={t('send.sent')}
+          />
+        ) : null}
+      </View>
+    </ShellUiPage>
+  )
+}

@@ -36,6 +36,29 @@ export default function WalletLayout() {
           title: 'Activity',
         }}
       />
+      <Stack.Screen
+        name="send"
+        options={{
+          headerTitle: () => (
+            <ShellUiHeaderTitle foregroundColor={foregroundColor} icon="arrow-up" tintColor={tintColor} title="Send" />
+          ),
+          title: 'Send',
+        }}
+      />
+      <Stack.Screen
+        name="receive"
+        options={{
+          headerTitle: () => (
+            <ShellUiHeaderTitle
+              foregroundColor={foregroundColor}
+              icon="arrow-down"
+              tintColor={tintColor}
+              title="Receive"
+            />
+          ),
+          title: 'Receive',
+        }}
+      />
     </Stack>
   )
 }

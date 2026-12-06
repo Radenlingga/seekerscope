@@ -8,7 +8,7 @@ export function WalletFeatureEntry() {
   const { account, connect } = wallet
 
   return (
-    <ShellUiPage>
+    <ShellUiPage safeTop>
       {account ? (
         <WalletFeatureConnected account={account} wallet={wallet} />
       ) : (

@@ -91,7 +91,7 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
         <Text className="text-[13px] font-semibold text-neutral-500 dark:text-[#A1A1AB]">
           {t('wallet.totalBalance')}
         </Text>
-        <Text className="text-[38px] font-extrabold leading-[44px] text-neutral-900 dark:text-white">—</Text>
+        <Text className="text-[34px] font-extrabold leading-[40px] text-neutral-900 dark:text-white">—</Text>
         <Text className="text-sm font-semibold text-neutral-500 dark:text-[#A1A1AB]">
           {t('wallet.connectToSeeBalance')}
         </Text>

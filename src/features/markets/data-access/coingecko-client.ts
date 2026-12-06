@@ -283,7 +283,7 @@ async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): 
 export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
-    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=10&page=1&price_change_percentage=24h',
+    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h',
   )
   if (!Array.isArray(json)) {
     return []
@@ -309,12 +309,14 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
   return stocks
 }
 
-// Tokenized commodities: gold and silver that trade as tokens, priced by
-// CoinGecko. Fixed id list of the liquid ones, verified live.
+// Tokenized commodities: gold, silver, platinum and palladium that trade
+// as tokens, priced by CoinGecko. Fixed id list; every id was checked
+// live on 2026-12-06 and returns a market price (the platinum and
+// palladium entries are the abrdn xStocks).
 export async function fetchTokenizedCommodities(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
-    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold&price_change_percentage=24h',
+    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold,abrdn-physical-platinum-shares-xstock,abrdn-physical-palladium-shares-xstock&price_change_percentage=24h',
   )
   if (!Array.isArray(json)) {
     return []

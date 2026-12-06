@@ -127,7 +127,7 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
           <Ionicons color={tintColor} name={data.isFetching ? 'sync-outline' : 'refresh-outline'} size={18} />
         </Pressable>
       </View>
-      <Text className="text-[38px] font-extrabold leading-[44px] text-neutral-900 dark:text-white">
+      <Text className="text-[34px] font-extrabold leading-[40px] text-neutral-900 dark:text-white">
         {data.totalValue !== undefined ? formatUsd(data.totalValue) : data.priceError ? t('wallet.pricesUnavailable') : 'Loading...'}
       </Text>
       {data.changePct !== undefined && data.changeValue !== undefined ? (
