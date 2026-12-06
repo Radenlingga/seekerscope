@@ -28,6 +28,7 @@ import {
   useTrendingPools,
 } from '@/features/markets/data-access/use-coingecko'
 import { useMintChecks } from '@/features/markets/data-access/use-mint-checks'
+import { MarketsUiPriceChart } from '@/features/markets/ui/markets-ui-price-chart'
 import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
@@ -114,12 +115,14 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
   const checks = useMintChecks(client, checksMint)
   const verdict = liquidityVerdict(data)
   const marketCap = data.marketCapUsd ?? data.fdvUsd
-  // Big 7-day chart for checked tokens that are in the catalog: the series
-  // rides along with the one catalog-markets request. Tokens outside the
-  // catalog simply show no chart.
+  // Big price chart for checked tokens that are in the catalog: the
+  // series rides along with the one catalog-markets request, and the
+  // catalog entry's CoinGecko id is what the chart's 1M range fetches
+  // with. Tokens outside the catalog simply show no chart.
   const catalogMarkets = useCatalogMarkets()
   const chartMint = checksMint ?? catalogByCoinId(data.address)?.mint
   const sparkline = chartMint ? catalogMarkets.data?.[chartMint]?.sparkline7d : undefined
+  const chartCoinId = chartMint ? catalogByMint(chartMint)?.coingeckoId : undefined
   return (
     <View className="gap-3.5 rounded-[20px] bg-neutral-100 p-4 dark:bg-[#1E1E26]">
       <View className="flex-row items-center gap-3">
@@ -133,10 +136,7 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
         </View>
       </View>
       {sparkline ? (
-        <View className="items-center gap-1">
-          <MarketsUiSparkline data={sparkline} height={64} width={300} />
-          <Text className={`text-[11px] ${FAINT}`}>{`${data.symbol} · 7d`}</Text>
-        </View>
+        <MarketsUiPriceChart coinId={chartCoinId} sparkline7d={sparkline} symbol={data.symbol} />
       ) : null}
       <View className="flex-row flex-wrap">
         <View className="w-1/2 gap-0.5 pb-2.5">

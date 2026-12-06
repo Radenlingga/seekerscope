@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import {
   fetchCatalogMarkets,
+  fetchMarketChart,
   fetchSolanaPrice,
   fetchTokenImages,
   fetchTokenInfo,
@@ -93,6 +94,22 @@ export function useTokenInfoById(coinId: string | undefined) {
     queryFn: async () => await fetchTokenInfoById(baseUrl, coinId as string),
     queryKey: ['coingecko', 'token-info-by-id', baseUrl, coinId],
     staleTime: 60_000,
+  })
+}
+
+// The 30-day series for a big chart's 1M range. Disabled until the
+// caller says the user actually selected 1M for this token, so opening
+// a screen never fires it. Cached for five minutes per coin: a 30-day
+// series barely moves minute to minute, and re-selecting 1M (or opening
+// the same token on the other screen) reuses the one fetch.
+export function useMarketChart(coinId: string | undefined, enabled: boolean) {
+  const baseUrl = useCoingeckoBaseUrl()
+  return useQuery({
+    enabled: enabled && Boolean(coinId),
+    queryFn: async () => await fetchMarketChart(baseUrl, coinId as string),
+    queryKey: ['coingecko', 'market-chart-30d', baseUrl, coinId],
+    retry: 1,
+    staleTime: 300_000,
   })
 }
 

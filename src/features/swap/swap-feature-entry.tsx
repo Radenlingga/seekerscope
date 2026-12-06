@@ -1,16 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import { address } from '@solana/kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
-import { TOKEN_CATALOG } from '@/features/catalog/token-catalog'
+import { TOKEN_CATALOG, catalogByMint } from '@/features/catalog/token-catalog'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { formatBaseUnitsIdId, thousandsSeparatorRisk } from '@/features/core/util/parse-amount'
 import { useCatalogMarkets, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
-import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
+import { MarketsUiPriceChart } from '@/features/markets/ui/markets-ui-price-chart'
 import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
@@ -22,12 +23,19 @@ import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/am
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
+import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
+import {
+  $walletFeedbackState,
+  beginTrackedWalletAttempt,
+  settleTrackedWalletAttempt,
+} from '@/features/wallet/data-access/wallet-feedback-store'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
 import { WalletUiGradientConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
+import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 
 const SLIPPAGE_OPTIONS = [
@@ -121,6 +129,21 @@ export function SwapFeatureEntry() {
   const [isSwapping, setIsSwapping] = useState(false)
   const [result, setResult] = useState<{ signature: string } | undefined>(undefined)
   const [swapError, setSwapError] = useState<string | undefined>(undefined)
+  // Wallet-attempt feedback (v1.3.7): the swap's signing outcome is
+  // toasted exactly once; if the wallet app swallows the result, the
+  // foreground watcher reports the attempt and this subscription
+  // releases the swap button again.
+  const showWalletFeedback = useWalletFeedbackToasts()
+  const feedbackState = useStore($walletFeedbackState)
+  const swapAttemptRef = useRef<string | undefined>(undefined)
+
+  useEffect(() => {
+    const attemptId = swapAttemptRef.current
+    if (attemptId && !feedbackState.pending[attemptId]) {
+      swapAttemptRef.current = undefined
+      setIsSwapping(false)
+    }
+  }, [feedbackState])
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | undefined>(undefined)
 
   const effectiveOutput = customToken ?? outputToken
@@ -288,6 +311,8 @@ export function SwapFeatureEntry() {
     setIsSwapping(true)
     setSwapError(undefined)
     setResult(undefined)
+    const attemptId = beginTrackedWalletAttempt('signTransaction')
+    swapAttemptRef.current = attemptId
     try {
       const signature = await executeJupiterSwap({
         account,
@@ -296,8 +321,21 @@ export function SwapFeatureEntry() {
         signAndSendTransactions: wallet.signAndSendTransactions,
       })
       setResult({ signature })
+      const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
+      if (plan) {
+        showWalletFeedback(plan)
+      }
     } catch (error) {
       setSwapError(formatError(error))
+      const plan = settleTrackedWalletAttempt(
+        attemptId,
+        classifyWalletError(error) === 'canceled'
+          ? { status: 'canceled' }
+          : { errorMessage: formatError(error), status: 'error' },
+      )
+      if (plan) {
+        showWalletFeedback(plan)
+      }
     } finally {
       setIsSwapping(false)
     }
@@ -547,16 +585,14 @@ export function SwapFeatureEntry() {
       </View>
 
       {tokenImages.data?.[effectiveOutput.mint]?.sparkline7d ? (
-        <View className={`w-full items-center gap-2 p-[18px] ${CARD_CLASS}`}>
-          <View className="w-full flex-row items-center justify-between">
-            <Text className="text-[13px] font-bold text-neutral-500 dark:text-[#A1A1AB]">
-              {`${effectiveOutput.symbol} · 7d`}
-            </Text>
-            {outputPrice !== undefined ? (
-              <Text className="text-[13px] font-extrabold text-neutral-900 dark:text-white">{formatUsd(outputPrice)}</Text>
-            ) : null}
-          </View>
-          <MarketsUiSparkline data={tokenImages.data[effectiveOutput.mint]?.sparkline7d} height={72} width={300} />
+        <View className={`w-full p-[18px] ${CARD_CLASS}`}>
+          <MarketsUiPriceChart
+            coinId={catalogByMint(effectiveOutput.mint)?.coingeckoId}
+            height={72}
+            priceLabel={outputPrice !== undefined ? formatUsd(outputPrice) : undefined}
+            sparkline7d={tokenImages.data[effectiveOutput.mint]?.sparkline7d}
+            symbol={effectiveOutput.symbol}
+          />
         </View>
       ) : null}
 

@@ -5,6 +5,7 @@
 
 import { TOKEN_CATALOG, catalogByMint } from '@/features/catalog/token-catalog'
 import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
+import { resolveChange24h } from '@/features/markets/util/chart-range'
 
 export interface SimplePrice {
   usd: number
@@ -153,12 +154,20 @@ export function parseCatalogMarkets(json: unknown): Record<string, CatalogMarket
     if (!entry || price === undefined) {
       continue
     }
+    const sparkline = parseSparkline(record.sparkline_in_7d)
     result[entry.mint] = {
-      change24h: toNumber(record.price_change_percentage_24h_in_currency) ?? toNumber(record.price_change_percentage_24h),
+      // CoinGecko's official 24h change wins whenever it exists. When it
+      // comes back null, the change is derived from the day slice of the
+      // sparkline in this same response (see util/chart-range).
+      change24h: resolveChange24h(
+        toNumber(record.price_change_percentage_24h_in_currency) ?? toNumber(record.price_change_percentage_24h),
+        sparkline,
+        price,
+      ),
       imageUrl: typeof record.image === 'string' && record.image.length > 0 ? record.image : undefined,
       marketCapUsd: toNumber(record.market_cap),
       priceUsd: price,
-      sparkline7d: parseSparkline(record.sparkline_in_7d),
+      sparkline7d: sparkline,
       volume24hUsd: toNumber(record.total_volume),
     }
   }
@@ -401,14 +410,10 @@ export async function fetchTokenInfoById(baseUrl: string, coinId: string): Promi
   return parseCoinDetail(json, coinId)
 }
 
-// Tokenized stocks and ETFs are the long tail this hackathon is named for:
-// real-world assets trading as tokens. CoinGecko's tokenized-stock category
-// covers them with plain market data, no contract address needed.
-export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
-  const json = await getJson(
-    baseUrl,
-    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h&sparkline=true',
-  )
+// Parse a /coins/markets response into tokenized-stock rows (also used
+// for the tokenized commodities, which share the exact row shape). Rows
+// without an id or a price are skipped; nothing is invented for them.
+export function parseTokenizedMarkets(json: unknown): TokenizedStock[] {
   if (!Array.isArray(json)) {
     return []
   }
@@ -419,19 +424,36 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
     if (typeof record.id !== 'string' || price === undefined) {
       continue
     }
+    const sparkline = parseSparkline(record.sparkline_in_7d)
     stocks.push({
-      change24h: toNumber(record.price_change_percentage_24h),
+      // A few of these rows (verified live: DAKS, GOOGON, SNDKX) carry a
+      // null official 24h change alongside real prices and volumes. When
+      // that happens the change is derived from the row's own sparkline
+      // day slice instead of rendering a dash; the official value, when
+      // present, always wins.
+      change24h: resolveChange24h(toNumber(record.price_change_percentage_24h), sparkline, price),
       id: record.id,
       imageUrl: typeof record.image === 'string' ? record.image : undefined,
       marketCapUsd: toNumber(record.market_cap),
       name: typeof record.name === 'string' ? record.name : 'Unknown',
       priceUsd: price,
-      sparkline7d: parseSparkline(record.sparkline_in_7d),
+      sparkline7d: sparkline,
       symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
       volume24hUsd: toNumber(record.total_volume),
     })
   }
   return stocks
+}
+
+// Tokenized stocks and ETFs are the long tail this hackathon is named for:
+// real-world assets trading as tokens. CoinGecko's tokenized-stock category
+// covers them with plain market data, no contract address needed.
+export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
+  const json = await getJson(
+    baseUrl,
+    '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h&sparkline=true',
+  )
+  return parseTokenizedMarkets(json)
 }
 
 // Tokenized commodities: gold and silver that trade as tokens, priced by
@@ -444,27 +466,44 @@ export async function fetchTokenizedCommodities(baseUrl: string): Promise<Tokeni
     baseUrl,
     '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold&price_change_percentage=24h&sparkline=true',
   )
-  if (!Array.isArray(json)) {
-    return []
+  return parseTokenizedMarkets(json)
+}
+
+// Parse a /coins/{id}/market_chart response into a bare price series.
+// The endpoint answers { prices: [[timestampMs, price], ...] }; entries
+// that are not a finite numeric price are dropped, and a series shorter
+// than two points is no series at all.
+export function parseMarketChart(json: unknown): number[] | undefined {
+  const record = asRecord(json)
+  const prices = record.prices
+  if (!Array.isArray(prices)) {
+    return undefined
   }
-  const commodities: TokenizedStock[] = []
-  for (const item of json) {
-    const record = asRecord(item)
-    const price = toNumber(record.current_price)
-    if (typeof record.id !== 'string' || price === undefined) {
-      continue
+  const series: number[] = []
+  for (const point of prices) {
+    if (Array.isArray(point)) {
+      const price = toNumber(point[1])
+      if (price !== undefined) {
+        series.push(price)
+      }
     }
-    commodities.push({
-      change24h: toNumber(record.price_change_percentage_24h),
-      id: record.id,
-      imageUrl: typeof record.image === 'string' ? record.image : undefined,
-      marketCapUsd: toNumber(record.market_cap),
-      name: typeof record.name === 'string' ? record.name : 'Unknown',
-      priceUsd: price,
-      sparkline7d: parseSparkline(record.sparkline_in_7d),
-      symbol: typeof record.symbol === 'string' ? record.symbol.toUpperCase() : '?',
-      volume24hUsd: toNumber(record.total_volume),
-    })
   }
-  return commodities
+  return series.length >= 2 ? series : undefined
+}
+
+// The 30-day series behind the big charts' 1M range. Fetched per token,
+// only when the user selects 1M on that token's chart — never as part of
+// the batch catalog request. Goes through getJson like everything else,
+// so it uses the configured base URL (public API or the user's proxy,
+// proxy token header included).
+export async function fetchMarketChart(baseUrl: string, coinId: string): Promise<number[]> {
+  const json = await getJson(
+    baseUrl,
+    `/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=30`,
+  )
+  const series = parseMarketChart(json)
+  if (!series) {
+    throw new Error(`CoinGecko market_chart returned no usable series for ${coinId}`)
+  }
+  return series
 }

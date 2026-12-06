@@ -1,5 +1,6 @@
 import Svg, { Polyline } from 'react-native-svg'
 
+import { sparklineLast24h } from '@/features/markets/util/chart-range'
 import { CHANGE_GREEN, CHANGE_RED } from '@/features/wallet/wallet-feature-portfolio'
 
 // Downsample a long hourly series to at most `maxPoints` evenly spaced
@@ -31,12 +32,16 @@ function toPoints(data: number[], width: number, height: number, padding: number
     .join(' ')
 }
 
-// Seven-day price sparkline from CoinGecko's sparkline_in_7d series.
-// Green when the week ends at or above where it started, red below.
-// Renders nothing when there is no series: an honest blank, never an
-// invented line. `mini` is the fixed 46x18 list-row size from the demo
-// (its own narrow column, so it can never overlap the token text); the
-// default size is the large chart used on the Swap and Token check cards.
+// Price sparkline drawn from a price series. Green when the series
+// ends at or above where it started, red below. Renders nothing when
+// there is no series: an honest blank, never an invented line.
+//
+// `mini` is the fixed 46x18 list-row size from the demo (its own narrow
+// column, so it can never overlap the token text). Callers pass the
+// 7-day series and the mini always shows its last 24 hours (1 Day),
+// sliced here in one place so every row in every list agrees. The
+// default size is the bare polyline the big price chart
+// (MarketsUiPriceChart) renders its already-resolved range series with.
 export function MarketsUiSparkline({
   data,
   height = 64,
@@ -51,9 +56,10 @@ export function MarketsUiSparkline({
   if (!data || data.length < 2) {
     return null
   }
+  const visible = mini ? (sparklineLast24h(data) ?? data) : data
   const w = mini ? 46 : width
   const h = mini ? 18 : height
-  const points = downsample(data, mini ? 28 : 56)
+  const points = downsample(visible, mini ? 28 : 56)
   const rising = points[points.length - 1] >= points[0]
   return (
     <Svg height={h} width={w}>
