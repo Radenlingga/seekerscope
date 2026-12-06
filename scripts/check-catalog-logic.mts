@@ -11,6 +11,7 @@
 // from that response to per-mint market data, checked here against a
 // fixture shaped like the real response.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
@@ -317,6 +318,36 @@ check('a failed 1M fetch falls back to the week and flags the notice; a pending 
   assert.equal(pending.effectiveRange, '1w')
   assert.equal(pending.series, rising)
   assert.equal(pending.fellBackToWeek, false)
+})
+
+check('the on-chain decimals snapshot covers every catalog mint (finding N17)', () => {
+  const snapshot = JSON.parse(readFileSync(new URL('./fixtures/catalog-onchain-decimals.json', import.meta.url), 'utf8')) as {
+    decimals: Record<string, number>
+  }
+  assert.equal(Object.keys(snapshot.decimals).length, TOKEN_CATALOG.length, 'one snapshot value per catalog entry')
+  for (const entry of TOKEN_CATALOG) {
+    assert.ok(entry.mint in snapshot.decimals, `snapshot is missing ${entry.symbol} (${entry.mint})`)
+  }
+})
+
+check('every catalog entry carries the decimals of its own mint account (finding N17)', () => {
+  // The catalog's decimals were transcribed from CoinGecko's
+  // detail_platforms and one entry disagreed with the mint itself:
+  // AMDX carried 18 while the mint has 8 — a 10^10 scaling of any
+  // amount parsed with it on the swap screen. The snapshot was read
+  // from the mint accounts via two independent mainnet RPC endpoints
+  // (see the fixture's own notes); this comparison runs offline and
+  // fails the suite the day any entry drifts from the chain again.
+  const snapshot = JSON.parse(readFileSync(new URL('./fixtures/catalog-onchain-decimals.json', import.meta.url), 'utf8')) as {
+    decimals: Record<string, number>
+  }
+  for (const entry of TOKEN_CATALOG) {
+    assert.equal(
+      entry.decimals,
+      snapshot.decimals[entry.mint],
+      `${entry.symbol}: catalog carries ${entry.decimals} decimals, the mint account has ${snapshot.decimals[entry.mint]}`,
+    )
+  }
 })
 
 console.log(`\n${passed} catalog checks passed`)

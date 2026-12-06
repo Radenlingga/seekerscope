@@ -19,6 +19,21 @@
 // Send screen uses the decimals read from the wallet's own token accounts
 // on-chain, and the transfer builder re-reads the sender's balance from
 // RPC before signing. Catalog decimals are a display fallback only.
+//
+// v1.3.7 audit (finding N17): the decimals above were originally taken
+// from CoinGecko's detail_platforms, and one entry disagreed with the
+// mint itself — AMDX carried 18 here while the mint account on-chain
+// has 8 (read independently from two mainnet RPC endpoints). The Swap
+// screen parses the typed amount with these decimals, so that one
+// wrong number would have scaled the debit by 10^10 while every
+// on-screen figure stayed self-consistent. All 50 entries were
+// re-read from the mint accounts on 2026-12-07 and AMDX was the only
+// mismatch; the readings are pinned in
+// scripts/fixtures/catalog-onchain-decimals.json and the catalog suite
+// compares every entry against that snapshot offline. The Swap screen
+// additionally refuses to quote or sign when the on-chain decimals of
+// the selected input mint disagree with the decimals it would parse
+// with (see swap/util/decimals-guard).
 
 export type CatalogCategory = 'crypto' | 'stocks' | 'commodities'
 
@@ -74,7 +89,7 @@ export const TOKEN_CATALOG: CatalogToken[] = [
   { category: 'stocks', coingeckoId: 'sp500-xstock', decimals: 8, mint: 'XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W', name: 'SP500 xStock', symbol: 'SPYX' },
   { category: 'stocks', coingeckoId: 'nasdaq-xstock', decimals: 8, mint: 'Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ', name: 'Nasdaq xStock', symbol: 'QQQX' },
   { category: 'stocks', coingeckoId: 'netflix-xstock', decimals: 8, mint: 'XsEH7wWfJJu2ZT3UCFeVfALnVA6CP5ur7Ee11KmzVpL', name: 'Netflix xStock', symbol: 'NFLXX' },
-  { category: 'stocks', coingeckoId: 'amd-xstock', decimals: 18, mint: 'XsXcJ6GZ9kVnjqGsjBnktRcuwMBmvKWh8S93RefZ1rF', name: 'AMD xStock', symbol: 'AMDX' },
+  { category: 'stocks', coingeckoId: 'amd-xstock', decimals: 8, mint: 'XsXcJ6GZ9kVnjqGsjBnktRcuwMBmvKWh8S93RefZ1rF', name: 'AMD xStock', symbol: 'AMDX' },
   { category: 'stocks', coingeckoId: 'broadcom-xstock', decimals: 8, mint: 'XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo', name: 'Broadcom xStock', symbol: 'AVGOX' },
   { category: 'stocks', coingeckoId: 'robinhood-xstock', decimals: 8, mint: 'XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg', name: 'Robinhood xStock', symbol: 'HOODX' },
   { category: 'stocks', coingeckoId: 'tsmc-xstock', decimals: 8, mint: 'XsafvsGtzFqqHgTnA3aPC83EAMkacU5mcGtcSayhpVV', name: 'TSMC xStock', symbol: 'TSMX' },

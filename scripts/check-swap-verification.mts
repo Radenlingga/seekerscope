@@ -1,5 +1,5 @@
 // Offline checks for the pre-signing swap verification (v1.3.7,
-// findings N8 + N9 + N10 + N13). Run with:
+// findings N8 + N9 + N10 + N13 + N17). Run with:
 //   node scripts/check-swap-verification.mts
 // Exits non-zero on the first failed assertion.
 //
@@ -14,6 +14,7 @@
 // debit bound) and a simulation check that compares the user's
 // balance deltas against the quote through a (here mocked) RPC.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
@@ -30,6 +31,7 @@ const {
 const { verifySwapBySimulation } = await import('../src/features/swap/util/verify-swap-simulation.ts')
 const { buildSwapExpectation, deriveUserMinimumOut } = await import('../src/features/swap/util/swap-expectation.ts')
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
+const { decimalsMismatchMessage, hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
 
 const { AccountRole, address, generateKeyPairSigner, getBase58Encoder } = kit
 const {
@@ -1035,6 +1037,48 @@ await check('simulation accepts an output at or above the user bound', async () 
     preLamports: 5_000_000_000n,
   })
   await verifySwapBySimulation({ client: client as never, expectation: anchored, transaction: dummyTransaction })
+})
+
+await check('the decimals guard fires only when a known on-chain value disagrees (finding N17)', () => {
+  // Still loading: nothing to compare, no stop.
+  assert.equal(hasDecimalsMismatch(6, undefined), false)
+  // Agreement: no stop.
+  assert.equal(hasDecimalsMismatch(6, 6), false)
+  assert.equal(hasDecimalsMismatch(9, 9), false)
+  // The finding itself: the catalog's 18 against the mint's 8.
+  assert.equal(hasDecimalsMismatch(18, 8), true)
+  assert.equal(hasDecimalsMismatch(6, 9), true)
+})
+
+await check('the decimals mismatch message names both values and the stop (finding N17)', () => {
+  const message = decimalsMismatchMessage('AMDX', 18, 8)
+  assert.ok(message.includes('AMDX'))
+  assert.ok(message.includes('18 decimals'))
+  assert.ok(message.includes('has 8'))
+  assert.ok(message.includes('nothing was quoted or signed'))
+})
+
+await check('the swap screen wiring stops the quote and the swap on a decimals mismatch (finding N17)', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(
+    entrySource.includes('useMintDecimals(client, inputToken.mint)'),
+    'the screen reads the on-chain decimals of the selected input mint',
+  )
+  assert.ok(
+    entrySource.includes('hasDecimalsMismatch(inputToken.decimals, inputMintDecimals.data)'),
+    'the mismatch is computed from the decimals the screen would parse with',
+  )
+  assert.ok(
+    entrySource.includes('amount && !inputDecimalsMismatch &&'),
+    'the quote parameters are withheld while the mismatch stands — no quote is fetched',
+  )
+  assert.ok(
+    entrySource.includes('if (inputDecimalsMismatch && inputMintDecimals.data !== undefined)'),
+    'onSwap re-checks the guard at press time',
+  )
+  assert.ok(entrySource.includes("title=\"Token data mismatch\""), 'the mismatch raises a visible alert on the screen')
+  const messageUses = entrySource.match(/decimalsMismatchMessage\(inputToken\.symbol/g) ?? []
+  assert.equal(messageUses.length, 2, 'the alert and the press-time refusal carry the same message')
 })
 
 console.log(`\n${passed} swap verification checks passed`)

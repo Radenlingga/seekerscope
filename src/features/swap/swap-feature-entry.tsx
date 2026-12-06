@@ -20,6 +20,7 @@ import { SOL_TOKEN, SWAP_TOKENS, type SwapToken } from '@/features/swap/data-acc
 import { useJupiterQuote } from '@/features/swap/data-access/use-jupiter-quote'
 import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
+import { decimalsMismatchMessage, hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
@@ -217,6 +218,19 @@ export function SwapFeatureEntry() {
   // asset), with the receive side defaulting to USDC — or to SOL when the
   // asset being sold is USDC itself.
   const mintDecimals = useMintDecimals(client, pendingMint?.mint)
+  // On-chain decimals of the SELECTED input token (finding N17). The
+  // amount below is parsed with inputToken.decimals, which for picker
+  // tokens come from the catalog — data that has already been wrong
+  // once (AMDX: 18 in the catalog, 8 on-chain, a 10^10 scaling of the
+  // debit that no downstream anchor could see, because every figure
+  // on this screen derives from the same number). When the mint
+  // account's own decimals are known and disagree, the swap stops:
+  // no quote is requested (the gate on quoteParams below), the Swap
+  // button stays disabled for lack of a quote, onSwap refuses, and a
+  // visible alert explains — the screen never silently re-scales the
+  // user's typed amount to the on-chain value either.
+  const inputMintDecimals = useMintDecimals(client, inputToken.mint)
+  const inputDecimalsMismatch = hasDecimalsMismatch(inputToken.decimals, inputMintDecimals.data)
   useEffect(() => {
     if (params.mint) {
       setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out' })
@@ -256,7 +270,7 @@ export function SwapFeatureEntry() {
   const parsedAmountIdId = amount !== undefined ? formatBaseUnitsIdId(BigInt(amount), inputToken.decimals) : undefined
   const thousandsRisk = amount !== undefined ? thousandsSeparatorRisk(amountText) : undefined
   const quoteParams =
-    amount && inputToken.mint !== effectiveOutput.mint
+    amount && !inputDecimalsMismatch && inputToken.mint !== effectiveOutput.mint
       ? { amount, inputMint: inputToken.mint, outputMint: effectiveOutput.mint, slippageBps }
       : undefined
   const quote = useJupiterQuote(quoteParams)
@@ -317,6 +331,14 @@ export function SwapFeatureEntry() {
   }
 
   const onSwap = async () => {
+    // The decimals guard re-checks at press time (finding N17): the
+    // quote gate above already withholds the quote while the mismatch
+    // stands, and this refusal covers any state in which a stale
+    // quote is still on screen when the on-chain decimals land.
+    if (inputDecimalsMismatch && inputMintDecimals.data !== undefined) {
+      setSwapError(decimalsMismatchMessage(inputToken.symbol, inputToken.decimals, inputMintDecimals.data))
+      return
+    }
     if (!account || !quote.data || !amount) {
       return
     }
@@ -550,6 +572,15 @@ export function SwapFeatureEntry() {
         {quoteParams && quote.isError ? (
           <View className="mt-3.5">
             <WalletUiStatusAlert description={formatError(quote.error)} status="danger" title={t('swap.noRoute')} />
+          </View>
+        ) : null}
+        {inputDecimalsMismatch && inputMintDecimals.data !== undefined ? (
+          <View className="mt-3.5">
+            <WalletUiStatusAlert
+              description={decimalsMismatchMessage(inputToken.symbol, inputToken.decimals, inputMintDecimals.data)}
+              status="danger"
+              title="Token data mismatch"
+            />
           </View>
         ) : null}
         {quote.data ? (
