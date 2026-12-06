@@ -20,7 +20,7 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { PROXY_TOKEN_SECURE_KEY, clearProxyToken, loadProxyToken, saveProxyToken } =
+const { PROXY_TOKEN_SECURE_KEY, clearProxyToken, loadProxyToken, persistProxyToken, persistProxyTokenClear, saveProxyToken } =
   await import('../src/features/markets/data-access/coingecko-proxy-token-storage.ts')
 
 let passed = 0
@@ -30,11 +30,14 @@ async function check(name: string, fn: () => Promise<void>) {
   console.log(`ok - ${name}`)
 }
 
-function fakeSecure(initial?: string, options?: { failSet?: boolean }) {
+function fakeSecure(initial?: string, options?: { failDelete?: boolean; failSet?: boolean }) {
   const state = { value: initial ?? null, deleted: false }
   return {
     state,
     delete: async (_key: string) => {
+      if (options?.failDelete) {
+        throw new Error('keystore unavailable')
+      }
       state.value = null
       state.deleted = true
     },
@@ -118,6 +121,42 @@ await check('clearing removes both stores', async () => {
   assert.equal(legacy.state.removed, true)
 })
 
+await check('the Settings save path reports success when the token persists', async () => {
+  const secure = fakeSecure(undefined)
+  const legacy = fakeLegacy('token-old-plaintext')
+  assert.equal(await persistProxyToken(secure, legacy, 'token-new'), true)
+  assert.equal(secure.state.value, 'token-new')
+  assert.equal(legacy.state.removed, true)
+})
+
+await check('the Settings save path reports failure when the secure write fails, without a plaintext fallback', async () => {
+  const secure = fakeSecure(undefined, { failSet: true })
+  const legacy = fakeLegacy(undefined)
+  // Must resolve false, not throw — the Settings screen awaits this
+  // result to decide whether it may show "Saved" (finding N14).
+  assert.equal(await persistProxyToken(secure, legacy, 'token-new'), false)
+  assert.equal(secure.state.value, null, 'nothing reached secure storage')
+  assert.equal(legacy.state.value, undefined, 'the token is never written to plaintext as a fallback')
+})
+
+await check('the Settings save path reports an empty-token clear truthfully on success and failure', async () => {
+  const okSecure = fakeSecure('token-secure')
+  const okLegacy = fakeLegacy('token-old-plaintext')
+  assert.equal(await persistProxyToken(okSecure, okLegacy, '   '), true)
+  assert.equal(okSecure.state.value, null)
+  const badSecure = fakeSecure('token-secure', { failDelete: true })
+  assert.equal(await persistProxyToken(badSecure, fakeLegacy(undefined), ''), false)
+})
+
+await check('the reset clear path reports success and failure', async () => {
+  const okSecure = fakeSecure('token-secure')
+  assert.equal(await persistProxyTokenClear(okSecure, fakeLegacy('token-old-plaintext')), true)
+  assert.equal(okSecure.state.value, null)
+  const badSecure = fakeSecure('token-secure', { failDelete: true })
+  assert.equal(await persistProxyTokenClear(badSecure, fakeLegacy(undefined)), false)
+  assert.equal(badSecure.state.value, 'token-secure', 'a failed delete leaves the stored token in place')
+})
+
 await check('the store wiring keeps the token out of plaintext MMKV', () => {
   const storeSource = readFileSync(
     new URL('../src/features/markets/data-access/coingecko-store.ts', import.meta.url),
@@ -125,7 +164,31 @@ await check('the store wiring keeps the token out of plaintext MMKV', () => {
   )
   assert.ok(storeSource.includes("from 'expo-secure-store'"), 'store reads/writes the platform secure storage')
   assert.ok(storeSource.includes('loadProxyToken('), 'store loads (and migrates) the token at startup')
-  assert.ok(storeSource.includes('saveProxyToken('), 'store saves through the storage module')
+  assert.ok(storeSource.includes('persistProxyToken('), 'store saves through the result-reporting storage path')
+  assert.ok(
+    storeSource.includes('return persistProxyToken('),
+    'the store setter returns the persistence result for the UI to await (finding N14)',
+  )
+  assert.ok(
+    !storeSource.includes('void saveProxyToken('),
+    'the token save is never fire-and-forget anymore (finding N14)',
+  )
+  const settingsSource = readFileSync(
+    new URL('../src/features/settings/settings-feature-coingecko.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.ok(
+    settingsSource.includes('await setCoingeckoProxyToken('),
+    'Settings awaits the token save before it may show Saved (finding N14)',
+  )
+  assert.ok(
+    settingsSource.includes('await resetCoingeckoBaseUrl()'),
+    'Settings awaits the reset (which clears the token) the same way (finding N14)',
+  )
+  assert.ok(
+    settingsSource.includes("t('settings.proxyTokenSaveFailed')"),
+    'Settings shows the visible save-failure state from the i18n key (finding N14)',
+  )
   assert.ok(!storeSource.includes('storage.set(PROXY_TOKEN_STORAGE_KEY'), 'the token is never written to MMKV')
   assert.ok(
     !storeSource.includes('getString(PROXY_TOKEN_STORAGE_KEY) ?? '),

@@ -331,8 +331,13 @@ export function SwapFeatureEntry() {
         client,
         // The amount parsed from the user's own typing is the
         // authoritative anchor for the pre-signing verification
-        // (finding N9), together with the slippage picked here.
+        // (finding N9), together with the slippage picked here and
+        // the mints of the tokens selected on this screen (finding
+        // N13) — a quote for any other amount or pair is rejected
+        // before the swap transaction is fetched.
         expectedInAmount: BigInt(amount),
+        expectedInputMint: inputToken.mint,
+        expectedOutputMint: effectiveOutput.mint,
         quote: quote.data,
         signAndSendTransactions: wallet.signAndSendTransactions,
         slippageBps,

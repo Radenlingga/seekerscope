@@ -4,9 +4,9 @@ import { createMMKV } from 'react-native-mmkv'
 
 import { validateCoingeckoBaseUrl } from '@/features/markets/data-access/coingecko-base-url'
 import {
-  clearProxyToken,
   loadProxyToken,
-  saveProxyToken,
+  persistProxyToken,
+  persistProxyTokenClear,
   type LegacyTokenStorage,
   type SecureTokenStorage,
 } from '@/features/markets/data-access/coingecko-proxy-token-storage'
@@ -50,16 +50,18 @@ export function setCoingeckoBaseUrl(value: string): boolean {
   return true
 }
 
-export function resetCoingeckoBaseUrl() {
+// Resets the base URL and clears the proxy token. The in-memory
+// reset applies immediately; the returned promise reports whether
+// the token clear actually persisted (finding N14) — a failed
+// secure delete is retried by the next load's migration pass, but
+// the caller can now say so instead of claiming a clean reset.
+export async function resetCoingeckoBaseUrl(): Promise<boolean> {
   storage.remove(STORAGE_KEY)
   proxyTokenTouched = true
-  void clearProxyToken(secureTokenStorage, legacyTokenStorage).catch(() => {
-    // The in-memory value is already cleared; a failed secure
-    // delete is retried by the next load's migration pass.
-  })
   $coingeckoBaseUrl.set(DEFAULT_COINGECKO_BASE_URL)
   $coingeckoProxyToken.set('')
   setActiveCoingeckoProxyToken('')
+  return persistProxyTokenClear(secureTokenStorage, legacyTokenStorage)
 }
 
 // Optional shared token for a self-hosted proxy that requires one
@@ -105,14 +107,17 @@ void loadProxyToken(secureTokenStorage, legacyTokenStorage)
     // retries the load and migration.
   })
 
-export function setCoingeckoProxyToken(value: string) {
+// Applies a new proxy token for this session and persists it to
+// secure storage. The returned promise resolves true only when the
+// value actually persisted (finding N14): the session value above
+// applies either way and persistence is retried on the next save or
+// launch — the token is never written back to plaintext as a
+// fallback — but the Settings screen waits for this result before
+// it may tell the user the token was saved.
+export async function setCoingeckoProxyToken(value: string): Promise<boolean> {
   const trimmed = value.trim()
   proxyTokenTouched = true
   $coingeckoProxyToken.set(trimmed)
   setActiveCoingeckoProxyToken(trimmed)
-  void saveProxyToken(secureTokenStorage, legacyTokenStorage, trimmed).catch(() => {
-    // The session value above still applies; persistence is
-    // retried on the next save or launch. The token is never
-    // written back to plaintext as a fallback.
-  })
+  return persistProxyToken(secureTokenStorage, legacyTokenStorage, trimmed)
 }

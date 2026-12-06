@@ -21,6 +21,8 @@ export async function executeJupiterSwap({
   account,
   client,
   expectedInAmount,
+  expectedInputMint,
+  expectedOutputMint,
   quote,
   signAndSendTransactions,
   slippageBps,
@@ -32,6 +34,11 @@ export async function executeJupiterSwap({
   // expectation (finding N9). The quote is only used if it quotes
   // exactly this amount.
   expectedInAmount: bigint
+  // The mints of the tokens the user selected on the swap screen —
+  // the authoritative pair for the expectation (finding N13). The
+  // quote is only used if it quotes exactly this pair.
+  expectedInputMint: string
+  expectedOutputMint: string
   quote: JupiterQuote
   signAndSendTransactions: (transaction: Transaction, minContextSlot: bigint) => Promise<Uint8Array>
   // The slippage tolerance the user picked on the swap screen; the
@@ -39,15 +46,19 @@ export async function executeJupiterSwap({
   slippageBps: number
 }): Promise<string> {
   // Anchor the expectation to the user BEFORE the swap transaction
-  // is fetched (finding N9): buildSwapExpectation throws when the
-  // quote's inAmount differs from the amount the user entered, so a
-  // disagreeing quote cancels the swap before any server-built
-  // transaction exists. Both verification layers below measure
-  // against this expectation — the typed amount and the stricter of
-  // the user's slippage bound and the server's threshold — never
-  // against the server's numbers alone.
+  // is fetched (findings N9 + N13): buildSwapExpectation throws when
+  // the quote's inAmount differs from the amount the user entered,
+  // or when its input/output mints differ from the tokens the user
+  // selected, so a disagreeing quote cancels the swap before any
+  // server-built transaction exists. Both verification layers below
+  // measure against this expectation — the typed amount, the
+  // selected pair, and the stricter of the user's slippage bound and
+  // the server's threshold — never against the server's numbers
+  // alone.
   const expectation = buildSwapExpectation({
     expectedInAmount,
+    expectedInputMint,
+    expectedOutputMint,
     quote,
     slippageBps,
     userAddress: account.address,
@@ -74,7 +85,7 @@ export async function executeJupiterSwap({
     {
       ...expectation,
       allowedSystemDestinations: await deriveSwapAllowedSystemDestinations({
-        inputMint: quote.inputMint,
+        inputMint: expectation.inputMint,
         userAddress: account.address,
       }),
     },

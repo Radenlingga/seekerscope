@@ -12,18 +12,21 @@ import {
   setCoingeckoProxyToken,
 } from '@/features/markets/data-access/coingecko-store'
 import { useCoingeckoBaseUrl } from '@/features/markets/data-access/use-coingecko'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useStore } from '@nanostores/react'
 
 export function SettingsFeatureCoingecko() {
   const { tintColor } = useTheme()
+  const { t } = useLanguage()
   const baseUrl = useCoingeckoBaseUrl()
   const proxyToken = useStore($coingeckoProxyToken)
   const [draft, setDraft] = useState(baseUrl)
   const [tokenDraft, setTokenDraft] = useState(proxyToken)
   const [saved, setSaved] = useState(false)
   const [rejected, setRejected] = useState(false)
+  const [tokenSaveFailed, setTokenSaveFailed] = useState(false)
 
   // The proxy token is loaded from secure storage in the background
   // (finding N12), so the stored value can land after this screen
@@ -35,7 +38,7 @@ export function SettingsFeatureCoingecko() {
     }
   }, [proxyToken])
 
-  function handleSave() {
+  async function handleSave() {
     const accepted = setCoingeckoBaseUrl(draft)
     if (!accepted) {
       // Invalid base URL: the previous source stays in place and the
@@ -44,18 +47,24 @@ export function SettingsFeatureCoingecko() {
       setSaved(false)
       return
     }
-    setCoingeckoProxyToken(tokenDraft)
+    // The token write to secure storage is awaited (v1.3.7, finding
+    // N14): "Saved" is only shown when the token actually persisted.
+    // On failure the token still applies for this session, but the
+    // screen says plainly that nothing was stored.
+    const persisted = await setCoingeckoProxyToken(tokenDraft)
     setRejected(false)
-    setSaved(true)
+    setTokenSaveFailed(!persisted)
+    setSaved(persisted)
   }
 
-  function handleReset() {
-    resetCoingeckoBaseUrl()
+  async function handleReset() {
+    const persisted = await resetCoingeckoBaseUrl()
     setDraft(DEFAULT_COINGECKO_BASE_URL)
     tokenEditedRef.current = true
     setTokenDraft('')
     setRejected(false)
-    setSaved(true)
+    setTokenSaveFailed(!persisted)
+    setSaved(persisted)
   }
 
   return (
@@ -80,6 +89,7 @@ export function SettingsFeatureCoingecko() {
             setDraft(value)
             setSaved(false)
             setRejected(false)
+            setTokenSaveFailed(false)
           }}
           placeholder={DEFAULT_COINGECKO_BASE_URL}
           placeholderTextColor="#9CA3AF"
@@ -96,6 +106,7 @@ export function SettingsFeatureCoingecko() {
             tokenEditedRef.current = true
             setTokenDraft(value)
             setSaved(false)
+            setTokenSaveFailed(false)
           }}
           placeholder="Optional"
           placeholderTextColor="#9CA3AF"
@@ -115,6 +126,9 @@ export function SettingsFeatureCoingecko() {
             That URL was not accepted, so your previous data source is still in use. Custom proxy URLs must use
             HTTPS, except local or private-network addresses.
           </Text>
+        ) : null}
+        {tokenSaveFailed ? (
+          <Text className="text-sm font-semibold text-[#FF7A7A]">{t('settings.proxyTokenSaveFailed')}</Text>
         ) : null}
         {saved ? (
           <Text className="text-sm text-neutral-500 dark:text-neutral-400">Saved. Prices will reload from the new source.</Text>

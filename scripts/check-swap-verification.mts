@@ -1,5 +1,5 @@
 // Offline checks for the pre-signing swap verification (v1.3.7,
-// findings N8 + N9 + N10). Run with:
+// findings N8 + N9 + N10 + N13). Run with:
 //   node scripts/check-swap-verification.mts
 // Exits non-zero on the first failed assertion.
 //
@@ -791,6 +791,8 @@ await check('derives the user minimum-out from the displayed outAmount and the u
 await check('anchors the expectation to the typed amount; the user bound overrides a looser server threshold', () => {
   const anchored = buildSwapExpectation({
     expectedInAmount: IN_AMOUNT,
+    expectedInputMint: USDC,
+    expectedOutputMint: JUP,
     quote: quoteFixture() as never,
     slippageBps: 50,
     userAddress: user.address,
@@ -807,6 +809,8 @@ await check('anchors the expectation to the typed amount; the user bound overrid
 await check('keeps a stricter server threshold when it exceeds the user bound', () => {
   const anchored = buildSwapExpectation({
     expectedInAmount: IN_AMOUNT,
+    expectedInputMint: USDC,
+    expectedOutputMint: JUP,
     quote: quoteFixture({ otherAmountThreshold: '249500' }) as never,
     slippageBps: 50,
     userAddress: user.address,
@@ -819,6 +823,8 @@ await check('rejects a quote claiming a larger inAmount than the user typed (the
     () =>
       buildSwapExpectation({
         expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: JUP,
         quote: quoteFixture({ inAmount: '1000000', otherAmountThreshold: '0' }) as never,
         slippageBps: 50,
         userAddress: user.address,
@@ -832,6 +838,8 @@ await check('rejects a quote claiming a smaller inAmount than the user typed', (
     () =>
       buildSwapExpectation({
         expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: JUP,
         quote: quoteFixture({ inAmount: '399999' }) as never,
         slippageBps: 50,
         userAddress: user.address,
@@ -853,6 +861,8 @@ await check('executeJupiterSwap rejects a mismatched quote before fetching the s
         account: { address: user.address } as never,
         client: {} as never,
         expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: JUP,
         quote: quoteFixture({ inAmount: '1000000' }) as never,
         signAndSendTransactions: (async () => {
           throw new Error('the wallet must not be asked')
@@ -867,9 +877,103 @@ await check('executeJupiterSwap rejects a mismatched quote before fetching the s
   }
 })
 
+await check('rejects a quote whose input mint differs from the token the user selected', () => {
+  assert.throws(
+    () =>
+      buildSwapExpectation({
+        expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: JUP,
+        quote: quoteFixture({ inputMint: USDT }) as never,
+        slippageBps: 50,
+        userAddress: user.address,
+      }),
+    /different input token/,
+  )
+})
+
+await check('rejects a quote whose output mint differs at equal decimals (USDT quoted for a USDC selection)', () => {
+  // The Accio N13 case: the user selected USDC as the output, the
+  // response quotes USDT instead. Both are 6-decimal tokens, so the
+  // typed inAmount still matches and the amount anchor alone would
+  // have let this through — the pair anchor is what rejects it.
+  assert.throws(
+    () =>
+      buildSwapExpectation({
+        expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: USDC,
+        quote: quoteFixture({ outputMint: USDT }) as never,
+        slippageBps: 50,
+        userAddress: user.address,
+      }),
+    /different output token/,
+  )
+})
+
+await check('executeJupiterSwap rejects an input-mint mismatch before fetching the swap transaction', async () => {
+  const originalFetch = globalThis.fetch
+  let fetchCalls = 0
+  globalThis.fetch = (async () => {
+    fetchCalls += 1
+    throw new Error('fetch must not be reached')
+  }) as typeof fetch
+  try {
+    await assert.rejects(
+      executeJupiterSwap({
+        account: { address: user.address } as never,
+        client: {} as never,
+        expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: JUP,
+        quote: quoteFixture({ inputMint: USDT }) as never,
+        signAndSendTransactions: (async () => {
+          throw new Error('the wallet must not be asked')
+        }) as never,
+        slippageBps: 50,
+      }),
+      /different input token/,
+    )
+    assert.equal(fetchCalls, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+await check('executeJupiterSwap rejects an output-mint mismatch before fetching the swap transaction', async () => {
+  const originalFetch = globalThis.fetch
+  let fetchCalls = 0
+  globalThis.fetch = (async () => {
+    fetchCalls += 1
+    throw new Error('fetch must not be reached')
+  }) as typeof fetch
+  try {
+    await assert.rejects(
+      executeJupiterSwap({
+        account: { address: user.address } as never,
+        client: {} as never,
+        expectedInAmount: IN_AMOUNT,
+        expectedInputMint: USDC,
+        expectedOutputMint: USDC,
+        quote: quoteFixture({ outputMint: USDT }) as never,
+        signAndSendTransactions: (async () => {
+          throw new Error('the wallet must not be asked')
+        }) as never,
+        slippageBps: 50,
+      }),
+      /different output token/,
+    )
+    assert.equal(fetchCalls, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 await check('the structural layer measures visible debits against the anchored typed amount', async () => {
   const anchored = buildSwapExpectation({
     expectedInAmount: IN_AMOUNT,
+    expectedInputMint: USDC,
+    expectedOutputMint: JUP,
     quote: quoteFixture() as never,
     slippageBps: 50,
     userAddress: user.address,
@@ -894,6 +998,8 @@ await check('the structural layer measures visible debits against the anchored t
 await check('simulation rejects an output below the user bound even when the server threshold is zero', async () => {
   const anchored = buildSwapExpectation({
     expectedInAmount: IN_AMOUNT,
+    expectedInputMint: USDC,
+    expectedOutputMint: JUP,
     quote: quoteFixture() as never,
     slippageBps: 50,
     userAddress: user.address,
@@ -915,6 +1021,8 @@ await check('simulation rejects an output below the user bound even when the ser
 await check('simulation accepts an output at or above the user bound', async () => {
   const anchored = buildSwapExpectation({
     expectedInAmount: IN_AMOUNT,
+    expectedInputMint: USDC,
+    expectedOutputMint: JUP,
     quote: quoteFixture() as never,
     slippageBps: 50,
     userAddress: user.address,

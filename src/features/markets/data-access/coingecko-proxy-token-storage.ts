@@ -86,3 +86,37 @@ export async function clearProxyToken(secure: SecureTokenStorage, legacy: Legacy
   legacy.remove()
   await secure.delete(PROXY_TOKEN_SECURE_KEY)
 }
+
+// Result-reporting wrappers for the Settings save path (finding
+// N14). saveProxyToken and clearProxyToken reject on a failed secure
+// write, but the store used to fire-and-forget them, so Settings
+// showed "Saved" even when nothing had persisted. These wrappers
+// turn the outcome into a boolean the UI can wait for and report
+// honestly: true only when the value (or the clear) actually
+// reached secure storage. A false result never means a plaintext
+// fallback happened — the session value simply will not survive a
+// restart.
+export async function persistProxyToken(
+  secure: SecureTokenStorage,
+  legacy: LegacyTokenStorage,
+  value: string,
+): Promise<boolean> {
+  try {
+    await saveProxyToken(secure, legacy, value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function persistProxyTokenClear(
+  secure: SecureTokenStorage,
+  legacy: LegacyTokenStorage,
+): Promise<boolean> {
+  try {
+    await clearProxyToken(secure, legacy)
+    return true
+  } catch {
+    return false
+  }
+}
