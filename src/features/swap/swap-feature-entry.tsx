@@ -8,6 +8,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { TOKEN_CATALOG } from '@/features/catalog/token-catalog'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { formatBaseUnitsIdId, thousandsSeparatorRisk } from '@/features/core/util/parse-amount'
 import { useCatalogMarkets, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
 import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
@@ -212,6 +213,13 @@ export function SwapFeatureEntry() {
   }, [pendingMint, mintDecimals.data])
 
   const amount = useMemo(() => parseAmountToBaseUnits(amountText, inputToken.decimals), [amountText, inputToken])
+  // Confirmation-layer mitigation (Accio re-review of v1.3.7), same as
+  // on Send: the parsed pay amount is shown formatted id-ID next to
+  // the token symbol, and the dot-plus-three-digits shape ("1.000")
+  // raises a non-blocking warning — the parser reads it as 1, an
+  // Indonesian reader may have meant one thousand.
+  const parsedAmountIdId = amount !== undefined ? formatBaseUnitsIdId(BigInt(amount), inputToken.decimals) : undefined
+  const thousandsRisk = amount !== undefined ? thousandsSeparatorRisk(amountText) : undefined
   const quoteParams =
     amount && inputToken.mint !== effectiveOutput.mint
       ? { amount, inputMint: inputToken.mint, outputMint: effectiveOutput.mint, slippageBps }
@@ -387,6 +395,18 @@ export function SwapFeatureEntry() {
             {inputPrice !== undefined ? (
               <Text className="text-right text-xs text-neutral-500 dark:text-[#A1A1AB]">
                 ≈ {formatUsd(inputFiat ?? 0)}
+              </Text>
+            ) : null}
+            {parsedAmountIdId !== undefined ? (
+              <Text className="text-right text-xs font-semibold text-neutral-500 dark:text-[#A1A1AB]">
+                = {parsedAmountIdId} {inputToken.symbol}
+              </Text>
+            ) : null}
+            {thousandsRisk !== undefined && parsedAmountIdId !== undefined ? (
+              <Text className="text-right text-xs font-semibold leading-relaxed text-amber-600 dark:text-[#F5C15C]">
+                {t('amount.thousandsWarning')
+                  .replace('{exec}', `${parsedAmountIdId} ${inputToken.symbol}`)
+                  .replace('{plain}', thousandsRisk)}
               </Text>
             ) : null}
           </View>

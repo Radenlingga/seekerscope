@@ -13,6 +13,9 @@ import { register } from 'node:module'
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
 const { parseCatalogMarkets } = await import('../src/features/markets/data-access/coingecko-client.ts')
+const { validateCoingeckoBaseUrl } = await import(
+  '../src/features/markets/data-access/coingecko-base-url.ts'
+)
 const { TOKEN_CATALOG } = await import('../src/features/catalog/token-catalog.ts')
 
 let passed = 0
@@ -146,6 +149,38 @@ check('parses the 7d sparkline series and rejects stubs', () => {
 check('non-array input parses to an empty map', () => {
   assert.deepEqual(parseCatalogMarkets({ status: 'error' }), {})
   assert.deepEqual(parseCatalogMarkets(undefined), {})
+})
+
+// --- CoinGecko base URL validation (finding B3) ---
+check('accepts the official CoinGecko hosts over https', () => {
+  assert.equal(validateCoingeckoBaseUrl('https://api.coingecko.com/api/v3'), 'https://api.coingecko.com/api/v3')
+  assert.equal(
+    validateCoingeckoBaseUrl('https://pro-api.coingecko.com/api/v3/'),
+    'https://pro-api.coingecko.com/api/v3',
+  )
+})
+check('refuses http for the official hosts too', () => {
+  // Accio re-review: the first draft gave official hosts an http
+  // exception. https is required for every remote host.
+  assert.equal(validateCoingeckoBaseUrl('http://api.coingecko.com/api/v3'), undefined)
+  assert.equal(validateCoingeckoBaseUrl('http://pro-api.coingecko.com/api/v3'), undefined)
+  assert.equal(validateCoingeckoBaseUrl('http://evil.example'), undefined)
+})
+check('allows https proxies and http only on local or private addresses', () => {
+  assert.equal(validateCoingeckoBaseUrl('https://proxy.example.com'), 'https://proxy.example.com')
+  assert.equal(validateCoingeckoBaseUrl('http://localhost:8787'), 'http://localhost:8787')
+  assert.equal(validateCoingeckoBaseUrl('http://127.0.0.1:8787'), 'http://127.0.0.1:8787')
+  assert.equal(validateCoingeckoBaseUrl('http://192.168.1.10:8787'), 'http://192.168.1.10:8787')
+  assert.equal(validateCoingeckoBaseUrl('http://10.0.0.5:8787'), 'http://10.0.0.5:8787')
+  assert.equal(validateCoingeckoBaseUrl('http://172.16.0.9:8787'), 'http://172.16.0.9:8787')
+  assert.equal(validateCoingeckoBaseUrl('http://172.32.0.9:8787'), undefined)
+  assert.equal(validateCoingeckoBaseUrl('http://8.8.8.8:8787'), undefined)
+})
+check('refuses non-URLs and non-http schemes', () => {
+  assert.equal(validateCoingeckoBaseUrl(''), undefined)
+  assert.equal(validateCoingeckoBaseUrl('not a url'), undefined)
+  assert.equal(validateCoingeckoBaseUrl('ftp://api.coingecko.com'), undefined)
+  assert.equal(validateCoingeckoBaseUrl('javascript:alert(1)'), undefined)
 })
 
 console.log(`\n${passed} catalog checks passed`)

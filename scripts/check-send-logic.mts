@@ -10,6 +10,11 @@ const { formatBaseUnits, parseAmountToBaseUnits } = await import('../src/feature
 const { checkSendAmount, isValidRecipient, maxSendableBaseUnits } = await import(
   '../src/features/wallet/util/send-validation.ts'
 )
+const { buildTokenTransferInstructions, selectTransferSources } = await import(
+  '../src/features/wallet/util/plan-token-transfer.ts'
+)
+const { address, generateKeyPairSigner } = await import('@solana/kit')
+const { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } = await import('@solana-program/token')
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -90,6 +95,103 @@ check('MAX leaves the fee reserve behind for SOL only', () => {
   assert.equal(maxSendableBaseUnits({ balanceBaseUnits: SOL_BALANCE, feeReserveLamports: FEE, isSol: true }), SOL_BALANCE - FEE)
   assert.equal(maxSendableBaseUnits({ balanceBaseUnits: 10_000_000n, feeReserveLamports: FEE, isSol: false }), 10_000_000n)
   assert.equal(maxSendableBaseUnits({ balanceBaseUnits: 1_000n, feeReserveLamports: FEE, isSol: true }), 0n)
+})
+
+// --- Multi-source transfer planning (v1.3.7, Accio re-review) ---
+// The planner picks the funding accounts and builds the instruction
+// list; these checks pin the three invariants the review asked for:
+// (a) the ATA creation instruction precedes every transferChecked,
+// (b) the splits sum to exactly the requested amount, (c) no split
+// exceeds its source account's balance.
+const ACCT_A = address('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v')
+const ACCT_B = address('So11111111111111111111111111111111111111112')
+const ACCT_C = address('JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN')
+const MINT = address('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263')
+const DEST_ATA = address('Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB')
+const TOKEN_2022 = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
+const BALANCES = [
+  { amount: 500n, pubkey: ACCT_A },
+  { amount: 300n, pubkey: ACCT_B },
+  { amount: 0n, pubkey: ACCT_C },
+]
+const balanceOfAccount = (pubkey: string) => BALANCES.find((entry) => entry.pubkey === pubkey)?.amount ?? 0n
+
+check('source selection covers a split balance greedily and exactly', () => {
+  const sources = selectTransferSources(BALANCES, 650n)
+  assert.ok(sources)
+  assert.deepEqual(
+    sources.map((source) => [source.pubkey, source.amount]),
+    [
+      [ACCT_A, 500n],
+      [ACCT_B, 150n],
+    ],
+  )
+  assert.equal(
+    sources.reduce((sum, source) => sum + source.amount, 0n),
+    650n,
+  )
+  for (const source of sources) {
+    assert.ok(source.amount <= balanceOfAccount(source.pubkey))
+  }
+  assert.deepEqual(selectTransferSources(BALANCES, 500n), [{ amount: 500n, pubkey: ACCT_A }])
+  assert.equal(selectTransferSources(BALANCES, 900n), undefined)
+  assert.equal(selectTransferSources([], 1n), undefined)
+})
+
+const authority = await generateKeyPairSigner()
+const plannedSources = selectTransferSources(BALANCES, 650n)!
+
+check('ATA creation precedes every transferChecked and amounts decode exactly', () => {
+  const instructions = buildTokenTransferInstructions({
+    authority,
+    decimals: 6,
+    destinationAta: DEST_ATA,
+    mint: MINT,
+    needsAtaCreate: true,
+    recipient: ACCT_B,
+    sources: plannedSources,
+    tokenProgram: TOKEN_2022,
+  })
+  assert.equal(instructions.length, 1 + plannedSources.length)
+  const createIndex = instructions.findIndex(
+    (instruction) => instruction.programAddress === ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+  )
+  assert.equal(createIndex, 0)
+  assert.equal(instructions[0].data?.[0], 1) // CreateAssociatedTokenAccountIdempotent
+  const transfers = instructions.filter((instruction) => instruction.programAddress === TOKEN_2022)
+  assert.equal(transfers.length, plannedSources.length)
+  for (const transfer of transfers) {
+    assert.ok(instructions.indexOf(transfer) > createIndex)
+    assert.equal(transfer.data?.[0], 12) // TransferChecked
+  }
+  // (b) the decoded transfer amounts sum to exactly the request, and
+  // (c) each one is drawn from its planned source within its balance.
+  let decodedTotal = 0n
+  transfers.forEach((transfer, index) => {
+    const view = new DataView(transfer.data!.buffer, transfer.data!.byteOffset, transfer.data!.byteLength)
+    const amount = view.getBigUint64(1, true)
+    decodedTotal += amount
+    const sourceAccount = transfer.accounts?.[0]?.address
+    assert.equal(sourceAccount, plannedSources[index].pubkey)
+    assert.equal(amount, plannedSources[index].amount)
+    assert.ok(amount <= balanceOfAccount(plannedSources[index].pubkey))
+  })
+  assert.equal(decodedTotal, 650n)
+})
+
+check('no ATA instruction is built when the destination account exists', () => {
+  const instructions = buildTokenTransferInstructions({
+    authority,
+    decimals: 6,
+    destinationAta: DEST_ATA,
+    mint: MINT,
+    needsAtaCreate: false,
+    recipient: ACCT_B,
+    sources: plannedSources,
+    tokenProgram: TOKEN_2022,
+  })
+  assert.equal(instructions.length, plannedSources.length)
+  assert.ok(instructions.every((instruction) => instruction.programAddress === TOKEN_2022))
 })
 
 console.log(`\n${passed} checks passed`)

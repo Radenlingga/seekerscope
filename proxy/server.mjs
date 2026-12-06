@@ -20,9 +20,23 @@
 //
 //   PROXY_ACCESS_TOKEN=some-long-random-string node proxy/server.mjs
 //
-// Two further guards are always on: a simple per-IP rate limit (60
-// requests per minute) and a 30-second in-memory cache for identical
-// GET responses, so repeated app polls do not burn upstream quota.
+// Two further guards are always on: a rate limit (60 requests per
+// minute) and a 30-second in-memory cache for identical GET responses,
+// so repeated app polls do not burn upstream quota.
+//
+// The rate limit bucket is chosen so a shared deployment cannot be
+// exhausted by — or blamed on — the wrong client:
+// - When PROXY_ACCESS_TOKEN is set, the limit is counted PER TOKEN.
+//   (Keying it by socket IP instead would be wrong behind the HTTPS
+//   tunnel this file recommends: every user then arrives from the
+//   tunnel's one address and shares a single 60/min budget, so app
+//   polling alone would 429 everyone at once.)
+// - When no token is set, the limit is per client IP. Behind a
+//   reverse proxy or tunnel all socket addresses are the proxy's, so
+//   set TRUST_PROXY=1 to key the limit by the first x-forwarded-for
+//   entry instead. Only enable TRUST_PROXY when the proxy really is
+//   behind a trusted proxy that sets that header — otherwise clients
+//   can spoof it to dodge the limit.
 //
 // Then set the app base URL to http://<this-machine-ip>:8787 on the same
 // network, or expose it behind your own HTTPS tunnel for wider use.
@@ -32,23 +46,40 @@ import { timingSafeEqual } from 'node:crypto'
 
 const API_KEY = process.env.COINGECKO_API_KEY ?? ''
 const ACCESS_TOKEN = process.env.PROXY_ACCESS_TOKEN ?? ''
+const TRUST_PROXY = process.env.TRUST_PROXY === '1'
 const PORT = Number(process.env.PORT ?? 8787)
 const UPSTREAM = API_KEY ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3'
 
 const RATE_LIMIT_PER_MINUTE = 60
 const CACHE_TTL_MS = 30_000
 
-// ip -> array of request timestamps (ms) inside the current window
+// bucket key -> array of request timestamps (ms) inside the window
 const requestLog = new Map()
 // `${pathname}${search}` -> { status, body, expiresAt }
 const responseCache = new Map()
 
-function isRateLimited(ip) {
+function rateLimitKey(req) {
+  if (ACCESS_TOKEN) {
+    // Per-token bucket: the caller has already authenticated by the
+    // time this runs, so the shared token identifies the bucket.
+    return `token:${req.headers['x-proxy-token']}`
+  }
+  if (TRUST_PROXY) {
+    const forwarded = req.headers['x-forwarded-for']
+    const first = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : ''
+    if (first) {
+      return `ip:${first}`
+    }
+  }
+  return `ip:${req.socket.remoteAddress ?? 'unknown'}`
+}
+
+function isRateLimited(key) {
   const now = Date.now()
   const windowStart = now - 60_000
-  const recent = (requestLog.get(ip) ?? []).filter((at) => at > windowStart)
+  const recent = (requestLog.get(key) ?? []).filter((at) => at > windowStart)
   recent.push(now)
-  requestLog.set(ip, recent)
+  requestLog.set(key, recent)
   return recent.length > RATE_LIMIT_PER_MINUTE
 }
 
@@ -80,8 +111,7 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ error: 'Missing or invalid proxy access token' }))
     return
   }
-  const ip = req.socket.remoteAddress ?? 'unknown'
-  if (isRateLimited(ip)) {
+  if (isRateLimited(rateLimitKey(req))) {
     res.writeHead(429, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: 'Rate limit exceeded, slow down' }))
     return
@@ -117,8 +147,9 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`SeekerScope CoinGecko proxy listening on port ${PORT} (key ${API_KEY ? 'configured' : 'not set, public API mode'})`)
   if (ACCESS_TOKEN) {
-    console.log('Proxy access token required (x-proxy-token header).')
+    console.log('Proxy access token required (x-proxy-token header); rate limit is counted per token.')
   } else {
+    console.log(`Rate limit is counted per ${TRUST_PROXY ? 'x-forwarded-for client (TRUST_PROXY=1)' : 'socket IP'}.`)
     console.log(
       'WARNING: PROXY_ACCESS_TOKEN is not set, so anyone who can reach this proxy can use it (and your API key quota). Set PROXY_ACCESS_TOKEN before exposing it beyond your own network.',
     )

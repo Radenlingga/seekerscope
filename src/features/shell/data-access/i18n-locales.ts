@@ -8,6 +8,7 @@ import type { TranslationKey } from '@/features/shell/data-access/i18n'
 type Dict = Record<TranslationKey, string>
 
 export const vi: Dict = {
+  'amount.thousandsWarning': 'Số tiền này sẽ được thực thi là {exec}. Nếu bạn muốn nhập {plain}, hãy nhập mà không dùng dấu phân cách.',
   'connect.backpackDesc': 'Ví và sàn giao dịch trong một ứng dụng',
   'connect.choose': 'Chọn ví',
   'connect.glowDesc': 'Ví Solana đơn giản, thân thiện',
@@ -152,6 +153,7 @@ export const vi: Dict = {
 }
 
 export const zhHK: Dict = {
+  'amount.thousandsWarning': '此金額會以 {exec} 執行。如你指的是 {plain}，請輸入不含分隔符號的金額。',
   'connect.backpackDesc': '錢包與交易所合一的應用程式',
   'connect.choose': '選擇錢包',
   'connect.glowDesc': '簡單易用的 Solana 錢包',
@@ -296,6 +298,7 @@ export const zhHK: Dict = {
 }
 
 export const zhCN: Dict = {
+  'amount.thousandsWarning': '此金额会以 {exec} 执行。如果你指的是 {plain}，请输入不含分隔符的金额。',
   'connect.backpackDesc': '钱包与交易所合一的应用',
   'connect.choose': '选择钱包',
   'connect.glowDesc': '简单易用的 Solana 钱包',
@@ -440,6 +443,7 @@ export const zhCN: Dict = {
 }
 
 export const hi: Dict = {
+  'amount.thousandsWarning': 'यह राशि {exec} के रूप में निष्पादित होगी। यदि आपका मतलब {plain} है, तो राशि को बिना विभाजक के लिखें।',
   'connect.backpackDesc': 'एक ऐप में वॉलेट और एक्सचेंज',
   'connect.choose': 'वॉलेट चुनें',
   'connect.glowDesc': 'सरल, आसान Solana वॉलेट',
@@ -584,6 +588,7 @@ export const hi: Dict = {
 }
 
 export const th: Dict = {
+  'amount.thousandsWarning': 'จำนวนนี้จะดำเนินการเป็น {exec} หากคุณหมายถึง {plain} โปรดพิมพ์จำนวนโดยไม่มีตัวคั่น',
   'connect.backpackDesc': 'กระเป๋าเงินและตลาดแลกเปลี่ยนในแอปเดียว',
   'connect.choose': 'เลือกกระเป๋าเงิน',
   'connect.glowDesc': 'กระเป๋า Solana ที่เรียบง่าย ใช้งานง่าย',
@@ -728,6 +733,7 @@ export const th: Dict = {
 }
 
 export const ja: Dict = {
+  'amount.thousandsWarning': 'この金額は {exec} として実行されます。{plain} のつもりであれば、区切り文字を使わずに入力してください。',
   'connect.backpackDesc': 'ウォレットと取引所がひとつのアプリに',
   'connect.choose': 'ウォレットを選択',
   'connect.glowDesc': 'シンプルで使いやすいSolanaウォレット',

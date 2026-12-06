@@ -7,6 +7,11 @@ import { Pressable, Text, TextInput, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { TOKEN_CATALOG, type CatalogCategory } from '@/features/catalog/token-catalog'
+import {
+  formatBaseUnitsIdId,
+  parseAmountInputToBaseUnits,
+  thousandsSeparatorRisk,
+} from '@/features/core/util/parse-amount'
 import { useCatalogMarkets } from '@/features/markets/data-access/use-coingecko'
 import { formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
@@ -166,6 +171,18 @@ export function SendFeatureEntry() {
             : 'send.errorInvalidAmount'
         : undefined
   const canSend = Boolean(selected?.held) && recipientValid && amountCheck.ok && !sendTransfer.isPending
+  // Confirmation-layer mitigation (Accio re-review of v1.3.7): the
+  // parsed amount is shown formatted id-ID next to the token symbol,
+  // so the user judges the magnitude that will execute — not the raw
+  // string typed. A raw "1.000" (dot + exactly three digits) also
+  // raises a non-blocking warning, because an Indonesian reader may
+  // have meant one thousand while the parser reads one.
+  const parsedAmount = selected ? parseAmountInputToBaseUnits(amountText, selected.decimals) : undefined
+  const thousandsRisk = parsedAmount !== undefined ? thousandsSeparatorRisk(amountText) : undefined
+  const parsedAmountIdId =
+    parsedAmount !== undefined && selected
+      ? formatBaseUnitsIdId(BigInt(parsedAmount), selected.decimals)
+      : undefined
 
   function handleMax() {
     if (!selected) {
@@ -339,6 +356,18 @@ export function SendFeatureEntry() {
             value={amountText}
           />
           {amountErrorKey ? <Text className="text-xs font-semibold text-[#FF7A7A]">{t(amountErrorKey)}</Text> : null}
+          {selected && parsedAmountIdId !== undefined ? (
+            <Text className={`text-xs font-semibold ${MUTED}`}>
+              = {parsedAmountIdId} {selected.symbol}
+            </Text>
+          ) : null}
+          {selected && thousandsRisk !== undefined && parsedAmountIdId !== undefined ? (
+            <Text className="text-xs font-semibold leading-relaxed text-amber-600 dark:text-[#F5C15C]">
+              {t('amount.thousandsWarning')
+                .replace('{exec}', `${parsedAmountIdId} ${selected.symbol}`)
+                .replace('{plain}', thousandsRisk)}
+            </Text>
+          ) : null}
           {selected && selected.priceUsd !== undefined && amountCheck.ok ? (
             <Text className={`text-xs ${FAINT}`}>
               ≈ {formatUsd(Number(formatBaseUnits(amountCheck.baseUnits.toString(), selected.decimals)) * selected.priceUsd)}

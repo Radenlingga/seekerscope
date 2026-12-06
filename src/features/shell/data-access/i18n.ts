@@ -4,6 +4,7 @@ import { hi, ja, th, vi, zhCN, zhHK } from '@/features/shell/data-access/i18n-lo
 import { $language, setLanguage, type AppLanguage } from '@/features/shell/data-access/language-store'
 
 const en = {
+  'amount.thousandsWarning': 'This executes as {exec}. If you meant {plain}, type the amount without a separator.',
   'connect.backpackDesc': 'Wallet and exchange in one app',
   'connect.choose': 'Choose a wallet',
   'connect.glowDesc': 'A simple Solana wallet',
@@ -154,6 +155,7 @@ const en = {
 export type TranslationKey = keyof typeof en
 
 const id: Record<TranslationKey, string> = {
+  'amount.thousandsWarning': 'Nilai ini akan dieksekusi sebagai {exec}. Bila maksudmu {plain}, tulis jumlahnya tanpa pemisah.',
   'connect.backpackDesc': 'Wallet dan exchange dalam satu aplikasi',
   'connect.choose': 'Pilih wallet',
   'connect.glowDesc': 'Wallet Solana yang sederhana',

@@ -18,21 +18,19 @@ import {
   TransactionSendingSigner,
 } from '@solana/kit'
 import { getTransferSolInstruction } from '@solana-program/system'
-import {
-  findAssociatedTokenPda,
-  getCreateAssociatedTokenIdempotentInstruction,
-  getTransferCheckedInstruction,
-} from '@solana-program/token'
+import { findAssociatedTokenPda } from '@solana-program/token'
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { assertCanPayTransactionFee } from './assert-can-pay-transaction-fee'
+import { buildTokenTransferInstructions, selectTransferSources } from './plan-token-transfer'
 
-// Fallback rent-exempt minimum for a token account, used only when the
-// real account size cannot be read. Since v1.3.7 (finding: hardcoded
+// Fallback rent-exempt minimum for a token account, used only when no
+// account size can be read at all. Since v1.3.7 (finding: hardcoded
 // Token-2022 rent) the rent for a new recipient ATA is computed from
-// the actual size of the sender's own account for the same mint —
-// Token-2022 accounts grow with the mint's extensions, so a fixed
-// 165-byte figure underfunds the check for extended mints.
+// the account size the mint requires, observed from the sender's own
+// live accounts for the same mint — see the rent note in the SPL
+// branch below for exactly how, and for the honest limit of that
+// approach.
 const FALLBACK_TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n
 
 export interface SendTransferParams {
@@ -98,34 +96,24 @@ export async function executeWalletSendTransfer({
     }
     const tokenProgram = mintAccount.value.owner
 
-    // Sources: ALL of the sender's token accounts for this mint, largest
-    // first. The send is covered greedily across accounts in a single
-    // transaction (v1.3.7: previously only the single largest account
-    // was used, so a balance split across accounts could not be sent
-    // even when the total was enough).
+    // Sources: ALL of the sender's token accounts for this mint. The
+    // split itself is planned by the pure selectTransferSources (see
+    // plan-token-transfer.ts, where the offline checks pin its
+    // invariants): largest first, covered greedily in one transaction.
     const owned = await client.rpc
       .getTokenAccountsByOwner(account.address, { mint: mintAddress }, { encoding: 'jsonParsed' })
       .send()
-    const ownedAccounts = owned.value
-      .map((entry) => {
-        const data = (entry.account.data as ParsedTokenAccountInfo).parsed?.info?.tokenAmount?.amount
-        return { amount: typeof data === 'string' ? BigInt(data) : 0n, pubkey: entry.pubkey }
-      })
-      .filter((entry) => entry.amount > 0n)
-      .sort((a, b) => (a.amount > b.amount ? -1 : a.amount < b.amount ? 1 : 0))
-    const totalHeld = ownedAccounts.reduce((sum, entry) => sum + entry.amount, 0n)
-    if (ownedAccounts.length === 0 || totalHeld < params.amountBaseUnits) {
-      throw new Error('The connected wallet no longer holds enough of this token.')
-    }
-    const sources: { amount: bigint; pubkey: Address }[] = []
-    let remaining = params.amountBaseUnits
-    for (const entry of ownedAccounts) {
-      if (remaining <= 0n) {
-        break
+    const ownedAccounts = owned.value.map((entry) => {
+      const data = (entry.account.data as ParsedTokenAccountInfo).parsed?.info?.tokenAmount?.amount
+      return {
+        amount: typeof data === 'string' ? BigInt(data) : 0n,
+        pubkey: entry.pubkey,
+        space: typeof entry.account.space === 'bigint' ? Number(entry.account.space) : undefined,
       }
-      const take = entry.amount < remaining ? entry.amount : remaining
-      sources.push({ amount: take, pubkey: entry.pubkey })
-      remaining -= take
+    })
+    const sources = selectTransferSources(ownedAccounts, params.amountBaseUnits)
+    if (!sources) {
+      throw new Error('The connected wallet no longer holds enough of this token.')
     }
 
     const [destinationAta] = await findAssociatedTokenPda({
@@ -134,41 +122,43 @@ export async function executeWalletSendTransfer({
       tokenProgram,
     })
     const destinationAccount = await client.rpc.getAccountInfo(destinationAta, { encoding: 'base64' }).send()
-    if (!destinationAccount.value) {
-      needsAtaCreate = true
-      instructions.push(
-        getCreateAssociatedTokenIdempotentInstruction({
-          ata: destinationAta,
-          mint: mintAddress,
-          owner: params.recipient,
-          payer: transactionSigner,
-          tokenProgram,
-        }),
+    needsAtaCreate = !destinationAccount.value
+    instructions.push(
+      ...buildTokenTransferInstructions({
+        authority: transactionSigner,
+        decimals: params.decimals,
+        destinationAta,
+        mint: mintAddress,
+        needsAtaCreate,
+        recipient: params.recipient,
+        sources,
+        tokenProgram,
+      }),
+    )
+    if (needsAtaCreate) {
+      // Rent for the new ATA, derived from the account size the MINT
+      // requires: every existing account of a mint occupies exactly
+      // that size (the 165-byte base plus the TLV space of the account
+      // extensions the mint demands, e.g. for Token-2022 mints), so
+      // the largest space among the sender's live accounts for this
+      // same mint is that required size, not an arbitrary proxy.
+      // Honest limit (Accio re-review of v1.3.7): deriving the size
+      // from the mint's extension list directly would take
+      // @solana-program/token-2022, which this project does not
+      // bundle; and if all of the sender's accounts were plain
+      // non-ATA accounts, an ATA-only extension could make a fresh
+      // ATA marginally larger. The figure only feeds the pre-flight
+      // SOL check below (the creation itself charges whatever the
+      // network charges), and the constant fallback applies when no
+      // account reports a size.
+      const requiredSpace = ownedAccounts.reduce<number | undefined>(
+        (largest, entry) =>
+          entry.space !== undefined && (largest === undefined || entry.space > largest) ? entry.space : largest,
+        undefined,
       )
-      // The new ATA has the same layout as the sender's own account for
-      // this mint, so its rent-exempt minimum is computed from that
-      // account's real on-chain size instead of a hardcoded figure.
-      const sourceAccount = await client.rpc.getAccountInfo(sources[0].pubkey, { encoding: 'base64' }).send()
-      if (sourceAccount.value) {
-        ataRentLamports = await client.rpc
-          .getMinimumBalanceForRentExemption(BigInt(sourceAccount.value.space))
-          .send()
+      if (requiredSpace !== undefined) {
+        ataRentLamports = await client.rpc.getMinimumBalanceForRentExemption(BigInt(requiredSpace)).send()
       }
-    }
-    for (const source of sources) {
-      instructions.push(
-        getTransferCheckedInstruction(
-          {
-            amount: source.amount,
-            authority: transactionSigner,
-            destination: destinationAta,
-            decimals: params.decimals,
-            mint: mintAddress,
-            source: source.pubkey,
-          },
-          { programAddress: tokenProgram },
-        ),
-      )
     }
   }
 
