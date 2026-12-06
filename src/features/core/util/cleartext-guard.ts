@@ -22,7 +22,15 @@
 //     policy on every call;
 //   - installCleartextGuard() wraps the global fetch once at app
 //     startup, which also covers consumers that call fetch directly,
-//     such as the Solana RPC transports from @solana/kit.
+//     such as the Solana RPC transports from @solana/kit;
+//   - installCleartextGuard() also wraps the global WebSocket
+//     constructor with the same URL policy. `ws:` was in
+//     CLEARTEXT_SCHEMES from the start, but while only fetch was
+//     wrapped a raw `new WebSocket('ws://…')` would have bypassed
+//     this layer entirely (gap noted by Accio's verification of
+//     f339de7). Nothing in the app opens a WebSocket today; the
+//     wrap exists so the first future use is covered by default
+//     instead of silently unguarded.
 //
 // The two layers disagree on purpose in one place: this app-layer
 // guard still allows http to private LAN addresses (that is the
@@ -140,13 +148,48 @@ export function isFetchGuarded(fetchImpl: unknown): boolean {
   )
 }
 
-// Install the guard on the global fetch. Idempotent: installing twice
-// never double-wraps. Called once from the root layout at module
-// scope, before any screen (and therefore any request) exists.
+type WebSocketConstructorLike = new (...args: never[]) => object
+
+const WEBSOCKET_GUARDED_MARKER = '__seekerscopeCleartextGuardedWebSocket'
+
+// Wrap a WebSocket constructor with the same URL policy as fetch:
+// the constructor asserts the policy on its URL argument BEFORE the
+// underlying socket is created, so a blocked ws:// URL never opens a
+// connection. Allowed URLs construct the real socket untouched (all
+// arguments forwarded; the subclass inherits the implementation's
+// statics such as CONNECTING / OPEN / CLOSED).
+export function wrapWebSocketWithCleartextGuard<W extends WebSocketConstructorLike>(WebSocketImpl: W): W {
+  class GuardedWebSocket extends (WebSocketImpl as unknown as new (...args: unknown[]) => object) {
+    constructor(...args: unknown[]) {
+      const rawUrl = urlOf(args[0])
+      if (rawUrl !== undefined) {
+        assertCleartextAllowed(rawUrl)
+      }
+      super(...args)
+    }
+  }
+  Object.defineProperty(GuardedWebSocket, WEBSOCKET_GUARDED_MARKER, { value: true })
+  return GuardedWebSocket as unknown as W
+}
+
+export function isWebSocketGuarded(ctor: unknown): boolean {
+  return (
+    typeof ctor === 'function' &&
+    (ctor as unknown as Record<string, unknown>)[WEBSOCKET_GUARDED_MARKER] === true
+  )
+}
+
+// Install the guard on the global fetch and the global WebSocket
+// constructor. Idempotent: installing twice never double-wraps.
+// Called once from the root layout at module scope, before any
+// screen (and therefore any request) exists.
 export function installCleartextGuard(): void {
   const globalFetch = globalThis.fetch as FetchLike | undefined
-  if (typeof globalFetch !== 'function' || isFetchGuarded(globalFetch)) {
-    return
+  if (typeof globalFetch === 'function' && !isFetchGuarded(globalFetch)) {
+    globalThis.fetch = wrapFetchWithCleartextGuard(globalFetch) as typeof fetch
   }
-  globalThis.fetch = wrapFetchWithCleartextGuard(globalFetch) as typeof fetch
+  const globals = globalThis as unknown as { WebSocket?: unknown }
+  if (typeof globals.WebSocket === 'function' && !isWebSocketGuarded(globals.WebSocket)) {
+    globals.WebSocket = wrapWebSocketWithCleartextGuard(globals.WebSocket as WebSocketConstructorLike)
+  }
 }

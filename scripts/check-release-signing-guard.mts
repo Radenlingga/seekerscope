@@ -6,7 +6,7 @@
 // Fresh clone? Run `npm ci` first — the suite loads the plugin module
 // and needs node_modules in place.
 //
-// Accio's full verification round left two Low findings on
+// Accio's verification rounds left these findings on
 // plugins/with-release-signing.js:
 //   N2 — the fail-closed guard fired on ANY task whose name
 //        contained "release", so testReleaseUnitTest and lintRelease
@@ -15,11 +15,20 @@
 //   N3 — a relative storeFile was resolved by Gradle against
 //        android/app/ instead of the project root, and the guard's
 //        error never showed the resolved path.
-// These checks exercise the plugin's OWN exported matcher (the same
-// definition the generated Groovy guard is built from) against
-// example task names that must and must not trigger, and pin the
-// injected Groovy text for the narrowed trigger and the project-root
-// path resolution. Executing the Gradle guard itself is part of the
+//   N7 — the identity check handed keytool the store password as a
+//        plain -storepass process argument (readable via ps and
+//        /proc/<pid>/cmdline, captured in CI logs) and ran keytool
+//        with no timeout. The password now travels via
+//        -storepass:env or a 0600 -storepass:file temp file, and
+//        keytool is time-bounded.
+// These checks exercise the plugin's OWN exported matcher and
+// credential hand-off mirror against examples, and pin the injected
+// Groovy text for the narrowed trigger, the project-root path
+// resolution, the password hand-off and the timeout. Parity between
+// the JS definitions and the Groovy text is enforced HERE, by these
+// pins — the Groovy writes its own literals and is not generated
+// from the JS constants (claim correction from Accio's verification
+// of f339de7). Executing the Gradle guard itself is part of the
 // (still held) build.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -31,9 +40,12 @@ const require = createRequire(import.meta.url)
 const plugin = require('../plugins/with-release-signing.js') as {
   DEBUG_CERTIFICATE_SUBJECT: string
   FAIL_CLOSED_GUARD: string
+  KEYTOOL_TIMEOUT_SECONDS: number
   RELEASE_SIGNING_CONFIG: string
+  STOREPASS_ENV_VARIABLE: string
   isDebugCertificateIdentity: (keytoolOutput: string) => boolean
   isReleasePackagingTaskName: (name: string) => boolean
+  keytoolStorepassArgs: (source: string, tempFilePath?: string) => string[]
 }
 const { isReleasePackagingTaskName } = plugin
 
@@ -163,6 +175,57 @@ check('the generated Groovy guard verifies the keystore identity with keytool (N
   assert.ok(guard.includes('identity check failed'), 'guard fails closed when keytool cannot read the keystore')
   assert.ok(guard.includes('identity check could not run'), 'guard fails closed when keytool is missing')
   assert.ok(!guard.includes('storePassword)\' + keytoolOutput') && !guard.includes('+ keytoolOutput'), 'guard never prints keytool output (which the command keeps password-free, but belt and braces)')
+})
+
+check('storepass hand-off mirror: env source reads the variable, never an argv password (N7)', () => {
+  assert.deepEqual(plugin.keytoolStorepassArgs('env'), ['-storepass:env', 'SEEKER_RELEASE_STORE_PASSWORD'])
+  assert.equal(plugin.STOREPASS_ENV_VARIABLE, 'SEEKER_RELEASE_STORE_PASSWORD')
+})
+
+check('storepass hand-off mirror: properties source uses a temp file (N7)', () => {
+  assert.deepEqual(plugin.keytoolStorepassArgs('properties', '/build/seekerscope-keytool-storepass.tmp'), [
+    '-storepass:file',
+    '/build/seekerscope-keytool-storepass.tmp',
+  ])
+  assert.throws(() => plugin.keytoolStorepassArgs('properties'), /requires a temp file path/)
+})
+
+check('the generated Groovy guard never puts the store password on the keytool command line (N7)', () => {
+  const guard = plugin.FAIL_CLOSED_GUARD
+  assert.ok(guard.includes("'-storepass:env', 'SEEKER_RELEASE_STORE_PASSWORD'"), 'env-sourced password goes through -storepass:env')
+  assert.ok(guard.includes("'-storepass:file', storepassTempFile.absolutePath"), 'properties-sourced password goes through -storepass:file')
+  assert.ok(
+    !guard.includes("'-storepass',"),
+    'the old bare -storepass argument (password in the process list) is gone',
+  )
+  assert.ok(
+    !guard.includes("'-storepass', String.valueOf(releaseConfig.storePassword)"),
+    'the password value is never interpolated into the keytool command',
+  )
+})
+
+check('the generated Groovy guard keeps the temp storepass file owner-only and deletes it in finally (N7)', () => {
+  const guard = plugin.FAIL_CLOSED_GUARD
+  assert.ok(guard.includes('setReadable(false, false)') && guard.includes('setWritable(false, false)'), 'temp file permissions are tightened before the password is written')
+  assert.ok(guard.includes('0600'), 'guard documents the 0600 intent')
+  assert.ok(guard.includes('finally'), 'cleanup runs in a finally block')
+  assert.ok(guard.includes('storepassTempFile.delete()'), 'temp storepass file is deleted')
+  assert.ok(guard.includes('keytoolOutputFile.delete()'), 'keytool output temp file is deleted')
+})
+
+check('keytool runs under a hard timeout that fails the build closed (N7)', () => {
+  assert.ok(
+    plugin.KEYTOOL_TIMEOUT_SECONDS >= 10 && plugin.KEYTOOL_TIMEOUT_SECONDS <= 120,
+    'timeout constant is a sane bound',
+  )
+  const guard = plugin.FAIL_CLOSED_GUARD
+  assert.ok(
+    guard.includes(`def keytoolTimeoutSeconds = ${plugin.KEYTOOL_TIMEOUT_SECONDS}`),
+    'guard embeds the same timeout constant the mirror exports',
+  )
+  assert.ok(guard.includes('waitFor(keytoolTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)'), 'guard waits with the timeout')
+  assert.ok(guard.includes('destroyForcibly()'), 'guard kills a hung keytool')
+  assert.ok(guard.includes('identity check timed out'), 'timeout fails the build closed with a clear message')
 })
 
 console.log(`\n${passed} release signing guard checks passed`)

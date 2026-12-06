@@ -18,6 +18,19 @@
 # parent of android/) — never against android/app/ (finding N3). If
 # the file cannot be found, the build's error message prints the
 # resolved absolute path so the failure is easy to diagnose.
+#
+# How the passwords are handled at build time (finding N7): the
+# signing guard verifies the keystore's certificate identity with
+# keytool, but the store password is NEVER passed as a keytool
+# command-line argument (process arguments are readable via ps and
+# /proc/<pid>/cmdline and end up in CI logs). A password set here in
+# the properties file is handed over through a temporary file with
+# 0600 permissions inside the build directory (-storepass:file),
+# deleted as soon as the check finishes; a password set via the
+# SEEKER_RELEASE_STORE_PASSWORD environment variable is read by
+# keytool itself (-storepass:env). The keytool run is also bounded
+# by a 30-second timeout, so a hung keytool fails the build instead
+# of hanging it.
 storeFile=/absolute/path/to/seekerscope-release.jks
 storePassword=
 keyAlias=

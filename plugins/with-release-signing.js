@@ -31,11 +31,13 @@
 //     contained "release", which also blocked testReleaseUnitTest
 //     and lintRelease — CI jobs that never sign anything went red
 //     without a keystore. The trigger is now narrowed to packaging
-//     tasks only (see isReleasePackagingTaskName below; the same
-//     rule is generated into the Groovy guard, and the offline
+//     tasks only (see isReleasePackagingTaskName below; the Groovy
+//     guard carries the same rule as its own text, and the offline
 //     check scripts/check-release-signing-guard.mts exercises the
-//     shared definition). A full `gradle build` still fails closed,
-//     because it includes the packaging tasks — that is intended.
+//     JS matcher and pins the generated Groovy text against the
+//     same examples, so the two writings cannot drift silently).
+//     A full `gradle build` still fails closed, because it
+//     includes the packaging tasks — that is intended.
 //   - N3: a relative storeFile used to be resolved by Gradle
 //     against android/app/, while the properties file itself lives
 //     in the project root — a relative path failed with a
@@ -55,6 +57,19 @@
 //     identity. The identity predicate is mirrored in JS below
 //     (isDebugCertificateIdentity) so the offline checks can
 //     exercise the same rule the Groovy applies.
+//   - N7: the identity check used to hand keytool the store
+//     password as a plain `-storepass` process argument — process
+//     arguments are readable by any user on the machine via ps and
+//     /proc/<pid>/cmdline and are routinely captured in CI logs,
+//     and the first build with a real keystore would leak its real
+//     password there. The password now NEVER appears on the
+//     keytool command line: an env-sourced password goes through
+//     `-storepass:env` (keytool reads the variable itself), and a
+//     properties-sourced one through `-storepass:file` pointing at
+//     a 0600 temp file inside the build directory that the guard
+//     deletes in a finally block. keytool also runs under a hard
+//     timeout now (KEYTOOL_TIMEOUT_SECONDS): a hung keytool fails
+//     the build closed instead of hanging it.
 //
 // Creating the actual release keystore is a user decision and is
 // deliberately NOT part of this plugin. Until it exists, release
@@ -62,10 +77,14 @@
 // published, scripts/check-release-signing.sh must pass on the APK.
 const { withAppBuildGradle } = require('@expo/config-plugins')
 
-// The packaging-task rule, shared by the JS mirror below (which the
-// offline checks exercise) and the Groovy guard generated from these
-// same constants. A task triggers the fail-closed guard only when it
-// actually packages a release artifact:
+// The packaging-task rule exists in two writings: the JS matcher
+// below and the Groovy guard text further down, which writes its
+// own literals. Parity between the two is NOT guaranteed by code
+// generation — the offline checks exercise the JS matcher AND pin
+// the generated Groovy text against the same example task names,
+// so any drift between them fails the suite (claim correction from
+// Accio's verification of f339de7). A task triggers the fail-closed
+// guard only when it actually packages a release artifact:
 //   - the bare `assemble` / `bundle` tasks (they build every
 //     variant, release included), or
 //   - a task whose name starts with assemble / bundle / package and
@@ -78,16 +97,46 @@ const RELEASE_PACKAGING_TASK_PREFIXES = ['assemble', 'bundle', 'package']
 const RELEASE_PACKAGING_BARE_TASKS = ['assemble', 'bundle']
 const RELEASE_PACKAGING_EXCLUSIONS = ['unittest', 'androidtest', 'lint']
 
-// The signing-identity rule (finding N6), shared by the JS mirror
-// the offline checks exercise and the Groovy guard below: keytool's
-// certificate listing for the Android debug key always carries this
-// subject, in the Owner and Issuer lines, whatever the locale — the
-// guard forces an English keytool locale anyway.
+// The signing-identity rule (finding N6) likewise exists in two
+// writings — the JS predicate below and the Groovy guard text —
+// and the offline checks pin both: keytool's certificate listing
+// for the Android debug key always carries this subject, in the
+// Owner and Issuer lines, whatever the locale — the guard forces
+// an English keytool locale anyway.
 const DEBUG_CERTIFICATE_SUBJECT = 'CN=Android Debug'
 
 function isDebugCertificateIdentity(keytoolOutput) {
   return String(keytoolOutput).includes(DEBUG_CERTIFICATE_SUBJECT)
 }
+
+// The credential hand-off rule (finding N7): the store password is
+// never a keytool process argument. Which `-storepass:` modifier
+// the guard uses depends on where the password came from, mirroring
+// the precedence of the signing config itself (properties first,
+// environment second):
+//   - 'env'        → keytool reads SEEKER_RELEASE_STORE_PASSWORD
+//                    itself via -storepass:env;
+//   - 'properties' → the guard writes the password to a 0600 temp
+//                    file in the build directory and passes
+//                    -storepass:file <path>, deleting the file in
+//                    a finally block.
+// This JS mirror builds the exact argument pair so the offline
+// checks can prove no code path produces a bare '-storepass'.
+const STOREPASS_ENV_VARIABLE = 'SEEKER_RELEASE_STORE_PASSWORD'
+
+function keytoolStorepassArgs(source, tempFilePath) {
+  if (source === 'properties') {
+    if (!tempFilePath) {
+      throw new Error('keytoolStorepassArgs: the properties source requires a temp file path')
+    }
+    return ['-storepass:file', tempFilePath]
+  }
+  return ['-storepass:env', STOREPASS_ENV_VARIABLE]
+}
+
+// Hard bound on the guard's keytool run (finding N7): a hung
+// keytool must fail the build closed, never hang it.
+const KEYTOOL_TIMEOUT_SECONDS = 30
 
 function isReleasePackagingTaskName(taskName) {
   const lower = String(taskName).toLowerCase()
@@ -189,19 +238,71 @@ gradle.taskGraph.whenReady { graph ->
         // certificate — exactly the v1.3.6 condition — so verify the
         // configured keystore's certificate with keytool and refuse
         // the debug identity by name.
+        //
+        // Credential hand-off (finding N7): the store password is
+        // NEVER placed on the keytool command line — process
+        // arguments are readable by any user on the machine via ps
+        // and /proc/<pid>/cmdline and are routinely captured in CI
+        // logs. Where the password came from decides the modifier,
+        // with the same precedence as the signing config (properties
+        // first, environment second): a properties-sourced password
+        // is written to a 0600 temp file inside the build directory
+        // and passed as -storepass:file; an env-sourced one is
+        // passed as -storepass:env so keytool reads the variable
+        // itself. The temp file is deleted in a finally block, and
+        // keytool runs under a hard timeout: a hung keytool fails
+        // the build closed instead of hanging it.
         def keytoolFile = new File(System.getProperty('java.home'), 'bin/keytool')
         if (!keytoolFile.exists()) {
             throw new GradleException('SeekerScope release signing identity check could not run: keytool not found at ' + keytoolFile.absolutePath + '. Refusing to build a release whose signing identity is unverified.')
         }
-        def keytoolCommand = [keytoolFile.absolutePath, '-J-Duser.language=en', '-J-Duser.country=US', '-list', '-v', '-keystore', releaseConfig.storeFile.absolutePath, '-storepass', String.valueOf(releaseConfig.storePassword), '-alias', String.valueOf(releaseConfig.keyAlias)]
-        def keytoolProcess = new ProcessBuilder(keytoolCommand).redirectErrorStream(true).start()
-        def keytoolOutput = keytoolProcess.inputStream.getText('UTF-8')
-        keytoolProcess.waitFor()
-        if (keytoolProcess.exitValue() != 0) {
-            throw new GradleException('SeekerScope release signing identity check failed: keytool could not read the configured keystore (exit ' + keytoolProcess.exitValue() + '). Check storeFile, storePassword and keyAlias in release-signing.properties or the SEEKER_RELEASE_* environment variables. Refusing to build a release whose signing identity is unverified.')
-        }
-        if (keytoolOutput.contains('${DEBUG_CERTIFICATE_SUBJECT}')) {
-            throw new GradleException('SeekerScope release signing identity check failed: the configured keystore at ' + releaseConfig.storeFile.absolutePath + ' holds the Android DEBUG certificate (${DEBUG_CERTIFICATE_SUBJECT}). A release signed with it is the v1.3.6 condition — Play rejects it and there is no update path. Configure the real release keystore. Refusing to build.')
+        def keytoolTimeoutSeconds = ${KEYTOOL_TIMEOUT_SECONDS}
+        def guardBuildDir = new File(project.projectDir, 'build')
+        def storepassTempFile = null
+        def keytoolOutputFile = null
+        try {
+            def guardSigningProps = new Properties()
+            def guardSigningPropsFile = new File(rootProject.projectDir.parentFile, 'release-signing.properties')
+            if (guardSigningPropsFile.exists()) {
+                guardSigningPropsFile.withInputStream { guardSigningProps.load(it) }
+            }
+            def keytoolCommand = [keytoolFile.absolutePath, '-J-Duser.language=en', '-J-Duser.country=US', '-list', '-v', '-keystore', releaseConfig.storeFile.absolutePath, '-alias', String.valueOf(releaseConfig.keyAlias)]
+            if (guardSigningProps.getProperty('storePassword')) {
+                storepassTempFile = new File(guardBuildDir, 'seekerscope-keytool-storepass.tmp')
+                storepassTempFile.parentFile.mkdirs()
+                storepassTempFile.createNewFile()
+                // 0600 BEFORE the password is written: owner-only
+                // read/write, nobody else on the machine can read it.
+                storepassTempFile.setReadable(false, false)
+                storepassTempFile.setWritable(false, false)
+                storepassTempFile.setReadable(true, true)
+                storepassTempFile.setWritable(true, true)
+                storepassTempFile.setText(String.valueOf(releaseConfig.storePassword), 'UTF-8')
+                keytoolCommand += ['-storepass:file', storepassTempFile.absolutePath]
+            } else {
+                keytoolCommand += ['-storepass:env', '${STOREPASS_ENV_VARIABLE}']
+            }
+            keytoolOutputFile = new File(guardBuildDir, 'seekerscope-keytool-output.tmp')
+            keytoolOutputFile.parentFile.mkdirs()
+            def keytoolProcess = new ProcessBuilder(keytoolCommand).redirectErrorStream(true).redirectOutput(keytoolOutputFile).start()
+            if (!keytoolProcess.waitFor(keytoolTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)) {
+                keytoolProcess.destroyForcibly()
+                throw new GradleException('SeekerScope release signing identity check timed out: keytool did not finish within ' + keytoolTimeoutSeconds + ' seconds and was killed. Refusing to build a release whose signing identity is unverified.')
+            }
+            def keytoolOutput = keytoolOutputFile.getText('UTF-8')
+            if (keytoolProcess.exitValue() != 0) {
+                throw new GradleException('SeekerScope release signing identity check failed: keytool could not read the configured keystore (exit ' + keytoolProcess.exitValue() + '). Check storeFile, storePassword and keyAlias in release-signing.properties or the SEEKER_RELEASE_* environment variables. Refusing to build a release whose signing identity is unverified.')
+            }
+            if (keytoolOutput.contains('${DEBUG_CERTIFICATE_SUBJECT}')) {
+                throw new GradleException('SeekerScope release signing identity check failed: the configured keystore at ' + releaseConfig.storeFile.absolutePath + ' holds the Android DEBUG certificate (${DEBUG_CERTIFICATE_SUBJECT}). A release signed with it is the v1.3.6 condition — Play rejects it and there is no update path. Configure the real release keystore. Refusing to build.')
+            }
+        } finally {
+            if (storepassTempFile != null) {
+                storepassTempFile.delete()
+            }
+            if (keytoolOutputFile != null) {
+                keytoolOutputFile.delete()
+            }
         }
     }
 }
@@ -238,10 +339,14 @@ function withReleaseSigning(config) {
 
 module.exports = withReleaseSigning
 // Exported for scripts/check-release-signing-guard.mts: the offline
-// checks exercise the SAME matcher definition and generated guard
-// text that prebuild injects, not a copy of them.
+// checks import this module's own matcher, credential hand-off
+// mirror and timeout constant, plus the exact guard text prebuild
+// injects, and pin all of them against the same examples.
 module.exports.isReleasePackagingTaskName = isReleasePackagingTaskName
 module.exports.isDebugCertificateIdentity = isDebugCertificateIdentity
+module.exports.keytoolStorepassArgs = keytoolStorepassArgs
+module.exports.KEYTOOL_TIMEOUT_SECONDS = KEYTOOL_TIMEOUT_SECONDS
+module.exports.STOREPASS_ENV_VARIABLE = STOREPASS_ENV_VARIABLE
 module.exports.DEBUG_CERTIFICATE_SUBJECT = DEBUG_CERTIFICATE_SUBJECT
 module.exports.RELEASE_PACKAGING_TASK_PREFIXES = RELEASE_PACKAGING_TASK_PREFIXES
 module.exports.RELEASE_SIGNING_CONFIG = RELEASE_SIGNING_CONFIG

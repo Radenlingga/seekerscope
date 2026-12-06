@@ -11,10 +11,16 @@
 // base-URL validator function. The platform config now defaults
 // cleartext off (localhost / 127.0.0.1 domain-config only), and this
 // guard is the second, independent app layer: it enforces the same
-// private-only http rule over every fetch in the app. These checks
-// pin the policy predicate, the fetch wrapper (a blocked request must
-// never reach the underlying fetch), the shared local/private
-// definition with the base-URL validator, and install idempotency.
+// private-only http rule over every fetch in the app. His later
+// verification of f339de7 noted a residual gap: `ws:` was a guarded
+// scheme but only fetch was wrapped, so a raw `new WebSocket()`
+// would have bypassed the app layer — the installer now wraps the
+// WebSocket constructor with the same policy. These checks pin the
+// policy predicate, the fetch wrapper (a blocked request must never
+// reach the underlying fetch), the WebSocket wrapper (a blocked URL
+// must never construct the underlying socket), the shared
+// local/private definition with the base-URL validator, and install
+// idempotency.
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 
@@ -26,7 +32,9 @@ const {
   isCleartextPolicySatisfied,
   isFetchGuarded,
   isLocalOrPrivateHost,
+  isWebSocketGuarded,
   wrapFetchWithCleartextGuard,
+  wrapWebSocketWithCleartextGuard,
 } = await import('../src/features/core/util/cleartext-guard.ts')
 const { isLocalOrPrivateHost: validatorHostTest, validateCoingeckoBaseUrl } = await import(
   '../src/features/markets/data-access/coingecko-base-url.ts'
@@ -136,6 +144,59 @@ await check('install: wraps the global fetch once and stays idempotent', async (
     assert.equal(calls, 1)
   } finally {
     globalThis.fetch = original
+  }
+})
+
+class FakeWebSocket {
+  static constructedUrls: string[] = []
+  readonly url: string
+  constructor(url: string) {
+    FakeWebSocket.constructedUrls.push(url)
+    this.url = url
+  }
+}
+
+await check('websocket wrapper: ws to public hosts is refused before any socket is constructed', () => {
+  FakeWebSocket.constructedUrls = []
+  const Guarded = wrapWebSocketWithCleartextGuard(FakeWebSocket as never) as unknown as typeof FakeWebSocket
+  assert.equal(isWebSocketGuarded(Guarded), true)
+  assert.throws(() => new Guarded('ws://relay.example.com'), /cleartext guard/)
+  assert.throws(() => new Guarded('ws://8.8.8.8:8787'), /cleartext guard/)
+  assert.equal(FakeWebSocket.constructedUrls.length, 0)
+})
+
+await check('websocket wrapper: wss anywhere and ws to local/private hosts construct untouched', () => {
+  FakeWebSocket.constructedUrls = []
+  const Guarded = wrapWebSocketWithCleartextGuard(FakeWebSocket as never) as unknown as typeof FakeWebSocket
+  const secure = new Guarded('wss://api.mainnet-beta.solana.com')
+  assert.ok(secure instanceof FakeWebSocket)
+  const lan = new Guarded('ws://192.168.1.10:8787')
+  assert.ok(lan instanceof FakeWebSocket)
+  const loopback = new Guarded('ws://localhost:8899')
+  assert.ok(loopback instanceof FakeWebSocket)
+  assert.deepEqual(FakeWebSocket.constructedUrls, [
+    'wss://api.mainnet-beta.solana.com',
+    'ws://192.168.1.10:8787',
+    'ws://localhost:8899',
+  ])
+})
+
+await check('install: wraps the global WebSocket once and stays idempotent', () => {
+  const globals = globalThis as unknown as { WebSocket?: unknown }
+  const original = globals.WebSocket
+  try {
+    FakeWebSocket.constructedUrls = []
+    globals.WebSocket = FakeWebSocket
+    installCleartextGuard()
+    const afterFirst = globals.WebSocket
+    assert.equal(isWebSocketGuarded(afterFirst), true)
+    installCleartextGuard()
+    assert.equal(globals.WebSocket, afterFirst)
+    const GuardedGlobal = afterFirst as typeof FakeWebSocket
+    assert.throws(() => new GuardedGlobal('ws://203.0.113.9'), /cleartext guard/)
+    assert.equal(FakeWebSocket.constructedUrls.length, 0)
+  } finally {
+    globals.WebSocket = original
   }
 })
 
