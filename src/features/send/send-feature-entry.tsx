@@ -27,9 +27,11 @@ import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 
 const MUTED = 'text-neutral-500 dark:text-[#A1A1AB]'
 const FAINT = 'text-neutral-400 dark:text-[#6D6D77]'
-// One signature fee, held back on SOL sends so a send can never strand
-// the wallet below the network fee.
-const SOL_FEE_RESERVE_LAMPORTS = 5_000n
+// Reserve held back on SOL sends and by the MAX button: one base
+// signature fee (5,000 lamports) plus a safety margin, so a max send
+// never lands the wallet on exactly 0 lamports and still covers fee
+// variation between estimation and signing (v1.3.7).
+const SOL_FEE_RESERVE_LAMPORTS = 15_000n
 const SOL_MINT = 'So11111111111111111111111111111111111111112'
 
 interface SendTokenOption {

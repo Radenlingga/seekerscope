@@ -1,5 +1,7 @@
 import { isAddress } from '@solana/kit'
 
+import { normalizeAmountInput, parseAmountInputToBaseUnits } from '@/features/core/util/parse-amount'
+
 // Pure helpers for the Send form: recipient validation and amount checks.
 // Kept free of React and network code so they can be unit-checked offline
 // (see the verification notes in the v1.3.4 changelog).
@@ -29,20 +31,26 @@ export function checkSendAmount(params: {
 }): SendAmountCheck {
   const { amountText, balanceBaseUnits, decimals, isSol } = params
   const feeReserve = params.feeReserveLamports ?? 0n
-  const trimmed = amountText.trim().replace(',', '.')
-  if (trimmed === '') {
+  if (amountText.trim() === '') {
     return { ok: false, reason: 'empty' }
   }
-  if (!/^\d*(\.\d*)?$/.test(trimmed) || trimmed === '.') {
+  // Amount parsing goes through the one shared parser (also used by
+  // Swap): thousands-grouped comma input such as "1,000" is refused as
+  // invalid instead of being silently read as 1 (v1.3.7, finding B1).
+  const parsed = parseAmountInputToBaseUnits(amountText, decimals)
+  if (parsed === undefined) {
+    // A zero amount also lands here (the shared parser refuses zero);
+    // tell it apart so the form can show the right message.
+    const normalized = normalizeAmountInput(amountText)
+    if (normalized !== undefined) {
+      const [wholePart, fractionPart = ''] = normalized.split('.')
+      if (fractionPart.length <= decimals && /^0*$/.test(wholePart) && /^0*$/.test(fractionPart)) {
+        return { ok: false, reason: 'zero' }
+      }
+    }
     return { ok: false, reason: 'invalid' }
   }
-  const [wholePart, fractionPart = ''] = trimmed.split('.')
-  if (fractionPart.length > decimals) {
-    return { ok: false, reason: 'invalid' }
-  }
-  const paddedFraction = fractionPart.padEnd(decimals, '0')
-  const combined = `${wholePart === '' ? '0' : wholePart}${paddedFraction}`.replace(/^0+(?=\d)/, '')
-  const baseUnits = BigInt(combined === '' ? '0' : combined)
+  const baseUnits = BigInt(parsed)
   if (baseUnits === 0n) {
     return { ok: false, reason: 'zero' }
   }

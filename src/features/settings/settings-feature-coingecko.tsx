@@ -5,28 +5,45 @@ import { useState } from 'react'
 import { Text, TextInput, View } from 'react-native'
 
 import {
+  $coingeckoProxyToken,
   DEFAULT_COINGECKO_BASE_URL,
   resetCoingeckoBaseUrl,
   setCoingeckoBaseUrl,
+  setCoingeckoProxyToken,
 } from '@/features/markets/data-access/coingecko-store'
 import { useCoingeckoBaseUrl } from '@/features/markets/data-access/use-coingecko'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
+import { useStore } from '@nanostores/react'
 
 export function SettingsFeatureCoingecko() {
   const { tintColor } = useTheme()
   const baseUrl = useCoingeckoBaseUrl()
+  const proxyToken = useStore($coingeckoProxyToken)
   const [draft, setDraft] = useState(baseUrl)
+  const [tokenDraft, setTokenDraft] = useState(proxyToken)
   const [saved, setSaved] = useState(false)
+  const [rejected, setRejected] = useState(false)
 
   function handleSave() {
-    setCoingeckoBaseUrl(draft)
+    const accepted = setCoingeckoBaseUrl(draft)
+    if (!accepted) {
+      // Invalid base URL: the previous source stays in place and the
+      // typed value is not stored (v1.3.7, finding B3).
+      setRejected(true)
+      setSaved(false)
+      return
+    }
+    setCoingeckoProxyToken(tokenDraft)
+    setRejected(false)
     setSaved(true)
   }
 
   function handleReset() {
     resetCoingeckoBaseUrl()
     setDraft(DEFAULT_COINGECKO_BASE_URL)
+    setTokenDraft('')
+    setRejected(false)
     setSaved(true)
   }
 
@@ -40,7 +57,8 @@ export function SettingsFeatureCoingecko() {
         <Card.Description className="leading-relaxed">
           The app never carries a CoinGecko API key. By default it reads the public CoinGecko API, which needs no key
           but is rate limited. To use an Analyst plan, run the small proxy from this project on a machine you control
-          and enter its base URL here; the key stays on that machine.
+          and enter its base URL here; the key stays on that machine. Custom URLs must use HTTPS, except local or
+          private-network addresses.
         </Card.Description>
         <Text className="text-sm text-neutral-500 dark:text-neutral-400">Current: {baseUrl}</Text>
         <TextInput
@@ -50,10 +68,27 @@ export function SettingsFeatureCoingecko() {
           onChangeText={(value) => {
             setDraft(value)
             setSaved(false)
+            setRejected(false)
           }}
           placeholder={DEFAULT_COINGECKO_BASE_URL}
           placeholderTextColor="#9CA3AF"
           value={draft}
+        />
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+          Proxy access token (only when your proxy sets PROXY_ACCESS_TOKEN)
+        </Text>
+        <TextInput
+          autoCapitalize="none"
+          autoCorrect={false}
+          className="rounded-xl border border-neutral-300 px-3 py-3 text-base text-neutral-900 dark:border-neutral-700 dark:text-white"
+          onChangeText={(value) => {
+            setTokenDraft(value)
+            setSaved(false)
+          }}
+          placeholder="Optional"
+          placeholderTextColor="#9CA3AF"
+          secureTextEntry
+          value={tokenDraft}
         />
         <View className="flex-row gap-3">
           <Button className="flex-1" onPress={handleSave} variant="primary">
@@ -63,6 +98,12 @@ export function SettingsFeatureCoingecko() {
             <Button.Label>Use public API</Button.Label>
           </Button>
         </View>
+        {rejected ? (
+          <Text className="text-sm font-semibold text-[#FF7A7A]">
+            That URL was not accepted, so your previous data source is still in use. Custom proxy URLs must use
+            HTTPS, except local or private-network addresses.
+          </Text>
+        ) : null}
         {saved ? (
           <Text className="text-sm text-neutral-500 dark:text-neutral-400">Saved. Prices will reload from the new source.</Text>
         ) : null}

@@ -26,9 +26,14 @@ import {
 
 import type { SolanaClient } from '@/features/cluster/data-access/create-solana-client'
 import { assertCanPayTransactionFee } from './assert-can-pay-transaction-fee'
-// Rent-exempt minimum for one token account, paid by the sender when the
-// recipient does not have an associated token account yet.
-const TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n
+
+// Fallback rent-exempt minimum for a token account, used only when the
+// real account size cannot be read. Since v1.3.7 (finding: hardcoded
+// Token-2022 rent) the rent for a new recipient ATA is computed from
+// the actual size of the sender's own account for the same mint —
+// Token-2022 accounts grow with the mint's extensions, so a fixed
+// 165-byte figure underfunds the check for extended mints.
+const FALLBACK_TOKEN_ACCOUNT_RENT_LAMPORTS = 2_039_280n
 
 export interface SendTransferParams {
   // Base units of the token to send (lamports when sending SOL).
@@ -72,6 +77,7 @@ export async function executeWalletSendTransfer({
 
   const instructions: Instruction[] = []
   let needsAtaCreate = false
+  let ataRentLamports = FALLBACK_TOKEN_ACCOUNT_RENT_LAMPORTS
 
   if (params.mint === null) {
     instructions.push(
@@ -92,24 +98,34 @@ export async function executeWalletSendTransfer({
     }
     const tokenProgram = mintAccount.value.owner
 
-    // Source: the sender's own token account holding the most of this
-    // mint, read live with its pubkey (the portfolio hook aggregates
-    // balances per mint and does not keep account addresses).
+    // Sources: ALL of the sender's token accounts for this mint, largest
+    // first. The send is covered greedily across accounts in a single
+    // transaction (v1.3.7: previously only the single largest account
+    // was used, so a balance split across accounts could not be sent
+    // even when the total was enough).
     const owned = await client.rpc
       .getTokenAccountsByOwner(account.address, { mint: mintAddress }, { encoding: 'jsonParsed' })
       .send()
-    let source: Address | undefined
-    let sourceAmount = -1n
-    for (const entry of owned.value) {
-      const data = (entry.account.data as ParsedTokenAccountInfo).parsed?.info?.tokenAmount?.amount
-      const amount = typeof data === 'string' ? BigInt(data) : 0n
-      if (amount > sourceAmount) {
-        sourceAmount = amount
-        source = entry.pubkey
-      }
-    }
-    if (!source || sourceAmount < params.amountBaseUnits) {
+    const ownedAccounts = owned.value
+      .map((entry) => {
+        const data = (entry.account.data as ParsedTokenAccountInfo).parsed?.info?.tokenAmount?.amount
+        return { amount: typeof data === 'string' ? BigInt(data) : 0n, pubkey: entry.pubkey }
+      })
+      .filter((entry) => entry.amount > 0n)
+      .sort((a, b) => (a.amount > b.amount ? -1 : a.amount < b.amount ? 1 : 0))
+    const totalHeld = ownedAccounts.reduce((sum, entry) => sum + entry.amount, 0n)
+    if (ownedAccounts.length === 0 || totalHeld < params.amountBaseUnits) {
       throw new Error('The connected wallet no longer holds enough of this token.')
+    }
+    const sources: { amount: bigint; pubkey: Address }[] = []
+    let remaining = params.amountBaseUnits
+    for (const entry of ownedAccounts) {
+      if (remaining <= 0n) {
+        break
+      }
+      const take = entry.amount < remaining ? entry.amount : remaining
+      sources.push({ amount: take, pubkey: entry.pubkey })
+      remaining -= take
     }
 
     const [destinationAta] = await findAssociatedTokenPda({
@@ -129,20 +145,31 @@ export async function executeWalletSendTransfer({
           tokenProgram,
         }),
       )
+      // The new ATA has the same layout as the sender's own account for
+      // this mint, so its rent-exempt minimum is computed from that
+      // account's real on-chain size instead of a hardcoded figure.
+      const sourceAccount = await client.rpc.getAccountInfo(sources[0].pubkey, { encoding: 'base64' }).send()
+      if (sourceAccount.value) {
+        ataRentLamports = await client.rpc
+          .getMinimumBalanceForRentExemption(BigInt(sourceAccount.value.space))
+          .send()
+      }
     }
-    instructions.push(
-      getTransferCheckedInstruction(
-        {
-          amount: params.amountBaseUnits,
-          authority: transactionSigner,
-          destination: destinationAta,
-          decimals: params.decimals,
-          mint: mintAddress,
-          source,
-        },
-        { programAddress: tokenProgram },
-      ),
-    )
+    for (const source of sources) {
+      instructions.push(
+        getTransferCheckedInstruction(
+          {
+            amount: source.amount,
+            authority: transactionSigner,
+            destination: destinationAta,
+            decimals: params.decimals,
+            mint: mintAddress,
+            source: source.pubkey,
+          },
+          { programAddress: tokenProgram },
+        ),
+      )
+    }
   }
 
   const baseMessage = pipe(
@@ -164,16 +191,20 @@ export async function executeWalletSendTransfer({
       .send(),
   ])
 
+  // A null fee estimate cancels the send outright (v1.3.7): previously
+  // the sufficiency check was wrapped in `if (fee !== null)` and was
+  // silently skipped in exactly the case where the fee was unknown.
+  if (fee === null) {
+    throw new Error('The network fee could not be estimated for this transfer, so the send was cancelled. Please try again.')
+  }
   assertCanPayTransactionFee({ balance, fee })
-  if (fee !== null) {
-    const totalSolNeeded = fee + (needsAtaCreate ? TOKEN_ACCOUNT_RENT_LAMPORTS : 0n) + (params.mint === null ? params.amountBaseUnits : 0n)
-    if (balance < totalSolNeeded) {
-      throw new Error(
-        params.mint === null
-          ? 'Not enough SOL to cover the amount plus the network fee.'
-          : 'Not enough SOL to cover the network fee and the new token account rent for the recipient.',
-      )
-    }
+  const totalSolNeeded = fee + (needsAtaCreate ? ataRentLamports : 0n) + (params.mint === null ? params.amountBaseUnits : 0n)
+  if (balance < totalSolNeeded) {
+    throw new Error(
+      params.mint === null
+        ? 'Not enough SOL to cover the amount plus the network fee.'
+        : 'Not enough SOL to cover the network fee and the new token account rent for the recipient.',
+    )
   }
 
   const signatureBytes = await signAndSendTransactionMessageWithSigners(message)

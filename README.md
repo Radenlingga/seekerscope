@@ -35,14 +35,14 @@ CoinGecko is the market data core of the app. Every price shown carries a "Price
 - The Crypto catalog table and the Send screen's token picker share one verified catalog (50 tokens: 30 Solana crypto tokens, 18 xStocks, 2 Solana-mint commodities). Every mint in it was verified on the token's own CoinGecko page (`platforms.solana` plus live price); prices and logos for the whole catalog come from the single `/coins/markets` request above, never from dozens of per-token calls. The catalog is audited against that same request: a token whose price, 24h change or 24h volume comes back empty is removed, which is why the abrdn platinum and palladium xStocks (PPLTX and PALLX, whose 24h change and volume CoinGecko does not serve) are no longer in the catalog.
 - Every network request in the app (CoinGecko, GeckoTerminal, Jupiter) carries a 10-second timeout, and data queries retry at most twice with a pause, so a slow connection can never pile up hanging requests and freeze the interface.
 
-The API key never ships in the app. The app stores only a base URL (Settings > CoinGecko). The default is the public CoinGecko API, which needs no key and is rate limited. For Analyst plan rates, run the included proxy on a machine you control; it injects the key server-side:
+The API key never ships in the app. The app stores only a base URL (Settings > CoinGecko), and the URL is validated before it is saved: the official CoinGecko hosts are always allowed, any other host must use HTTPS except local or private-network addresses, and an invalid URL is rejected without replacing the previous source. The default is the public CoinGecko API, which needs no key and is rate limited. For Analyst plan rates, run the included proxy on a machine you control; it injects the key server-side:
 
 ```bash
 cp .env.example .env   # fill in COINGECKO_API_KEY
 node proxy/server.mjs  # listens on PORT, default 8787
 ```
 
-Then set the app base URL to `http://<that-machine>:8787` in Settings > CoinGecko.
+Then set the app base URL to `http://<that-machine>:8787` in Settings > CoinGecko. If the proxy runs with `PROXY_ACCESS_TOKEN` set, enter the same token in the proxy token field on that settings screen; the proxy also rate limits per IP and caches identical GET responses for 30 seconds.
 
 ## How Solana Mobile is used
 

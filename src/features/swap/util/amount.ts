@@ -1,18 +1,11 @@
+import { parseAmountInputToBaseUnits } from '@/features/core/util/parse-amount'
+
+// Swap amount parsing delegates to the one shared parser in
+// features/core/util/parse-amount (also used by Send), so the two money
+// paths can never drift apart again. See that file for the
+// refuse-don't-guess policy on comma input (v1.3.7, finding B1).
 export function parseAmountToBaseUnits(text: string, decimals: number): string | undefined {
-  const trimmed = text.trim().replace(',', '.')
-  if (!/^\d*(\.\d*)?$/.test(trimmed) || trimmed === '' || trimmed === '.') {
-    return undefined
-  }
-  const [wholePart, fractionPart = ''] = trimmed.split('.')
-  if (fractionPart.length > decimals) {
-    return undefined
-  }
-  const paddedFraction = fractionPart.padEnd(decimals, '0')
-  const combined = `${wholePart === '' ? '0' : wholePart}${paddedFraction}`.replace(/^0+(?=\d)/, '')
-  if (combined === '0') {
-    return undefined
-  }
-  return combined
+  return parseAmountInputToBaseUnits(text, decimals)
 }
 
 export function formatBaseUnits(amount: string, decimals: number, maximumFractionDigits = 6): string {

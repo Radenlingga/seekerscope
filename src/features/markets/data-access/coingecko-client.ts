@@ -4,6 +4,7 @@
 // never ships inside the app. See proxy/server.mjs and the README.
 
 import { TOKEN_CATALOG, catalogByMint } from '@/features/catalog/token-catalog'
+import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
 
 export interface SimplePrice {
   usd: number
@@ -78,8 +79,14 @@ export async function fetchWithTimeout(
 }
 
 async function getJson(baseUrl: string, path: string): Promise<unknown> {
+  // When the user configured a proxy access token (Settings > CoinGecko),
+  // send it so a token-protected self-hosted proxy accepts the request.
+  const proxyToken = getActiveCoingeckoProxyToken()
   const response = await fetchWithTimeout(`${baseUrl}${path}`, {
-    headers: { accept: 'application/json' },
+    headers: {
+      accept: 'application/json',
+      ...(proxyToken ? { 'x-proxy-token': proxyToken } : {}),
+    },
   })
   if (!response.ok) {
     throw new Error(`CoinGecko request failed with status ${response.status} for ${path}`)

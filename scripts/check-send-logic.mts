@@ -2,13 +2,14 @@
 //   node scripts/check-send-logic.mts
 // Exits non-zero on the first failed assertion.
 import assert from 'node:assert/strict'
+import { register } from 'node:module'
 
-import { formatBaseUnits, parseAmountToBaseUnits } from '../src/features/swap/util/amount.ts'
-import {
-  checkSendAmount,
-  isValidRecipient,
-  maxSendableBaseUnits,
-} from '../src/features/wallet/util/send-validation.ts'
+register(new URL('./alias-hooks.mjs', import.meta.url))
+
+const { formatBaseUnits, parseAmountToBaseUnits } = await import('../src/features/swap/util/amount.ts')
+const { checkSendAmount, isValidRecipient, maxSendableBaseUnits } = await import(
+  '../src/features/wallet/util/send-validation.ts'
+)
 
 let passed = 0
 function check(name: string, fn: () => void) {
