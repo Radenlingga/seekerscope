@@ -6,6 +6,7 @@ import { $language, setLanguage, type AppLanguage } from '@/features/shell/data-
 const en = {
   'amount.thousandsWarning': 'This executes as {exec}. If you meant {plain}, type the amount without a separator.',
   'connect.backpackDesc': 'Wallet and exchange in one app',
+  'connect.button': 'Connect wallet',
   'connect.choose': 'Choose a wallet',
   'connect.glowDesc': 'A simple Solana wallet',
   'connect.other': 'Other wallet',
@@ -13,6 +14,7 @@ const en = {
   'connect.phantomDesc': 'The friendly Solana wallet',
   'connect.seedVaultDesc': 'Built into Seeker, made with Solflare',
   'connect.solflareDesc': 'Non-custodial Solana wallet',
+  'connect.supported': 'Supported wallets',
   'connect.subtitle': 'Pick a Solana wallet already on your phone to continue — no import, no new wallet creation.',
   'connect.title': 'Connect another wallet',
   'feedback.connectCanceled': 'Wallet connection canceled',
@@ -190,6 +192,7 @@ export type TranslationKey = keyof typeof en
 const id: Record<TranslationKey, string> = {
   'amount.thousandsWarning': 'Nilai ini akan dieksekusi sebagai {exec}. Bila maksudmu {plain}, tulis jumlahnya tanpa pemisah.',
   'connect.backpackDesc': 'Wallet dan exchange dalam satu aplikasi',
+  'connect.button': 'Hubungkan wallet',
   'connect.choose': 'Pilih wallet',
   'connect.glowDesc': 'Wallet Solana yang sederhana',
   'connect.other': 'Wallet lain',
@@ -197,6 +200,7 @@ const id: Record<TranslationKey, string> = {
   'connect.phantomDesc': 'Wallet Solana yang ramah',
   'connect.seedVaultDesc': 'Bawaan Seeker, dibuat bersama Solflare',
   'connect.solflareDesc': 'Wallet Solana non-kustodian',
+  'connect.supported': 'Wallet yang didukung',
   'connect.subtitle': 'Pilih wallet Solana yang sudah ada di HP kamu untuk melanjutkan — tanpa import, tanpa buat wallet baru.',
   'connect.title': 'Hubungkan wallet lain',
   'feedback.connectCanceled': 'Koneksi wallet dibatalkan',
