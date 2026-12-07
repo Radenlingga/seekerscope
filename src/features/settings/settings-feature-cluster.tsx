@@ -31,7 +31,7 @@ export function SettingsFeatureCluster() {
             <Ionicons color={tintColor} name="server-outline" size={22} />
             <Card.Title className="text-xl font-bold">Cluster</Card.Title>
           </View>
-          <Card.Description className="leading-relaxed">RPC and wallet authorization target.</Card.Description>
+          <Card.Description className="leading-relaxed">{t('settings.clusterDesc')}</Card.Description>
         </Card.Body>
         <AppClusterSwitcher
           onSelectCluster={(clusterId) => {
@@ -47,11 +47,11 @@ export function SettingsFeatureCluster() {
           <Card.Body className="gap-1">
             <View className="flex-row items-center gap-2">
               <Ionicons color={tintColor} name="link-outline" size={22} />
-              <Card.Title className="text-xl font-bold">{selectedCluster.label} URL</Card.Title>
+              <Card.Title className="text-xl font-bold">
+                {t('settings.urlTitle').replace('{label}', selectedCluster.label)}
+              </Card.Title>
             </View>
-            <Card.Description className="leading-relaxed">
-              Leave the URL empty to keep this cluster visible but disabled.
-            </Card.Description>
+            <Card.Description className="leading-relaxed">{t('settings.clusterEmptyUrlHint')}</Card.Description>
           </Card.Body>
           <Input
             autoCapitalize="none"
@@ -92,13 +92,13 @@ export function SettingsFeatureCluster() {
                     delete next[selectedCluster.id]
                     return next
                   })
-                  setStatus(`${selectedCluster.label} URL updated.`)
+                  setStatus(t('settings.clusterUrlUpdated').replace('{label}', selectedCluster.label))
                 } catch (error) {
-                  setStatus(error instanceof Error ? error.message : 'Unable to update cluster URL.')
+                  setStatus(error instanceof Error ? error.message : t('settings.clusterUrlUpdateFailed'))
                 }
               }}
             >
-              Update URL
+              {t('settings.updateUrl')}
             </Button>
             <Button
               variant="ghost"
@@ -106,10 +106,10 @@ export function SettingsFeatureCluster() {
                 resetClusters()
                 setDraftUrls({})
                 setRejected(false)
-                setStatus('Cluster settings reset to default.')
+                setStatus(t('settings.clusterResetDone'))
               }}
             >
-              Reset to Default
+              {t('settings.resetToDefault')}
             </Button>
           </View>
         </Card>

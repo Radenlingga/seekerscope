@@ -7,6 +7,7 @@ import { cn } from 'heroui-native/utils'
 import { Pressable, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 
 export function AppClusterSwitcher({
   onSelectCluster,
@@ -16,6 +17,7 @@ export function AppClusterSwitcher({
   selectedClusterId?: SolanaClusterId
 }) {
   const { cluster: activeCluster, clusters, setCluster } = useAppCluster()
+  const { t } = useLanguage()
   const selectedId = selectedClusterId ?? activeCluster.id
 
   return (
@@ -54,7 +56,7 @@ export function AppClusterSwitcher({
                 </Label>
                 {isActive ? <Ionicons color="#22C55E" name="checkmark-circle" size={16} /> : null}
               </View>
-              <Description>{cluster.url || 'No RPC URL configured.'}</Description>
+              <Description>{cluster.url || t('settings.noRpcUrl')}</Description>
             </View>
             <ClusterStatusChip isActive={isActive} isEnabled={cluster.isEnabled} />
           </Pressable>
@@ -65,10 +67,11 @@ export function AppClusterSwitcher({
 }
 
 function ClusterStatusChip({ isActive, isEnabled }: { isActive: boolean; isEnabled: boolean }) {
+  const { t } = useLanguage()
   if (isActive) {
     return (
       <Chip color="success" size="sm" variant="soft">
-        Active
+        {t('settings.active')}
       </Chip>
     )
   }
@@ -76,14 +79,14 @@ function ClusterStatusChip({ isActive, isEnabled }: { isActive: boolean; isEnabl
   if (isEnabled) {
     return (
       <Chip color="default" size="sm" variant="soft">
-        Ready
+        {t('settings.ready')}
       </Chip>
     )
   }
 
   return (
     <Chip color="warning" size="sm" variant="soft">
-      Disabled
+      {t('settings.disabled')}
     </Chip>
   )
 }

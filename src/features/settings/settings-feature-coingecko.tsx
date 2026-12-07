@@ -72,15 +72,12 @@ export function SettingsFeatureCoingecko() {
       <Card className="gap-2 p-5">
         <View className="flex-row items-center gap-2">
           <Ionicons color={tintColor} name="analytics-outline" size={22} />
-          <Card.Title className="flex-1 text-xl font-bold">CoinGecko data source</Card.Title>
+          <Card.Title className="flex-1 text-xl font-bold">{t('settings.coingeckoTitle')}</Card.Title>
         </View>
-        <Card.Description className="leading-relaxed">
-          The app never carries a CoinGecko API key. By default it reads the public CoinGecko API, which needs no key
-          but is rate limited. To use an Analyst plan, run the small proxy from this project on a machine you control
-          and enter its base URL here; the key stays on that machine. Custom URLs must use HTTPS, except local or
-          private-network addresses.
-        </Card.Description>
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">Current: {baseUrl}</Text>
+        <Card.Description className="leading-relaxed">{t('settings.coingeckoAbout')}</Card.Description>
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+          {t('settings.currentBaseUrl').replace('{url}', baseUrl)}
+        </Text>
         <TextInput
           autoCapitalize="none"
           autoCorrect={false}
@@ -95,9 +92,7 @@ export function SettingsFeatureCoingecko() {
           placeholderTextColor="#9CA3AF"
           value={draft}
         />
-        <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-          Proxy access token (only when your proxy sets PROXY_ACCESS_TOKEN)
-        </Text>
+        <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('settings.proxyTokenLabel')}</Text>
         <TextInput
           autoCapitalize="none"
           autoCorrect={false}
@@ -108,32 +103,27 @@ export function SettingsFeatureCoingecko() {
             setSaved(false)
             setTokenSaveFailed(false)
           }}
-          placeholder="Optional"
+          placeholder={t('settings.optional')}
           placeholderTextColor="#9CA3AF"
           secureTextEntry
           value={tokenDraft}
         />
         <View className="flex-row gap-3">
           <Button className="flex-1" onPress={handleSave} variant="primary">
-            <Button.Label>Save</Button.Label>
+            <Button.Label>{t('settings.save')}</Button.Label>
           </Button>
           <Button className="flex-1" onPress={handleReset} variant="outline">
-            <Button.Label>Use public API</Button.Label>
+            <Button.Label>{t('settings.usePublicApi')}</Button.Label>
           </Button>
         </View>
         {rejected ? (
-          <Text className="text-sm font-semibold text-[#FF7A7A]">
-            That URL was not accepted, so your previous data source is still in use. Custom proxy URLs must use HTTPS,
-            except local or private-network addresses.
-          </Text>
+          <Text className="text-sm font-semibold text-[#FF7A7A]">{t('settings.baseUrlRejected')}</Text>
         ) : null}
         {tokenSaveFailed ? (
           <Text className="text-sm font-semibold text-[#FF7A7A]">{t('settings.proxyTokenSaveFailed')}</Text>
         ) : null}
         {saved ? (
-          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
-            Saved. Prices will reload from the new source.
-          </Text>
+          <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('settings.savedReload')}</Text>
         ) : null}
       </Card>
     </ShellUiPage>

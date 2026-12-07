@@ -5,6 +5,7 @@ import { Select } from 'heroui-native/select'
 import { View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 
 const CLUSTER_SETTINGS_VALUE = 'cluster-settings'
 const SETTINGS_CLUSTER_HREF = '/settings/cluster' as Href
@@ -17,6 +18,7 @@ export function ClusterUiSelect({
   triggerClassName?: string
 }) {
   const { cluster: activeCluster, clusters, setCluster } = useAppCluster()
+  const { t } = useLanguage()
   const router = useRouter()
 
   return (
@@ -39,7 +41,7 @@ export function ClusterUiSelect({
       value={{ label: activeCluster.label, value: activeCluster.id }}
     >
       <Select.Trigger className={triggerClassName}>
-        <Select.Value placeholder="Select cluster" />
+        <Select.Value placeholder={t('settings.selectCluster')} />
       </Select.Trigger>
       <Select.Portal>
         <Select.Overlay />
@@ -59,10 +61,10 @@ export function ClusterUiSelect({
               </View>
             </Select.Item>
           ))}
-          <Select.Item label="Cluster settings" value={CLUSTER_SETTINGS_VALUE}>
+          <Select.Item label={t('settings.clusterSettings')} value={CLUSTER_SETTINGS_VALUE}>
             <View className="flex-1 gap-1">
               <Select.ItemLabel />
-              <Select.ItemDescription>Manage clusters in Settings</Select.ItemDescription>
+              <Select.ItemDescription>{t('settings.manageClusters')}</Select.ItemDescription>
             </View>
           </Select.Item>
         </Select.Content>

@@ -97,4 +97,86 @@ check('the header language button is untouched', () => {
   assert.ok(connectedSource.includes('setLanguageOpen'), 'the inline language picker still wires up')
 })
 
+check('the Settings detail screens carry no hardcoded prose left (sweep completion of N55)', () => {
+  const clusterSource = readFileSync(
+    new URL('../src/features/settings/settings-feature-cluster.tsx', import.meta.url),
+    'utf8',
+  )
+  const coingeckoSource = readFileSync(
+    new URL('../src/features/settings/settings-feature-coingecko.tsx', import.meta.url),
+    'utf8',
+  )
+  const selectSource = readFileSync(
+    new URL('../src/features/cluster/ui/cluster-ui-select.tsx', import.meta.url),
+    'utf8',
+  )
+  const switcherSource = readFileSync(
+    new URL('../src/features/core/ui/app-cluster-switcher.tsx', import.meta.url),
+    'utf8',
+  )
+  for (const literal of [
+    'Leave the URL empty',
+    'Update URL',
+    'Reset to Default',
+    'URL updated.',
+    'Cluster settings reset',
+    'RPC and wallet authorization target.',
+  ]) {
+    assert.ok(!clusterSource.includes(literal), `cluster settings: '${literal}' is gone`)
+  }
+  for (const literal of [
+    'CoinGecko data source',
+    'The app never carries',
+    'Current: ',
+    'Proxy access token (only',
+    'placeholder="Optional"',
+    '>Save<',
+    'Use public API',
+    'That URL was not accepted',
+    'Saved. Prices will reload',
+  ]) {
+    assert.ok(!coingeckoSource.includes(literal), `coingecko settings: '${literal}' is gone`)
+  }
+  assert.ok(!selectSource.includes('Select cluster'), 'the cluster select placeholder is localized')
+  assert.ok(!selectSource.includes('Manage clusters in Settings'), 'the cluster select description is localized')
+  assert.ok(!switcherSource.includes('No RPC URL configured.'), 'the switcher empty-URL note is localized')
+  assert.ok(
+    !switcherSource.includes('>Active<') && !switcherSource.includes('>Ready<'),
+    'the status chips are localized',
+  )
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  for (const key of [
+    'settings.active',
+    'settings.baseUrlRejected',
+    'settings.clusterEmptyUrlHint',
+    'settings.clusterResetDone',
+    'settings.clusterSettings',
+    'settings.clusterUrlUpdateFailed',
+    'settings.clusterUrlUpdated',
+    'settings.coingeckoAbout',
+    'settings.coingeckoTitle',
+    'settings.currentBaseUrl',
+    'settings.disabled',
+    'settings.manageClusters',
+    'settings.noRpcUrl',
+    'settings.optional',
+    'settings.proxyTokenLabel',
+    'settings.ready',
+    'settings.resetToDefault',
+    'settings.save',
+    'settings.savedReload',
+    'settings.selectCluster',
+    'settings.updateUrl',
+    'settings.urlTitle',
+    'settings.usePublicApi',
+  ]) {
+    assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+    assert.equal((localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 6, `the six locales carry ${key}`)
+  }
+})
+
 console.log(`\n${passed} settings entry checks passed`)
