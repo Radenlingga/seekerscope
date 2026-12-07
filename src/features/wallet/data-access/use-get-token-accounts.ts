@@ -3,6 +3,7 @@ import { address } from '@solana/kit'
 import { useQuery } from '@tanstack/react-query'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { sanitizeDecimals } from '@/features/wallet/util/sanitize-decimals'
 
 const TOKEN_PROGRAM_ID = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA')
 const TOKEN_2022_PROGRAM_ID = address('TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb')
@@ -37,7 +38,7 @@ function parseHoldings(value: unknown): TokenHolding[] {
     const uiAmount = info?.tokenAmount?.uiAmount
     const decimals = info?.tokenAmount?.decimals
     if (typeof mint === 'string' && typeof uiAmount === 'number' && uiAmount > 0) {
-      holdings.push({ amount: uiAmount, decimals: typeof decimals === 'number' ? decimals : 0, mint })
+      holdings.push({ amount: uiAmount, decimals: sanitizeDecimals(decimals), mint })
     }
   }
   return holdings
