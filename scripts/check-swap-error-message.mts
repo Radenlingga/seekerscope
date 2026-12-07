@@ -214,4 +214,56 @@ check('every amount-change path clears the previous outcome (N30)', () => {
   assert.ok(!onMaxBody.includes('setAmountText('), 'MAX no longer sets the text directly')
 })
 
+check('the outcome banners speak through the dictionaries, not hardcoded English (finding N55)', () => {
+  assert.ok(swapSource.includes("title={t('swap.failedTitle')}"), 'the failure banner title is a key')
+  assert.ok(swapSource.includes("title={t('swap.sentTitle')}"), 'the sent banner title is a key')
+  assert.ok(
+    swapSource.includes("t('swap.sentDesc').replace('{sig}', ellipsify(result.signature, 10))"),
+    'the sent banner description renders through the dictionary with its signature placeholder filled',
+  )
+  assert.ok(swapSource.includes("title={t('swap.highImpactTitle')}"), 'the price-impact banner title is a key')
+  assert.ok(swapSource.includes("description={t('swap.highImpactDesc')}"), 'the price-impact description is a key')
+  for (const literal of [
+    'title="Swap failed"',
+    'title="Swap sent"',
+    'title="High price impact"',
+    'The swap is submitted',
+  ]) {
+    assert.ok(!swapSource.includes(literal), `the hardcoded ${literal} is gone`)
+  }
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  for (const key of [
+    'swap.failedTitle',
+    'swap.sentTitle',
+    'swap.sentDesc',
+    'swap.highImpactTitle',
+    'swap.highImpactDesc',
+  ]) {
+    assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+    assert.equal(
+      (localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length,
+      6,
+      `the six locale dictionaries carry ${key}`,
+    )
+    const values = [...(i18nSource + localesSource).matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map(
+      (m) => m[1],
+    )
+    assert.equal(values.length, 8, `one ${key} sentence per dictionary`)
+    assert.ok(
+      values.every((value) => value.trim().length > 0),
+      `no dictionary leaves ${key} blank`,
+    )
+    if (key === 'swap.sentDesc') {
+      assert.ok(
+        values.every((value) => value.includes('{sig}')),
+        'every sent description keeps the signature placeholder',
+      )
+    }
+  }
+})
+
 console.log(`\n${passed} swap error message checks passed`)

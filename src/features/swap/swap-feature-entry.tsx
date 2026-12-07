@@ -794,9 +794,9 @@ export function SwapFeatureEntry() {
             <DetailRow label={t('swap.networkFee')} value="~0.000005 SOL" />
             {isHighPriceImpact(priceImpact) ? (
               <WalletUiStatusAlert
-                description="This trade moves the pool price a lot. Consider a smaller amount."
+                description={t('swap.highImpactDesc')}
                 status="danger"
-                title="High price impact"
+                title={t('swap.highImpactTitle')}
               />
             ) : null}
             {quoteValueCheck?.warns ? (
@@ -823,15 +823,15 @@ export function SwapFeatureEntry() {
 
         {swapError ? (
           <View className="mt-3">
-            <WalletUiStatusAlert description={swapError} status="danger" title="Swap failed" />
+            <WalletUiStatusAlert description={swapError} status="danger" title={t('swap.failedTitle')} />
           </View>
         ) : null}
         {result ? (
           <View className="mt-3">
             <WalletUiStatusAlert
-              description={`Signature: ${ellipsify(result.signature, 10)}. The swap is submitted; balances update once the network confirms it.`}
+              description={t('swap.sentDesc').replace('{sig}', ellipsify(result.signature, 10))}
               status="success"
-              title="Swap sent"
+              title={t('swap.sentTitle')}
             />
           </View>
         ) : null}
