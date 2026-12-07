@@ -5,10 +5,26 @@ export function formatUsd(value: number, maximumFractionDigits = 2): string {
   // maximum, and with no error boundary in the app that throw took the
   // whole screen down for an ordinary input (typing 0.0001 SOL on the
   // swap screen values the fiat side at about $0.006). Finding N24.
-  const minimumFractionDigits = value !== 0 && Math.abs(value) < 0.01 ? 4 : 2
+  const subCent = value !== 0 && Math.abs(value) < 0.01
+  const minimumFractionDigits = subCent ? 4 : 2
+  // Four digits are not enough for the smallest prices: anything under
+  // $0.00005 rounded back to $0.0000, so the most common class of Solana
+  // token (BONK traded at $0.00000188 when this was found) read as
+  // worthless on the swap and markets screens. Raise the maximum with
+  // the value's magnitude — just far enough that at least two
+  // significant digits always show, capped at 10 fraction digits.
+  // Finding N26.
+  let magnitudeDigits = minimumFractionDigits
+  if (subCent) {
+    let scaled = Math.abs(value) * 10 ** magnitudeDigits
+    while (magnitudeDigits < 10 && scaled < 10) {
+      magnitudeDigits += 1
+      scaled *= 10
+    }
+  }
   return value.toLocaleString('en-US', {
     currency: 'USD',
-    maximumFractionDigits: Math.max(maximumFractionDigits, minimumFractionDigits),
+    maximumFractionDigits: Math.max(maximumFractionDigits, magnitudeDigits),
     minimumFractionDigits,
     style: 'currency',
   })
