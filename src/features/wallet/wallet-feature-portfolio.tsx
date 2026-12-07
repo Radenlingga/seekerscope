@@ -15,6 +15,7 @@ import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
+import { visiblePriceError } from '@/features/wallet/util/price-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 
@@ -88,7 +89,9 @@ function usePortfolioData(account: Account) {
       ? (changeValue / (totalValue - changeValue)) * 100
       : undefined
   const isFetching = balance.isFetching || tokenAccounts.isFetching || solPrice.isFetching || tokenPrices.isFetching
-  const priceError = solPrice.error ?? tokenPrices.error
+  // A failed refetch over kept data shows no banner (N28): the error
+  // only surfaces when the failed query never produced data.
+  const priceError = visiblePriceError([solPrice, tokenPrices])
 
   function handleRefresh() {
     void balance.refetch()

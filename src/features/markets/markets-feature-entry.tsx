@@ -46,6 +46,7 @@ import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
+import { visiblePriceError } from '@/features/wallet/util/price-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 
@@ -489,7 +490,9 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
-  const priceError = solPrice.error ?? tokenPrices.error
+  // Same rule as the Wallet portfolio (N28): a failed refetch over
+  // kept data shows no banner; the error surfaces only with no data.
+  const priceError = visiblePriceError([solPrice, tokenPrices])
 
   const stockSymbols = new Set((stocksList.data ?? []).map((stock) => stock.symbol.toUpperCase()))
   const commoditySymbols = new Set((commoditiesList.data ?? []).map((item) => item.symbol.toUpperCase()))
