@@ -1,0 +1,90 @@
+// Offline checks for the Markets stock/commodity row press rule. Run
+// with:
+//   node scripts/check-stock-row-press.mts
+// Exits non-zero on the first failed assertion.
+//
+// User report from the 1.3.8 APK: in the Markets stocks and
+// commodities tables, some rows could not be tapped at all. A row
+// earned a press handler only when catalogMatchForStock found a
+// catalog token for it; the rest rendered as plain views — silently
+// dead next to their tappable neighbours. The unmatched rows truly
+// have nowhere honest to go (their CoinGecko category data carries
+// no verified Solana mint, and the token check that used to receive
+// them was removed), but silence was the bug: every row now answers
+// a tap, a matched row opens Swap exactly as before, and an
+// unmatched row raises the screen's usual status alert naming the
+// state instead of pretending a swap destination exists. These
+// checks pin the press wiring, that the alert pretends no
+// destination, and the two message keys in all eight dictionaries.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+let passed = 0
+function check(name: string, fn: () => void) {
+  fn()
+  passed += 1
+  console.log(`ok - ${name}`)
+}
+
+const entrySource = readFileSync(new URL('../src/features/markets/markets-feature-entry.tsx', import.meta.url), 'utf8')
+const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+const localesSource = readFileSync(
+  new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+  'utf8',
+)
+
+check('every stock/commodity row carries a press handler — none is left unpressable', () => {
+  assert.ok(
+    entrySource.includes(
+      'onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : () => setUnmatchedTapped(true)}',
+    ),
+    'the row press branches on the catalog match, with the explanation state as the fallback',
+  )
+  assert.ok(
+    !entrySource.includes('? () => onRowPress(stock) : undefined'),
+    'the old silent form — unmatched rows getting no handler at all — is gone',
+  )
+})
+
+check('a catalog-matched row still calls onRowPress, unchanged', () => {
+  assert.ok(
+    entrySource.includes('catalogMatchForStock(stock) ? () => onRowPress(stock)'),
+    'the matched branch of the row press is the same onRowPress call as before',
+  )
+  assert.ok(
+    entrySource.includes("router.push({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })"),
+    'the row press still lands on Swap with the catalog mint preselected',
+  )
+})
+
+check('an unmatched row raises the explanation alert and pretends no destination', () => {
+  const gateIndex = entrySource.indexOf('{unmatchedTapped ? (')
+  assert.ok(gateIndex >= 0, 'the explanation is gated on the unmatched-tap state')
+  const block = entrySource.slice(gateIndex, entrySource.indexOf(') : null}', gateIndex))
+  assert.ok(block.includes('WalletUiStatusAlert'), 'the explanation is a status alert like the screen’s others')
+  assert.ok(block.includes("t('markets.notTradable')"), 'the alert title is the not-tradable key')
+  assert.ok(block.includes("t('markets.notTradableHint')"), 'the alert description is the not-tradable hint key')
+  assert.ok(!block.includes('onRowPress'), 'the explanation path never calls the row press')
+  assert.ok(!block.includes('router.push'), 'the explanation navigates nowhere — no fake swap destination')
+})
+
+check('the two message keys carry a real translation in all eight dictionaries', () => {
+  for (const key of ['markets.notTradable', 'markets.notTradableHint']) {
+    assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+    assert.equal(
+      (localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length,
+      6,
+      `the six locale dictionaries carry ${key}`,
+    )
+    const values = [...(i18nSource + localesSource).matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map(
+      (m) => m[1],
+    )
+    assert.equal(values.length, 8, `one ${key} label per dictionary`)
+    assert.ok(
+      values.every((value) => value.trim().length > 0),
+      `no dictionary leaves ${key} blank`,
+    )
+  }
+})
+
+console.log(`\n${passed} stock row press checks passed`)

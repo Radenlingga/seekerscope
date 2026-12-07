@@ -58,6 +58,9 @@ const en = {
   'markets.new': 'New',
   'markets.noCommodities': 'No tokenized commodities returned.',
   'markets.noStocks': 'No tokenized stocks returned.',
+  'markets.notTradable': 'Not available for swap',
+  'markets.notTradableHint':
+    'This token has no verified Solana mint in the app yet, so it cannot be swapped here. Its price is shown for information only.',
   'markets.poolsLoadFailed': 'Could not load pools',
   'markets.popular': 'Popular',
   'markets.price': 'Price',
@@ -237,6 +240,9 @@ const id: Record<TranslationKey, string> = {
   'markets.new': 'Baru',
   'markets.noCommodities': 'Tidak ada komoditas tokenisasi yang ditampilkan.',
   'markets.noStocks': 'Tidak ada saham tokenisasi yang ditampilkan.',
+  'markets.notTradable': 'Belum bisa ditukar',
+  'markets.notTradableHint':
+    'Token ini belum punya mint Solana terverifikasi di aplikasi, jadi belum bisa ditukar di sini. Harganya ditampilkan hanya sebagai informasi.',
   'markets.poolsLoadFailed': 'Tidak dapat memuat pool',
   'markets.popular': 'Populer',
   'markets.price': 'Harga',

@@ -430,6 +430,15 @@ function StockTable({
   onRowPress: (stock: TokenizedStock) => void
   rows: TokenizedStock[]
 }) {
+  const { t } = useLanguage()
+  // Every row answers a tap. A row with no catalog match has no
+  // honest swap destination — its CoinGecko data carries no
+  // verified Solana mint — but leaving it unpressable rendered it
+  // silently dead next to its tappable neighbours (user report
+  // from the 1.3.8 APK). Tapping one now names that state with the
+  // same status alert the screen's other explanations use, instead
+  // of pretending a destination exists.
+  const [unmatchedTapped, setUnmatchedTapped] = useState(false)
   if (rows.length === 0) {
     return <Text className={`text-sm ${MUTED}`}>{emptyText}</Text>
   }
@@ -443,7 +452,7 @@ function StockTable({
           isLast={index === rows.length - 1}
           key={stock.id}
           name={stock.symbol}
-          onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : undefined}
+          onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : () => setUnmatchedTapped(true)}
           priceBig={formatUsd(stock.priceUsd)}
           priceSub={`${formatPlain(stock.priceUsd)} USD`}
           sparkline={stock.sparkline7d}
@@ -451,6 +460,13 @@ function StockTable({
           symbol={stock.symbol}
         />
       ))}
+      {unmatchedTapped ? (
+        <WalletUiStatusAlert
+          description={t('markets.notTradableHint')}
+          status="danger"
+          title={t('markets.notTradable')}
+        />
+      ) : null}
     </View>
   )
 }
@@ -483,12 +499,12 @@ export function MarketsFeatureEntry() {
   const poolImages = useTokenImages(poolMints.filter((mint) => !catalogByMint(mint)))
   const poolImageFor = (mint: string): string | undefined =>
     catalogMarkets.data?.[mint]?.imageUrl ?? poolImages.data?.[mint]
-  // A Markets list row answers a tap only when there is somewhere
-  // honest for it to go: a row whose token is in the catalog opens
-  // Swap with that token preselected. Rows without a known Solana
-  // mint are plain information — they used to open the token check
+  // A Markets list row whose token is in the catalog opens Swap
+  // with that token preselected. Rows without a known Solana mint
+  // have nowhere honest to go — they used to open the token check
   // for their CoinGecko id, and with that feature removed (the
-  // user's call) they are not pressable rather than dead-ending.
+  // user's call) the table answers their tap with an explanation
+  // instead (see StockTable).
   function handleStockPress(stock: TokenizedStock) {
     const entry = catalogMatchForStock(stock)
     if (entry) {
