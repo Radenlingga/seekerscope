@@ -30,8 +30,11 @@
 // decision is the pure isSolAmountAboveBalance. These checks pin the
 // classification, the pre-flight rule, and the wiring that both the
 // banner (setSwapError) and the toast (the settle outcome's
-// errorMessage) speak the mapped sentence, while the quote alert
-// keeps its own raw error and formatError stays untouched.
+// errorMessage) speak the mapped sentence. The quote alert originally
+// kept its own raw error as a deliberate carve-out; finding N55
+// retired that carve-out — the alert now classifies through the same
+// swap pair and its stale note is a dictionary key, so formatError
+// renders nowhere in the app.
 //
 // Finding N30 (same phone session): the "Swap failed" banner also
 // outlived its context — flip() cleared the error and the result,
@@ -165,11 +168,13 @@ check('the no-route banner only shows with no usable quote; a failed refresh ove
     swapSource.includes('quoteParams && quote.isError && quote.data'),
     'a failed refresh over a kept quote takes the stale branch',
   )
-  assert.ok(swapSource.includes('Last known quote; refresh failed'), 'the stale branch shows the muted note')
+  assert.ok(swapSource.includes("t('swap.quoteStale')"), 'the stale branch shows the muted localized note (N55)')
+  assert.ok(!swapSource.includes('Last known quote; refresh failed'), 'the hardcoded stale sentence is gone (N55)')
   assert.ok(
-    swapSource.includes('formatError(quote.error)'),
-    'when the banner does show, it still renders the quote error as before',
+    swapSource.includes('classifySwapError(quote.error)'),
+    'when the banner does show, its description classifies the quote error (N55)',
   )
+  assert.ok(!swapSource.includes('formatError(quote.error)'), 'the raw quote error no longer reaches the banner (N55)')
 })
 
 function bodyOf(source: string, startMarker: string, endMarker: string): string {

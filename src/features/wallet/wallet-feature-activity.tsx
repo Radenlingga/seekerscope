@@ -8,13 +8,14 @@ import { Chip } from 'heroui-native/chip'
 import { Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useGetTransactionSignatures } from '@/features/wallet/data-access/use-get-transaction-signatures'
 import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-import { formatError } from '@/features/wallet/util/format-error'
+import { friendlyWalletErrorKey } from '@/features/wallet/util/wallet-error-message'
 
 type WalletActivityGroup = {
   dateKey: string
@@ -35,17 +36,17 @@ const timeFormatter = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 })
 
-function formatDate(blockTime: WalletActivityTransaction['blockTime']) {
+function formatDate(blockTime: WalletActivityTransaction['blockTime'], unknownDate: string) {
   if (blockTime === null) {
-    return 'Unknown date'
+    return unknownDate
   }
 
   return dateFormatter.format(new Date(Number(blockTime) * 1000))
 }
 
-function formatTime(blockTime: WalletActivityTransaction['blockTime']) {
+function formatTime(blockTime: WalletActivityTransaction['blockTime'], timeUnavailable: string) {
   if (blockTime === null) {
-    return 'Time unavailable'
+    return timeUnavailable
   }
 
   return timeFormatter.format(new Date(Number(blockTime) * 1000))
@@ -59,7 +60,7 @@ function getDateKey(blockTime: WalletActivityTransaction['blockTime']) {
   return new Date(Number(blockTime) * 1000).toISOString().slice(0, 10)
 }
 
-function groupTransactionsByDate(transactions: readonly WalletActivityTransaction[]) {
+function groupTransactionsByDate(transactions: readonly WalletActivityTransaction[], unknownDate: string) {
   return transactions.reduce<WalletActivityGroup[]>((groups, transaction) => {
     const dateKey = getDateKey(transaction.blockTime)
     const lastGroup = groups[groups.length - 1]
@@ -71,7 +72,7 @@ function groupTransactionsByDate(transactions: readonly WalletActivityTransactio
 
     groups.push({
       dateKey,
-      title: formatDate(transaction.blockTime),
+      title: formatDate(transaction.blockTime, unknownDate),
       transactions: [transaction],
     })
     return groups
@@ -106,10 +107,11 @@ export function WalletFeatureActivity() {
 
 function WalletFeatureActivityList({ account }: { account: Account }) {
   const { cluster } = useAppCluster()
+  const { t } = useLanguage()
   const { tintColor } = useTheme()
   const activity = useGetTransactionSignatures(account.address)
   const transactions = activity.data
-  const groups = groupTransactionsByDate(transactions ?? [])
+  const groups = groupTransactionsByDate(transactions ?? [], t('wallet.unknownDate'))
   // A failed refetch keeps the last list, so say so rather than passing it off as current.
   const isStale = transactions !== undefined && activity.isError
 
@@ -135,11 +137,15 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
               </Button>
             </View>
             <Card.Description className="leading-relaxed">
-              Latest confirmed transactions on {cluster.label}.
+              {t('wallet.activitySubtitle').replace('{cluster}', cluster.label)}
             </Card.Description>
           </View>
           {activity.isError ? (
-            <WalletUiStatusAlert description={formatError(activity.error)} status="danger" title="Activity error" />
+            <WalletUiStatusAlert
+              description={t(friendlyWalletErrorKey(activity.error))}
+              status="danger"
+              title={t('wallet.activityLoadFailed')}
+            />
           ) : null}
         </Card.Body>
       </Card>
@@ -153,7 +159,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
       ) : groups.length ? (
         <View className="gap-5">
           {isStale ? (
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400">Last known activity; refresh failed</Text>
+            <Text className="text-sm text-neutral-500 dark:text-neutral-400">{t('wallet.activityStale')}</Text>
           ) : null}
           {groups.map((group) => (
             <View className="gap-3" key={group.dateKey}>
@@ -198,7 +204,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
                             Slot {transaction.slot.toLocaleString()}
                           </Text>
                           <Text className="text-right text-sm text-neutral-600 dark:text-neutral-300">
-                            {formatTime(transaction.blockTime)}
+                            {formatTime(transaction.blockTime, t('wallet.timeUnavailable'))}
                           </Text>
                         </View>
                       </View>

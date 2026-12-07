@@ -4,10 +4,11 @@ import { Account } from '@wallet-ui/react-native-kit'
 import { Card } from 'heroui-native/card'
 import { Pressable, Text, View } from 'react-native'
 
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
-import { formatError } from './util/format-error'
 import { WalletUiStatusAlert } from './ui/wallet-ui-status-alert'
+import { friendlyWalletErrorKey } from './util/wallet-error-message'
 
 export const LAMPORTS_PER_SOL = 1_000_000_000n
 function formatLamports(lamports: Lamports) {
@@ -24,6 +25,7 @@ function formatLamports(lamports: Lamports) {
 
 export function WalletFeatureBalance({ account }: { account: Account }) {
   const balance = useGetBalance(account.address)
+  const { t } = useLanguage()
   const { tintColor } = useTheme()
   const value = balance.data?.value
   const balanceText = value !== undefined ? formatLamports(value) : balance.isError ? 'Unable to load' : 'Loading...'
@@ -50,12 +52,16 @@ export function WalletFeatureBalance({ account }: { account: Account }) {
           <Text className="text-2xl font-bold text-neutral-900 text-right dark:text-white">{balanceText}</Text>
           {isStale ? (
             <Text className="text-right text-sm text-neutral-500 dark:text-neutral-400">
-              Last known value; refresh failed
+              {t('wallet.balanceStale')}
             </Text>
           ) : null}
         </View>
         {balance.isError ? (
-          <WalletUiStatusAlert description={formatError(balance.error)} status="danger" title="Balance error" />
+          <WalletUiStatusAlert
+            description={t(friendlyWalletErrorKey(balance.error))}
+            status="danger"
+            title={t('wallet.balanceLoadFailed')}
+          />
         ) : null}
       </Card.Body>
     </Card>

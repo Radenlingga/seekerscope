@@ -90,6 +90,13 @@ check('the three list alerts render friendly localized keys, never the raw error
   assert.ok(!marketsSource.includes('title="Could not load'), 'the hardcoded English alert titles are gone')
 })
 
+check('the three stale notes render localized keys, never a hardcoded sentence (finding N55)', () => {
+  assert.ok(marketsSource.includes("{t('markets.poolsStale')}"), 'the pools stale note is localized')
+  assert.ok(marketsSource.includes("{t('markets.stocksStale')}"), 'the stocks stale note is localized')
+  assert.ok(marketsSource.includes("{t('markets.commoditiesStale')}"), 'the commodities stale note is localized')
+  assert.ok(!marketsSource.includes('Last known'), 'no hardcoded stale sentence remains on this screen')
+})
+
 check('the list alert keys carry a real translation in all eight dictionaries (finding N44)', () => {
   const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
   const localesSource = readFileSync(
@@ -101,6 +108,9 @@ check('the list alert keys carry a real translation in all eight dictionaries (f
     'markets.stocksLoadFailed',
     'markets.commoditiesLoadFailed',
     'markets.loadFailedHint',
+    'markets.poolsStale',
+    'markets.stocksStale',
+    'markets.commoditiesStale',
   ]) {
     assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
     assert.equal(

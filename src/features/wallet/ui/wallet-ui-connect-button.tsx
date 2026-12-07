@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { Button, type ButtonRootProps } from 'heroui-native/button'
 import type { PropsWithChildren } from 'react'
 
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
 import {
   $walletFeedbackState,
@@ -9,8 +10,8 @@ import {
   settleTrackedWalletAttempt,
 } from '@/features/wallet/data-access/wallet-feedback-store'
 import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
-import { formatError } from '@/features/wallet/util/format-error'
 import { classifyWalletError, hasPendingWalletAttempt } from '@/features/wallet/util/wallet-feedback'
+import { friendlyWalletErrorKey } from '@/features/wallet/util/wallet-error-message'
 
 // Shared connect flow: runs the wallet connection and reports the
 // outcome as a toast — success included. Before v1.3.7 only failures
@@ -21,6 +22,7 @@ import { classifyWalletError, hasPendingWalletAttempt } from '@/features/wallet/
 // reports the attempt from the real session state, exactly once.
 export function useConnectHandler(connect: () => Promise<unknown>) {
   const showWalletFeedback = useWalletFeedbackToasts()
+  const { t } = useLanguage()
 
   async function handleConnect() {
     const attemptId = beginTrackedWalletAttempt('connect')
@@ -47,7 +49,7 @@ export function useConnectHandler(connect: () => Promise<unknown>) {
         attemptId,
         classifyWalletError(error) === 'canceled'
           ? { status: 'canceled' }
-          : { errorMessage: formatError(error), status: 'error' },
+          : { errorMessage: t(friendlyWalletErrorKey(error)), status: 'error' },
       )
       if (plan) {
         showWalletFeedback(plan, { onRetry: () => void handleConnect() })

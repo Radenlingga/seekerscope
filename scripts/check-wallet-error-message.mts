@@ -32,8 +32,21 @@
 // it, the cancellation split, the two dictionary keys in all eight
 // dictionaries, and the wiring on every surface that used to print
 // formatError for a transaction/wallet error.
+//
+// Finding N55 (Accio, same contract, four surfaces the N39 round
+// missed): the Activity and Balance banners still rendered
+// formatError under hardcoded English titles, the swap quote banner
+// still rendered the raw quote error (a carve-out an older check
+// pinned as deliberate), and the shared connect handler still fed
+// formatError into the toast outcome — whose presenter renders the
+// raw descriptionText before any dictionary key, so a connect
+// failure could show the full SDK decode sentence. All four now
+// classify through this shared mapping, the two banner titles are
+// dictionary keys, formatError survives only as a logs-only helper
+// with no caller left in src, and the stale/subtitle/date sentences
+// on those screens are dictionary keys in all eight languages.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
@@ -157,6 +170,9 @@ const signMessageSource = read('../src/features/tools/tools-feature-sign-message
 const signTransactionSource = read('../src/features/tools/tools-feature-sign-transaction.tsx')
 const actionCardSource = read('../src/features/tools/ui/tools-ui-action-card.tsx')
 const swapErrorSource = read('../src/features/swap/util/swap-error-message.ts')
+const activitySource = read('../src/features/wallet/wallet-feature-activity.tsx')
+const balanceSource = read('../src/features/wallet/wallet-feature-balance.tsx')
+const connectButtonSource = read('../src/features/wallet/ui/wallet-ui-connect-button.tsx')
 
 check('the swap classifier delegates to the one shared implementation', () => {
   assert.ok(swapErrorSource.includes('classifyWalletTxError'), 'swap-error-message builds on the shared classifier')
@@ -201,6 +217,85 @@ check('the tools surfaces speak the friendly sentence, never the raw error', () 
     'the shared action card classifies the rethrown error for its inline alert',
   )
   assert.ok(!actionCardSource.includes('formatError'), 'formatError is gone from the action card')
+})
+
+check('the activity and balance banners classify and speak localized titles (finding N55)', () => {
+  assert.ok(
+    activitySource.includes('description={t(friendlyWalletErrorKey(activity.error))}'),
+    'the activity banner classifies its error',
+  )
+  assert.ok(activitySource.includes("title={t('wallet.activityLoadFailed')}"), 'the activity banner title is a key')
+  assert.ok(!activitySource.includes('formatError'), 'formatError is gone from the activity screen')
+  assert.ok(!activitySource.includes('title="Activity error"'), 'the hardcoded activity title is gone')
+  assert.ok(
+    balanceSource.includes('description={t(friendlyWalletErrorKey(balance.error))}'),
+    'the balance banner classifies its error',
+  )
+  assert.ok(balanceSource.includes("title={t('wallet.balanceLoadFailed')}"), 'the balance banner title is a key')
+  assert.ok(!balanceSource.includes('formatError'), 'formatError is gone from the balance card')
+  assert.ok(!balanceSource.includes('title="Balance error"'), 'the hardcoded balance title is gone')
+})
+
+check('the connect toast classifies instead of feeding raw SDK text to the presenter (finding N55)', () => {
+  assert.ok(
+    connectButtonSource.includes('errorMessage: t(friendlyWalletErrorKey(error))'),
+    'the connect outcome carries the friendly sentence',
+  )
+  assert.ok(!connectButtonSource.includes('formatError'), 'formatError is gone from the connect button')
+})
+
+check('no source file renders formatError anywhere (finding N55)', () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = `${dir}/${entry.name}`
+      return entry.isDirectory() ? walk(path) : [path]
+    })
+  const offenders = walk(new URL('../src', import.meta.url).pathname)
+    .filter((path) => /\.(ts|tsx)$/.test(path) && !path.endsWith('util/format-error.tsx'))
+    .filter((path) => readFileSync(path, 'utf8').includes('formatError('))
+  assert.deepEqual(offenders, [], 'formatError( survives only inside its own logs-only helper')
+})
+
+check('the N55 sentences carry a real translation in all eight dictionaries', () => {
+  for (const key of [
+    'wallet.activityLoadFailed',
+    'wallet.balanceLoadFailed',
+    'wallet.activityStale',
+    'wallet.balanceStale',
+    'wallet.unknownDate',
+    'wallet.timeUnavailable',
+  ]) {
+    assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+    assert.equal(
+      (localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length,
+      6,
+      `the six locale dictionaries carry ${key}`,
+    )
+    const values = [...(i18nSource + localesSource).matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map(
+      (m) => m[1],
+    )
+    assert.equal(values.length, 8, `one ${key} sentence per dictionary`)
+    assert.ok(
+      values.every((value) => value.trim().length > 0),
+      `no dictionary leaves ${key} blank`,
+    )
+  }
+  const subtitles = [...(i18nSource + localesSource).matchAll(/'wallet\.activitySubtitle':\s*'([^']+)'/g)].map(
+    (m) => m[1],
+  )
+  assert.equal(subtitles.length, 8, 'one activity subtitle per dictionary')
+  assert.ok(
+    subtitles.every((value) => value.includes('{cluster}')),
+    'every activity subtitle keeps the cluster placeholder',
+  )
+  assert.ok(
+    activitySource.includes("t('wallet.activitySubtitle').replace('{cluster}', cluster.label)"),
+    'the activity subtitle renders through the dictionary with its placeholder filled',
+  )
+  assert.ok(activitySource.includes("t('wallet.activityStale')"), 'the activity stale note is localized')
+  assert.ok(balanceSource.includes("t('wallet.balanceStale')"), 'the balance stale note is localized')
+  assert.ok(!activitySource.includes('Last known activity'), 'the hardcoded activity stale sentence is gone')
+  assert.ok(!balanceSource.includes('Last known value'), 'the hardcoded balance stale sentence is gone')
 })
 
 console.log(`\n${passed} wallet error message checks passed`)

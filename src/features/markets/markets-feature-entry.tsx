@@ -657,7 +657,7 @@ export function MarketsFeatureEntry() {
             ) : (
               <View>
                 {trendingState === 'stale' ? (
-                  <Text className={`pb-2 text-sm ${MUTED}`}>Last known pools; refresh failed</Text>
+                  <Text className={`pb-2 text-sm ${MUTED}`}>{t('markets.poolsStale')}</Text>
                 ) : null}
                 <TableHeader />
                 {pools.slice(0, 10).map((pool, index, list) => (
@@ -701,9 +701,7 @@ export function MarketsFeatureEntry() {
             />
           ) : (
             <>
-              {stocksState === 'stale' ? (
-                <Text className={`text-sm ${MUTED}`}>Last known stocks; refresh failed</Text>
-              ) : null}
+              {stocksState === 'stale' ? <Text className={`text-sm ${MUTED}`}>{t('markets.stocksStale')}</Text> : null}
               <StockTable emptyText={t('markets.noStocks')} onRowPress={handleStockPress} rows={stocks} />
             </>
           )}
@@ -724,7 +722,7 @@ export function MarketsFeatureEntry() {
           ) : (
             <>
               {commoditiesState === 'stale' ? (
-                <Text className={`text-sm ${MUTED}`}>Last known commodities; refresh failed</Text>
+                <Text className={`text-sm ${MUTED}`}>{t('markets.commoditiesStale')}</Text>
               ) : null}
               <StockTable emptyText={t('markets.noCommodities')} onRowPress={handleStockPress} rows={commodities} />
             </>

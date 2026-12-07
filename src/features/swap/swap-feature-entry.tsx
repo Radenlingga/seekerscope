@@ -41,7 +41,6 @@ import { WalletUiGradientConnectButton } from '@/features/wallet/ui/wallet-ui-co
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-import { formatError } from '@/features/wallet/util/format-error'
 import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 
@@ -717,13 +716,17 @@ export function SwapFeatureEntry() {
             refresh failed. */}
         {quoteParams && quote.isError && !quote.data ? (
           <View className="mt-3.5">
-            <WalletUiStatusAlert description={formatError(quote.error)} status="danger" title={t('swap.noRoute')} />
+            <WalletUiStatusAlert
+              description={t(
+                classifySwapError(quote.error) === 'insufficientSol' ? 'swap.insufficientSol' : 'swap.failedGeneric',
+              )}
+              status="danger"
+              title={t('swap.noRoute')}
+            />
           </View>
         ) : null}
         {quoteParams && quote.isError && quote.data ? (
-          <Text className="mt-3.5 w-full text-sm text-neutral-500 dark:text-[#A1A1AB]">
-            Last known quote; refresh failed
-          </Text>
+          <Text className="mt-3.5 w-full text-sm text-neutral-500 dark:text-[#A1A1AB]">{t('swap.quoteStale')}</Text>
         ) : null}
         {sameTokenPair ? (
           // Not gated on quoteParams (finding N49): that gate is
