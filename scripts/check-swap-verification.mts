@@ -37,6 +37,8 @@ const { hasDecimalsMismatch } = await import('../src/features/swap/util/decimals
 const { compareQuoteToReferencePrices, QUOTE_VALUE_WARNING_DEVIATION } = await import(
   '../src/features/swap/util/quote-value-check.ts'
 )
+const { isHighPriceImpact, priceImpactPercent } = await import('../src/features/swap/util/price-impact.ts')
+const { assertJupiterQuoteShape } = await import('../src/features/swap/data-access/jupiter-client.ts')
 
 const { AccountRole, address, generateKeyPairSigner, getBase58Encoder } = kit
 const {
@@ -1206,6 +1208,50 @@ await check('quote value witness (N22): the panel renders the warning from the d
   for (const value of values) {
     assert.ok(value.includes('{quoteValue}') && value.includes('{referenceValue}'), 'both value placeholders survive in every language')
   }
+})
+
+await check('price impact (N23): the Jupiter fraction converts to a real percent', () => {
+  // The live-proven value: 0.7010568 is the fraction for a 70.1% impact.
+  const severe = priceImpactPercent('0.7010568')
+  assert.ok(severe !== undefined && Math.abs(severe - 70.10568) < 0.0001)
+  assert.equal(isHighPriceImpact(severe), true)
+  const mild = priceImpactPercent('0.018')
+  assert.ok(mild !== undefined && Math.abs(mild - 1.8) < 0.0001)
+  assert.equal(isHighPriceImpact(mild), false)
+  // Exactly at the threshold does not warn (the rule is strictly above).
+  assert.equal(isHighPriceImpact(priceImpactPercent('0.03')), false)
+  assert.equal(isHighPriceImpact(priceImpactPercent('0.0301')), true)
+})
+
+await check('price impact (N23): invalid input is unknown, never a NaN percent', () => {
+  assert.equal(priceImpactPercent('not-a-number'), undefined)
+  assert.equal(priceImpactPercent(''), undefined)
+  assert.equal(priceImpactPercent(undefined), undefined)
+  assert.equal(priceImpactPercent(Number.NaN), undefined)
+  assert.equal(isHighPriceImpact(undefined), false)
+})
+
+await check('quote shape guard (N23 rider): malformed quote bodies fail through the error path', () => {
+  const good = { inAmount: '100', outAmount: '250', routePlan: [] }
+  assert.equal(assertJupiterQuoteShape(good), good as never)
+  assert.throws(() => assertJupiterQuoteShape({ outAmount: '250', routePlan: [] }), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape({ inAmount: 100, outAmount: '250', routePlan: [] }), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape({ inAmount: '100', outAmount: '250' }), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape(null), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape('a string'), /malformed quote/)
+})
+
+await check('price impact wiring (N23): the panel converts for text and threshold alike, no raw fraction remains', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(entrySource.includes('priceImpactPercent(quote.data.priceImpactPct)'), 'the panel converts through the pure helper')
+  assert.ok(!entrySource.includes('Number(quote.data.priceImpactPct)'), 'the raw fraction conversion is gone')
+  assert.ok(entrySource.includes('isHighPriceImpact(priceImpact)'), 'the warning and the row color share the converted threshold')
+  assert.ok(!entrySource.includes('priceImpact > 3'), 'the dead > 3 comparison on the fraction is gone')
+  const clientSource = readFileSync(
+    new URL('../src/features/swap/data-access/jupiter-client.ts', import.meta.url),
+    'utf8',
+  )
+  assert.ok(clientSource.includes('return assertJupiterQuoteShape(response.data)'), 'fetchJupiterQuote validates the body shape')
 })
 
 await check('the enforced minimum is the stricter of the server threshold and the user bound', () => {

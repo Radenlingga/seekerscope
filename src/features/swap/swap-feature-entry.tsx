@@ -22,6 +22,7 @@ import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
 import { hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
+import { isHighPriceImpact, priceImpactPercent } from '@/features/swap/util/price-impact'
 import { compareQuoteToReferencePrices } from '@/features/swap/util/quote-value-check'
 import { enforcedMinimumOut } from '@/features/swap/util/swap-expectation'
 import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
@@ -425,7 +426,11 @@ export function SwapFeatureEntry() {
         outputPriceUsd: outputPrice,
       })
     : undefined
-  const priceImpact = quote.data ? Number(quote.data.priceImpactPct) : undefined
+  // priceImpactPct is a FRACTION (finding N23): convert once, here,
+  // through the pure helper — the raw value printed as a percent
+  // understated a 70.1% impact as "0.701%" and the > 3 warning could
+  // only fire above 300%.
+  const priceImpact = quote.data ? priceImpactPercent(quote.data.priceImpactPct) : undefined
   const routeLabels = quote.data
     ? [...new Set(quote.data.routePlan.map((step) => step.swapInfo.label).filter(Boolean))].join(', ')
     : ''
@@ -666,11 +671,13 @@ export function SwapFeatureEntry() {
             <DetailRow
               label={t('swap.priceImpact')}
               value={priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : 'Unknown'}
-              valueClassName="text-[13.5px] font-bold text-[#34E3C0]"
+              valueClassName={
+                isHighPriceImpact(priceImpact) ? 'text-[13.5px] font-bold text-[#F59E0B]' : undefined
+              }
             />
             <DetailRow label={t('swap.route')} value={routeText} />
             <DetailRow label={t('swap.networkFee')} value="~0.000005 SOL" />
-            {priceImpact !== undefined && priceImpact > 3 ? (
+            {isHighPriceImpact(priceImpact) ? (
               <WalletUiStatusAlert
                 description="This trade moves the pool price a lot. Consider a smaller amount."
                 status="danger"

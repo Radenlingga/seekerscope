@@ -81,7 +81,23 @@ export async function fetchJupiterQuote(params: {
   if (!response.ok) {
     throw new Error(`Swap quote failed with HTTP ${response.status}. The pair may have no route.`)
   }
-  return response.data as JupiterQuote
+  return assertJupiterQuoteShape(response.data)
+}
+
+// Minimal shape guard for the quote response (v1.3.7, finding N23
+// rider): the payload used to be cast straight to JupiterQuote with
+// no validation, so a malformed body surfaced later as a throw in
+// the middle of rendering or inside a BigInt conversion at swap
+// time. The fields the flow actually depends on — inAmount and
+// outAmount as strings, routePlan as an array — are checked here,
+// and a bad shape fails through the quote's normal error path (the
+// hook's error state, the panel's "no route" alert) instead.
+export function assertJupiterQuoteShape(data: unknown): JupiterQuote {
+  const record = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
+  if (typeof record.inAmount !== 'string' || typeof record.outAmount !== 'string' || !Array.isArray(record.routePlan)) {
+    throw new Error('The swap service returned a malformed quote. Request a fresh quote and try again.')
+  }
+  return data as JupiterQuote
 }
 
 export async function fetchJupiterSwapTransaction(params: {
