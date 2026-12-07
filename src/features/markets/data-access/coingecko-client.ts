@@ -349,9 +349,19 @@ export async function fetchTokenPrices(
     return {}
   }
   const result: Record<string, SimplePrice> = {}
-  // Catalog mints are priced from the single /coins/markets request above.
-  // If that request fails, catalog prices stay empty for this round (React
-  // Query retries) instead of falling back to dozens of per-mint calls.
+  // Catalog mints are priced from the single /coins/markets request above
+  // instead of falling back to dozens of per-mint calls. A failure of
+  // that one request is COLLECTED here, not swallowed: it is rethrown
+  // after the non-catalog pass below (finding N33). The old try/catch
+  // resolved successfully with the catalog mints silently unpriced, so
+  // the token-prices query never entered an error state — no banner
+  // could ever show (the N28 rule keys off the query error), catalog
+  // rows rendered blank, and the portfolio total summed the missing
+  // values as 0: a wallet holding 1,000 USDC plus $5 of stray tokens
+  // read as $5 in total, with no sign anything was wrong. One 429 on
+  // that single 50-id request blanks every catalog token at once,
+  // which made it the largest silent price-loss path in the app.
+  let catalogFailure: unknown
   if (mints.some((mint) => catalogByMint(mint))) {
     try {
       const markets = await fetchCatalogMarkets(baseUrl)
@@ -361,8 +371,8 @@ export async function fetchTokenPrices(
           result[mint] = { usd: market.priceUsd, usd24hChange: market.change24h }
         }
       }
-    } catch {
-      // Catalog prices unavailable this round; leave them unpriced.
+    } catch (error) {
+      catalogFailure = error
     }
   }
   // Non-catalog mints (a wallet holding that is not in the catalog)
@@ -383,6 +393,18 @@ export async function fetchTokenPrices(
   const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint) && !result[mint])
   for (const batch of chunkAddresses(nonCatalogMints, priceAddressBatchSize(baseUrl))) {
     await fetchPriceBatchInto(baseUrl, batch, result)
+  }
+  // The non-catalog pass runs BEFORE the rethrow (finding N33): those
+  // batches were worth attempting this round regardless of the catalog
+  // outcome. But when the catalog request failed, this function must
+  // not resolve as if the round succeeded — the throw puts the query
+  // into its real error state. On a first load that means no data and
+  // a visible error (the portfolio shows its prices-unavailable state
+  // instead of a confident wrong total); on a failed refetch React
+  // Query keeps the previous data and sets the error, which the N28
+  // rule renders as last-known prices with no banner.
+  if (catalogFailure) {
+    throw catalogFailure
   }
   return result
 }
