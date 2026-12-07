@@ -260,6 +260,28 @@ export async function fetchCatalogMarkets(baseUrl: string): Promise<Record<strin
   return parseCatalogMarkets(json)
 }
 
+// Address batching (v1.3.7, finding N21): the multi-address
+// endpoints accept many contract addresses in ONE request
+// (contract_addresses=a,b,c / tokens/multi/a,b,c). Callers dedupe
+// through this helper and cut the list into batches of at most
+// PRICE_ADDRESS_BATCH_SIZE addresses — large enough that a big
+// wallet costs a handful of requests instead of one per mint, small
+// enough that the URL stays far below any length limit and one
+// rate-limited batch only ever costs its own mints their prices.
+export const PRICE_ADDRESS_BATCH_SIZE = 30
+
+export function chunkAddresses(
+  addresses: readonly string[],
+  size: number = PRICE_ADDRESS_BATCH_SIZE,
+): string[][] {
+  const unique = [...new Set(addresses)]
+  const chunks: string[][] = []
+  for (let i = 0; i < unique.length; i += size) {
+    chunks.push(unique.slice(i, i + size))
+  }
+  return chunks
+}
+
 export async function fetchTokenPrices(
   baseUrl: string,
   mints: string[],
@@ -284,28 +306,35 @@ export async function fetchTokenPrices(
       // Catalog prices unavailable this round; leave them unpriced.
     }
   }
-  // Non-catalog mints (e.g. a wallet holding that is not in the catalog)
-  // still use the per-mint endpoint. Those lists are small by construction:
-  // a wallet's own holdings, or the two tokens of a swap pair. Whatever
-  // comes back is kept, so one unknown mint can never break the whole
-  // portfolio with an error banner.
-  for (const mint of mints) {
-    if (catalogByMint(mint) || result[mint]) {
-      continue
-    }
+  // Non-catalog mints (a wallet holding that is not in the catalog)
+  // are priced through the multi-address form of the same endpoint,
+  // in batches (see chunkAddresses). An earlier version fetched them
+  // one mint per request under the assumption that the list is small
+  // by construction — it is not: a Solana wallet's token accounts are
+  // unbounded (airdrop and spam tokens arrive uninvited) and the
+  // portfolio caller passes every one of them, so 40 stray mints cost
+  // 40 sequential requests, ran into the public API's rate limit, and
+  // the mints that failed on a 429 rendered unpriced, silently
+  // understating the portfolio total. Failure is isolated per batch:
+  // a failed batch leaves only its own mints unpriced — never an
+  // invented 0 price — and the other batches still land.
+  const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint) && !result[mint])
+  for (const batch of chunkAddresses(nonCatalogMints)) {
     try {
       const json = asRecord(
         await getJson(
           baseUrl,
-          `/simple/token_price/solana?contract_addresses=${encodeURIComponent(mint)}&vs_currencies=usd&include_24hr_change=true`,
+          `/simple/token_price/solana?contract_addresses=${encodeURIComponent(batch.join(','))}&vs_currencies=usd&include_24hr_change=true`,
         ),
       )
-      const price = parseSimplePrice(json[mint])
-      if (price) {
-        result[mint] = price
+      for (const mint of batch) {
+        const price = parseSimplePrice(json[mint])
+        if (price) {
+          result[mint] = price
+        }
       }
     } catch {
-      // No public price for this mint. Leave it unpriced.
+      // No public price for this batch. Leave its mints unpriced.
     }
   }
   return result
@@ -385,22 +414,32 @@ export async function fetchTokenImages(
     }
     return result
   }
-  const csv = mints.join(',')
-  try {
-    return parse(asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/multi/${csv}`)))
-  } catch {
+  // Batched like the price path (finding N21, image rider): the whole
+  // list in one URL reached tens of thousands of characters for a big
+  // wallet, and past the endpoint's limit EVERY logo vanished at once.
+  // Per batch: proxy first, GeckoTerminal fallback on failure, and a
+  // batch that fails both ways only costs its own mints their logos.
+  const result: Record<string, string> = {}
+  for (const batch of chunkAddresses(mints)) {
+    const csv = batch.join(',')
+    try {
+      Object.assign(result, parse(asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/multi/${csv}`))))
+      continue
+    } catch {
+      // Fall through to the keyless fallback for this batch.
+    }
     try {
       const response = await fetchJsonWithTimeout(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
         headers: { accept: 'application/json' },
       })
-      if (!response.ok) {
-        return {}
+      if (response.ok) {
+        Object.assign(result, parse(asRecord(response.data)))
       }
-      return parse(asRecord(response.data))
     } catch {
-      return {}
+      // This batch stays imageless; the UI falls back to initials.
     }
   }
+  return result
 }
 
 export async function fetchTokenInfo(baseUrl: string, tokenAddress: string): Promise<TokenInfo> {
