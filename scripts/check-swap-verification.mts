@@ -28,7 +28,8 @@ const {
   deriveSwapAllowedSystemDestinations,
   verifySwapTransactionStructure,
 } = await import('../src/features/swap/util/verify-swap-transaction.ts')
-const { verifySwapBySimulation } = await import('../src/features/swap/util/verify-swap-simulation.ts')
+const { evaluateSwapSimulationDeltas, verifySwapBySimulation } =
+  await import('../src/features/swap/util/verify-swap-simulation.ts')
 const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } =
   await import('../src/features/swap/util/swap-expectation.ts')
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
@@ -793,6 +794,81 @@ await check('derives the user minimum-out from the displayed outAmount and the u
   assert.equal(deriveUserMinimumOut(250_000n, 50), 248_750n)
   assert.equal(deriveUserMinimumOut(250_000n, 300), 242_500n)
   assert.equal(deriveUserMinimumOut(1_000_000n, 0), 1_000_000n)
+  // Finding N57: the bound rounds UP, so a small output never
+  // collapses to a zero floor (the floor arithmetic gave 0 for
+  // outAmount 1 at 50 bps and 99 for 100).
+  assert.equal(deriveUserMinimumOut(1n, 50), 1n)
+  assert.equal(deriveUserMinimumOut(2n, 50), 2n)
+  assert.equal(deriveUserMinimumOut(100n, 50), 100n)
+  assert.equal(deriveUserMinimumOut(0n, 50), 0n)
+})
+
+await check('a zero-output quote anchors no expectation and passes no simulation (finding N57)', () => {
+  const base = {
+    expectedInAmount: IN_AMOUNT,
+    expectedInputMint: USDC,
+    expectedOutputMint: JUP,
+    slippageBps: 50,
+    userAddress: user.address,
+  }
+  // Accio's exact cases, executed against the repo's own functions
+  // before the fix: out 0 and out 1 both produced a zero threshold
+  // and a passing zero-credit simulation; out 100 was already right.
+  assert.throws(
+    () =>
+      buildSwapExpectation({ ...base, quote: quoteFixture({ outAmount: '0', otherAmountThreshold: '0' }) as never }),
+    /quoted zero output/,
+  )
+  assert.throws(
+    () =>
+      buildSwapExpectation({
+        ...base,
+        quote: quoteFixture({ outAmount: '100', otherAmountThreshold: '0' }) as never,
+        slippageBps: 10_000,
+      }),
+    /works out to zero/,
+  )
+  const deltas = (expectation: never, jupPost: bigint) =>
+    evaluateSwapSimulationDeltas({
+      expectation,
+      postLamports: 4_997_900_000n,
+      postTokenAccounts: [
+        { accountAddress: userUsdcAta, amount: 600_000n, mint: USDC },
+        { accountAddress: userJupAta, amount: jupPost, mint: JUP },
+      ],
+      preLamports: 5_000_000_000n,
+      preTokenAccounts: [
+        { accountAddress: userUsdcAta, amount: 1_000_000n, mint: USDC },
+        { accountAddress: userJupAta, amount: 500n, mint: JUP },
+      ],
+    })
+  const oneOut = buildSwapExpectation({
+    ...base,
+    quote: quoteFixture({ outAmount: '1', otherAmountThreshold: '0' }) as never,
+  })
+  assert.equal(oneOut.otherAmountThreshold, 1n)
+  assert.equal(deltas(oneOut as never, 500n).ok, false, 'a zero credit against a 1-unit minimum is rejected')
+  assert.equal(deltas(oneOut as never, 501n).ok, true, 'a 1-unit credit against a 1-unit minimum passes')
+  const hundredOut = buildSwapExpectation({
+    ...base,
+    quote: quoteFixture({ outAmount: '100', otherAmountThreshold: '0' }) as never,
+  })
+  assert.equal(hundredOut.otherAmountThreshold, 100n)
+  assert.equal(deltas(hundredOut as never, 599n).ok, false, 'a 99-unit credit against a 100-unit minimum is rejected')
+  assert.equal(deltas(hundredOut as never, 600n).ok, true, 'a 100-unit credit against a 100-unit minimum passes')
+  // Even a hand-built expectation cannot verify against zero.
+  const zeroThreshold = { ...tokenExpectation, otherAmountThreshold: 0n }
+  assert.equal(deltas(zeroThreshold as never, 250_500n).ok, false, 'a zero-threshold expectation is rejected outright')
+  // And the swap button itself stays disabled for such a quote.
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(
+    entrySource.includes('Number(quote.data.outAmount) > 0'),
+    'the screen derives a usable quote from a positive output amount',
+  )
+  assert.ok(
+    entrySource.includes('disabled={!hasUsableQuote || !isMainnet || isSwapping}'),
+    'the swap button is disabled while the quote pays nothing',
+  )
 })
 
 await check('anchors the expectation to the typed amount; the user bound overrides a looser server threshold', () => {

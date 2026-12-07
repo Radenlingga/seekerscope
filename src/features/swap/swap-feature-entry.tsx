@@ -534,6 +534,11 @@ export function SwapFeatureEntry() {
     rateValue !== undefined
       ? `1 ${inputToken.symbol} = ${formatQuoteRate(rateValue)} ${effectiveOutput.symbol}`
       : undefined
+  // A quote that pays nothing is not actionable (finding N57): the
+  // swap button stays disabled for a zero (or unreadable) output
+  // amount, so the dead quote is visible as a dead button instead of
+  // a path into a swap that can only credit nothing.
+  const hasUsableQuote = quote.data !== undefined && Number(quote.data.outAmount) > 0
 
   const balanceText = (balance: number | undefined, token: SwapToken) =>
     `${t('swap.balance')} ${balance !== undefined ? `${formatTokenAmount(balance)} ${token.symbol}` : '—'}`
@@ -813,7 +818,7 @@ export function SwapFeatureEntry() {
 
         <View className="mt-4">
           {account ? (
-            <ShellUiGradientButton disabled={!quote.data || !isMainnet || isSwapping} onPress={onSwap}>
+            <ShellUiGradientButton disabled={!hasUsableQuote || !isMainnet || isSwapping} onPress={onSwap}>
               {isSwapping ? t('swap.waitingWallet') : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
             </ShellUiGradientButton>
           ) : (

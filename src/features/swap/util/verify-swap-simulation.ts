@@ -88,6 +88,13 @@ export function evaluateSwapSimulationDeltas(params: {
   if (inputMint === outputMint) {
     return reject('the swap input and output are the same token.')
   }
+  if (otherAmountThreshold <= 0n) {
+    // A zero minimum verifies nothing (finding N57): the credit
+    // comparison below is delta < threshold, and 0 < 0 is false, so
+    // an expectation anchored to zero waved through a simulation
+    // that credited the user nothing at all.
+    return reject('the swap expectation sets a minimum output of zero, so there is nothing to verify against.')
+  }
 
   const preByAddress = new Map(preTokenAccounts.map((entry) => [entry.accountAddress, entry]))
   const postByAddress = new Map(postTokenAccounts.map((entry) => [entry.accountAddress, entry]))
@@ -143,7 +150,14 @@ export function evaluateSwapSimulationDeltas(params: {
     }
   }
 
-  if (bucketDelta(outputMint) < otherAmountThreshold) {
+  const outputDelta = bucketDelta(outputMint)
+  if (inAmount > 0n && outputDelta <= 0n) {
+    // Paying in and receiving nothing is never the swap the user
+    // accepted (finding N57) — stated on its own so it holds even
+    // against a threshold that somehow understates it.
+    return reject('the simulation does not credit any of the output token.')
+  }
+  if (outputDelta < otherAmountThreshold) {
     return reject('the simulation credits less of the output token than the minimum you accepted.')
   }
   return { ok: true }

@@ -42,12 +42,21 @@ export interface SwapExpectation {
 }
 
 // The least output the user agreed to accept: the displayed outAmount
-// reduced by the user's own slippage tolerance, floored (base units
-// are integers; rounding the bound down by less than one base unit
-// keeps it on the user's side of the displayed figure).
+// reduced by the user's own slippage tolerance, rounded UP (finding
+// N57). The bound used to floor: for a small output the slippage
+// residue is the whole amount — outAmount 1 at 50 bps floored to a
+// minimum of 0 — and a zero minimum is no minimum at all: both
+// verification layers then accepted a transaction that credited the
+// user nothing. Rounding up by less than one base unit keeps the
+// bound within one unit of the displayed figure while never letting
+// a positive output collapse to a zero floor.
 export function deriveUserMinimumOut(outAmount: bigint, slippageBps: number): bigint {
+  if (outAmount <= 0n) {
+    return 0n
+  }
   const bps = Math.min(Math.max(slippageBps, 0), 10_000)
-  return (outAmount * BigInt(10_000 - bps)) / 10_000n
+  const scaled = outAmount * BigInt(10_000 - bps)
+  return (scaled + 9_999n) / 10_000n
 }
 
 // The minimum output the verification actually enforces for a quote:
@@ -93,6 +102,25 @@ export function buildSwapExpectation(params: {
       'Swap cancelled before signing: the swap service quoted a different output token than the one you selected, so nothing was signed.',
     )
   }
+  // A quote that pays nothing is not a quote (finding N57): a
+  // compromised or confused response can carry outAmount "0" as
+  // perfectly valid JSON with the input amount and the pair intact,
+  // and every downstream check keyed off a zero minimum then passes
+  // a transaction that debits the full input and credits nothing.
+  // The expectation refuses to anchor to it — and to any enforced
+  // minimum that works out to zero (a 100% slippage against a zero
+  // server threshold), because a zero threshold verifies nothing.
+  if (BigInt(quote.outAmount) <= 0n) {
+    throw new Error(
+      'Swap cancelled before signing: the swap service quoted zero output for the amount you entered, so nothing was signed.',
+    )
+  }
+  const minimumOut = enforcedMinimumOut(quote, slippageBps)
+  if (minimumOut <= 0n) {
+    throw new Error(
+      'Swap cancelled before signing: the minimum output for this swap works out to zero, so nothing was signed.',
+    )
+  }
   return {
     inAmount: expectedInAmount,
     // The anchored pair is the user's selection; the checks above
@@ -100,7 +128,7 @@ export function buildSwapExpectation(params: {
     inputMint: expectedInputMint,
     // The binding minimum, from the one derivation the panel also
     // prints (see enforcedMinimumOut above).
-    otherAmountThreshold: enforcedMinimumOut(quote, slippageBps),
+    otherAmountThreshold: minimumOut,
     outputMint: expectedOutputMint,
     userAddress,
   }
