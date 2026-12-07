@@ -74,6 +74,51 @@ check('the raw isError ternaries are gone from all three sections', () => {
   assert.ok(!marketsSource.includes('tokenizedCommodities.isError ?'), 'commodities no longer branch on isError')
 })
 
+check('the three list alerts render friendly localized keys, never the raw error (finding N44)', () => {
+  assert.ok(marketsSource.includes("title={t('markets.poolsLoadFailed')}"), 'the pools alert title is localized')
+  assert.ok(marketsSource.includes("title={t('markets.stocksLoadFailed')}"), 'the stocks alert title is localized')
+  assert.ok(
+    marketsSource.includes("title={t('markets.commoditiesLoadFailed')}"),
+    'the commodities alert title is localized',
+  )
+  assert.equal(
+    (marketsSource.match(/description=\{t\('markets\.loadFailedHint'\)\}/g) ?? []).length,
+    3,
+    'all three alerts describe themselves with the shared friendly hint',
+  )
+  assert.ok(!marketsSource.includes('formatError('), 'no raw error text is rendered anywhere on this screen')
+  assert.ok(!marketsSource.includes('title="Could not load'), 'the hardcoded English alert titles are gone')
+})
+
+check('the list alert keys carry a real translation in all eight dictionaries (finding N44)', () => {
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  for (const key of [
+    'markets.poolsLoadFailed',
+    'markets.stocksLoadFailed',
+    'markets.commoditiesLoadFailed',
+    'markets.loadFailedHint',
+  ]) {
+    assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+    assert.equal(
+      (localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length,
+      6,
+      `the six locale dictionaries carry ${key}`,
+    )
+    const values = [...(i18nSource + localesSource).matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map(
+      (m) => m[1],
+    )
+    assert.equal(values.length, 8, `one ${key} label per dictionary`)
+    assert.ok(
+      values.every((value) => value.trim().length > 0),
+      `no dictionary leaves ${key} blank`,
+    )
+  }
+})
+
 check('each section marks a stale list instead of hiding it', () => {
   assert.ok(marketsSource.includes("trendingState === 'stale'"), 'trending shows the stale note')
   assert.ok(marketsSource.includes("stocksState === 'stale'"), 'stocks show the stale note')
@@ -84,5 +129,13 @@ check('each section marks a stale list instead of hiding it', () => {
 // extended), but the feature itself is removed now, so its three
 // wiring checks left with it; check-token-check-removed pins the
 // absence.
+//
+// Finding N44 (remainder): WHEN the banner shows was fixed by the
+// rule above, but WHAT it said was still raw — all three sections
+// rendered formatError(error) under a hardcoded English title, the
+// same developer-sentence problem the price banners had. The three
+// list alerts now render friendly localized keys instead (a per-list
+// title plus one shared hint), and the checks below pin that no raw
+// error text reaches this screen at all.
 
 console.log(`\n${passed} markets list state checks passed`)

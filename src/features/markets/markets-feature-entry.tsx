@@ -32,7 +32,6 @@ import { CARD_CLASS, CHANGE_GREEN, CHANGE_RED } from '@/features/wallet/wallet-f
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-import { formatError } from '@/features/wallet/util/format-error'
 import { visiblePriceError } from '@/features/wallet/util/price-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
@@ -591,7 +590,11 @@ export function MarketsFeatureEntry() {
             {trending.isPending ? (
               <Text className={`py-3 text-sm ${MUTED}`}>{t('markets.loadingPools')}</Text>
             ) : trendingState === 'error' ? (
-              <WalletUiStatusAlert description={formatError(trending.error)} status="danger" title="Could not load pools" />
+              <WalletUiStatusAlert
+                description={t('markets.loadFailedHint')}
+                status="danger"
+                title={t('markets.poolsLoadFailed')}
+              />
             ) : (
               <View>
                 {trendingState === 'stale' ? (
@@ -633,9 +636,9 @@ export function MarketsFeatureEntry() {
             <Text className={`text-sm ${MUTED}`}>{t('markets.loadingStocks')}</Text>
           ) : stocksState === 'error' ? (
             <WalletUiStatusAlert
-              description={formatError(tokenizedStocks.error)}
+              description={t('markets.loadFailedHint')}
               status="danger"
-              title="Could not load tokenized stocks"
+              title={t('markets.stocksLoadFailed')}
             />
           ) : (
             <>
@@ -655,9 +658,9 @@ export function MarketsFeatureEntry() {
             <Text className={`text-sm ${MUTED}`}>{t('markets.loadingCommodities')}</Text>
           ) : commoditiesState === 'error' ? (
             <WalletUiStatusAlert
-              description={formatError(tokenizedCommodities.error)}
+              description={t('markets.loadFailedHint')}
               status="danger"
-              title="Could not load tokenized commodities"
+              title={t('markets.commoditiesLoadFailed')}
             />
           ) : (
             <>
