@@ -16,7 +16,7 @@
     "web": "expo start --web"
   },
   "displayName": "SeekerScope",
-  "description": "A Solana wallet companion for Seeker: connect with Mobile Wallet Adapter, see your portfolio valued with CoinGecko data, check any token before you trade, and follow trending Solana pools.",
+  "description": "A Solana wallet companion for Seeker: connect with Mobile Wallet Adapter, see your portfolio valued with CoinGecko data, swap tokens, and follow trending Solana pools.",
   "usecase": "Mobile",
   "keywords": [
     "expo",

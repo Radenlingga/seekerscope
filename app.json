@@ -7,7 +7,11 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "package": "com.radenlingga.seekerscope",
       "predictiveBackGestureEnabled": false,
       "versionCode": 12
@@ -41,6 +45,10 @@
     ],
     "scheme": "seekerscope",
     "slug": "seekerscope",
+    "updates": {
+      "checkAutomatically": "NEVER",
+      "enabled": false
+    },
     "userInterfaceStyle": "automatic",
     "version": "1.3.8",
     "web": {

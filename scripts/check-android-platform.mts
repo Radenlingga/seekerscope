@@ -1,5 +1,6 @@
 // Offline checks for the Android platform plugin's release ABI
-// pin. Run with:
+// pin and the app-level configuration the same audit flagged.
+// Run with:
 //   node scripts/check-android-platform.mts
 // Exits non-zero on the first failed assertion.
 //
@@ -99,6 +100,72 @@ check('the generated gradle.properties on disk, when present, agrees with the pi
   const text = readFileSync(gradlePropertiesUrl, 'utf8')
   const line = text.split('\n').find((entry) => entry.startsWith('reactNativeArchitectures='))
   assert.equal(line, 'reactNativeArchitectures=arm64-v8a')
+})
+
+// The three small notes from the same APK-level audit, pinned at
+// their configuration sources so a regenerated android/ folder
+// cannot quietly reintroduce them:
+//   - the embedded app.config advertised "check any token before
+//     you trade" — the token check feature was removed, and the
+//     text came from the package.json description Expo embeds;
+//   - the updates meta-data disagreed with itself (ENABLED=false
+//     next to CHECK_ON_LAUNCH=ALWAYS) because app.json said
+//     nothing about updates and the template default filled in;
+//   - READ/WRITE_EXTERNAL_STORAGE were requested although no
+//     feature uses them — they arrive from the expo-file-system
+//     library manifest (a transitive dependency nothing in src
+//     imports), and app.json blockedPermissions is the removal
+//     mechanism this repo already uses for SYSTEM_ALERT_WINDOW.
+const appJson = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')) as {
+  expo: {
+    updates?: { checkAutomatically?: string; enabled?: boolean }
+    android?: { blockedPermissions?: string[] }
+  }
+}
+const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+  description?: string
+}
+
+check('the package description no longer promises the removed token check', () => {
+  assert.ok(packageJson.description, 'package.json must carry a description')
+  assert.ok(
+    !packageJson.description.toLowerCase().includes('check any token'),
+    'the description embedded in app.config must not advertise the removed token check',
+  )
+})
+
+check('the updates configuration is consistently off: disabled and never checked on launch', () => {
+  assert.equal(appJson.expo.updates?.enabled, false)
+  assert.equal(appJson.expo.updates?.checkAutomatically, 'NEVER')
+})
+
+check('the unused external storage permissions are blocked at the manifest merger', () => {
+  const blocked = appJson.expo.android?.blockedPermissions ?? []
+  assert.ok(blocked.includes('android.permission.READ_EXTERNAL_STORAGE'))
+  assert.ok(blocked.includes('android.permission.WRITE_EXTERNAL_STORAGE'))
+  assert.ok(
+    blocked.includes('android.permission.SYSTEM_ALERT_WINDOW'),
+    'the pre-existing blocked permission must stay blocked',
+  )
+})
+
+check('the generated AndroidManifest on disk, when present, agrees with all three sources', () => {
+  const manifestUrl = new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url)
+  if (!existsSync(manifestUrl)) {
+    // Fresh clone: android/ is gitignored and not generated yet.
+    return
+  }
+  const text = readFileSync(manifestUrl, 'utf8')
+  assert.ok(
+    text.includes('expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="NEVER"'),
+    'the generated manifest must not check for updates on launch while updates are disabled',
+  )
+  for (const permission of ['READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE']) {
+    assert.ok(
+      text.includes(`android.permission.${permission}" tools:node="remove"`),
+      `the generated manifest must carry the removal marker for ${permission}`,
+    )
+  }
 })
 
 console.log(`check-android-platform: ${passed} checks passed`)
