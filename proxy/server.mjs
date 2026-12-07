@@ -58,8 +58,15 @@
 //   normalized before comparison, so TRUSTED_PROXY_IPS entries can
 //   be written in plain IPv4 form.
 //
-// Then set the app base URL to http://<this-machine-ip>:8787 on the same
-// network, or expose it behind your own HTTPS tunnel for wider use.
+// Then point the app at the proxy: over plain http the app accepts
+// only localhost / 127.0.0.1 (the Android network security config
+// permits cleartext nowhere else, and the app-layer cleartext guard
+// refuses plain http to any non-private host), so use
+// http://localhost:8787 with the proxy on the same device, or on a
+// machine forwarded to the phone (adb reverse tcp:8787 tcp:8787).
+// A proxy on another machine on your LAN must be exposed behind
+// your own HTTPS tunnel instead and entered as an https:// base
+// URL.
 
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'

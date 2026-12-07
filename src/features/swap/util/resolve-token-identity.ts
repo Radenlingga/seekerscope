@@ -17,7 +17,10 @@ import { SWAP_TOKENS } from '@/features/swap/data-access/jupiter-client'
 //      so this step does not exist yet;
 //   3. a neutral label built from the mint address itself (first 4
 //      and last 4 characters), which cannot impersonate another
-//      asset and is rendered with unknown-token treatment.
+//      asset and is rendered with unknown-token treatment. The
+//      label is only built from a string that is actually
+//      mint-shaped — base58, 32–44 characters; anything else gets
+//      a fixed label that echoes nothing of the input (finding S2).
 //
 // The swap quote path keys off mints only; this resolution feeds
 // every surface that renders a name or symbol for the token, so what
@@ -29,8 +32,30 @@ export interface ResolvedTokenIdentity {
   symbol: string
 }
 
+// A Solana address in base58 runs 32–44 characters from the
+// base58 alphabet (which excludes 0, O, I and l). The neutral
+// label is only ever built from a string of that shape (finding
+// S2): the old builder echoed a short input verbatim and sliced
+// anything longer, so resolveTokenIdentity('USDC') returned the
+// symbol 'USDC' and a path string came back as a mangled slice of
+// itself — attacker text wearing the neutral label's clothes.
+// Today's caller waits for on-chain decimals before applying a
+// linked mint, so nothing could spend the echo yet, but this
+// function exists for display and the next caller might not
+// validate; the shape check lives here, in the builder, so no
+// caller has to remember it.
+const MINT_SHAPE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
+
+// The fixed label for an input that is not mint-shaped at all. It
+// echoes nothing of the input, so no attacker string can ride it
+// onto a screen.
+export const UNKNOWN_TOKEN_LABEL = 'Unknown'
+
 export function shortMintLabel(mint: string): string {
-  return mint.length > 8 ? `${mint.slice(0, 4)}...${mint.slice(-4)}` : mint
+  if (!MINT_SHAPE.test(mint)) {
+    return UNKNOWN_TOKEN_LABEL
+  }
+  return `${mint.slice(0, 4)}...${mint.slice(-4)}`
 }
 
 export function resolveTokenIdentity(mint: string): ResolvedTokenIdentity {
