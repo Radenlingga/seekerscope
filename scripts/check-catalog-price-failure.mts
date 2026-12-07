@@ -47,6 +47,26 @@
 //   call rejects;
 // - a mint the provider has no price for (successful response, no
 //   entry) → the call resolves with that mint simply absent.
+//
+// The incomplete-response correction (finding N38): N33 closed the
+// failed REQUEST, but a successful response can still be incomplete
+// for the catalog — a requested catalog mint's row absent from the
+// /coins/markets response, or present with a null current_price
+// (parseCatalogMarkets drops both). That resolved as success: the
+// query never errored, the row rendered blank, the total summed the
+// absence as 0, and no recovery existed (the non-catalog pass
+// filters catalog mints out by construction). A requested catalog
+// mint that produces no price is now collected as the catalog
+// failure and rethrown under the same rule. Further pinned
+// behaviour:
+// - one of two requested catalog mints absent from the response →
+//   the call rejects, after the non-catalog batches still ran;
+// - a requested catalog row present but current_price null → the
+//   call rejects;
+// - a complete response → resolves with every requested price
+//   unchanged;
+// - a catalog mint nobody requested missing from the response →
+//   not a failure; the call resolves as before.
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 
@@ -65,11 +85,17 @@ async function check(name: string, fn: () => Promise<void> | void) {
 
 const BASE = 'https://proxy.example.com/api/v3'
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const SOL_MINT = 'So11111111111111111111111111111111111111112'
 const STRAY_MINT = 'StrayMint111111111111111111111111111111'
 const strayMints = (count: number) => Array.from({ length: count }, (_, i) => `StrayMint${i}1111111111111111111111`)
 
 let calls: string[] = []
 let catalogFails = false
+// Catalog ids the stub's /coins/markets response leaves out
+// entirely, and ids whose row it returns with a null current_price
+// (finding N38's two incomplete shapes).
+let catalogOmitIds = new Set<string>()
+let catalogNullPriceIds = new Set<string>()
 // 1-based indices of /simple/token_price calls that answer 429.
 let failPriceOnCalls = new Set<number>()
 // The address limit the stub's provider enforces on this base;
@@ -81,6 +107,8 @@ let unpricedByProvider = new Set<string>()
 function resetStub() {
   calls = []
   catalogFails = false
+  catalogOmitIds = new Set()
+  catalogNullPriceIds = new Set()
   failPriceOnCalls = new Set()
   priceAddressLimit = Number.POSITIVE_INFINITY
   unpricedByProvider = new Set()
@@ -121,9 +149,11 @@ const stubFetch = async (input: unknown): Promise<unknown> => {
     if (catalogFails) {
       return rateLimitedResponse()
     }
-    // The real response carries one row per catalog id asked for;
-    // the parser keeps only the rows it is given.
-    return jsonResponse([
+    // The stub's full response carries a row for each of the two
+    // catalog ids the checks ask about; the parser keeps only the
+    // rows it is given. The N38 controls cut a row out entirely or
+    // null its price.
+    const rows = [
       {
         current_price: 1,
         id: 'usd-coin',
@@ -132,7 +162,20 @@ const stubFetch = async (input: unknown): Promise<unknown> => {
         price_change_percentage_24h_in_currency: 0.01,
         total_volume: 5_000_000_000,
       },
-    ])
+      {
+        current_price: 150,
+        id: 'solana',
+        image: 'https://img.example/sol.png',
+        market_cap: 70_000_000_000,
+        price_change_percentage_24h_in_currency: 2.5,
+        total_volume: 3_000_000_000,
+      },
+    ]
+    return jsonResponse(
+      rows
+        .filter((row) => !catalogOmitIds.has(row.id))
+        .map((row) => (catalogNullPriceIds.has(row.id) ? { ...row, current_price: null } : row)),
+    )
   }
   if (url.includes('/simple/token_price/')) {
     const addresses = decodeURIComponent(new URL(url).searchParams.get('contract_addresses') ?? '').split(',')
@@ -238,6 +281,41 @@ try {
     const prices = await fetchTokenPrices(BASE, [STRAY_MINT])
     assert.equal(prices[STRAY_MINT], undefined)
     assert.deepEqual(Object.keys(prices), [])
+  })
+
+  await check('a catalog response missing a requested mint rejects, after the other batches ran (N38)', async () => {
+    resetStub()
+    catalogOmitIds = new Set(['solana'])
+    await assert.rejects(fetchTokenPrices(BASE, [USDC_MINT, SOL_MINT, STRAY_MINT]), (error: unknown) => {
+      assert.ok(error instanceof Error, 'the incomplete round rejects')
+      assert.ok(error.message.includes(SOL_MINT), 'the failure names the unpriced catalog mint')
+      return true
+    })
+    // The stray mint's batch was still attempted — the incompleteness
+    // is collected and rethrown at the end, like a failed request.
+    assert.equal(priceCalls().length, 1)
+  })
+
+  await check('a catalog row present with a null current_price rejects (N38)', async () => {
+    resetStub()
+    catalogNullPriceIds = new Set(['solana'])
+    await assert.rejects(fetchTokenPrices(BASE, [USDC_MINT, SOL_MINT]), /no price/)
+  })
+
+  await check('a complete catalog response resolves with every requested price unchanged (N38)', async () => {
+    resetStub()
+    const prices = await fetchTokenPrices(BASE, [USDC_MINT, SOL_MINT])
+    assert.equal(prices[USDC_MINT].usd, 1)
+    assert.equal(prices[SOL_MINT].usd, 150)
+    assert.equal(prices[SOL_MINT].usd24hChange, 2.5)
+  })
+
+  await check('a catalog mint nobody requested missing from the response is not a failure (N38)', async () => {
+    resetStub()
+    catalogOmitIds = new Set(['solana'])
+    const prices = await fetchTokenPrices(BASE, [USDC_MINT])
+    assert.equal(prices[USDC_MINT].usd, 1)
+    assert.deepEqual(Object.keys(prices), [USDC_MINT])
   })
 } finally {
   globalThis.fetch = originalFetch

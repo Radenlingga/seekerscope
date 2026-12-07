@@ -371,6 +371,29 @@ export async function fetchTokenPrices(
           result[mint] = { usd: market.priceUsd, usd24hChange: market.change24h }
         }
       }
+      // A successful response can still be INCOMPLETE (finding N38):
+      // the request did not fail, but a requested catalog mint
+      // produced no price — its row was absent from the response, or
+      // the row came back with a null current_price, which
+      // parseCatalogMarkets drops. That used to resolve as success
+      // exactly like the N33 swallow did: the query never entered an
+      // error state, the row rendered blank, and the total summed
+      // the absence as 0. There is no recovery path either — the
+      // non-catalog pass below filters catalog mints out by
+      // construction, so an absent catalog mint is never retried
+      // through /simple/token_price. The catalog is curated to
+      // tokens CoinGecko prices completely, so a requested catalog
+      // mint without a price is a failed catalog round, not an
+      // honest blank: it is collected as the catalog failure and
+      // rethrown below, under the same rule as a failed request.
+      // Only REQUESTED mints count — the response also omits rows
+      // for catalog tokens nobody asked for, which is not a failure.
+      const unpricedCatalogMint = mints.find((mint) => catalogByMint(mint) && result[mint] === undefined)
+      if (unpricedCatalogMint !== undefined) {
+        catalogFailure = new Error(
+          `CoinGecko catalog response carried no price for requested catalog mint ${unpricedCatalogMint}`,
+        )
+      }
     } catch (error) {
       catalogFailure = error
     }
