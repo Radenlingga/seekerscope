@@ -338,9 +338,43 @@ export function chunkAddresses(addresses: readonly string[], size: number = PRIC
   return chunks
 }
 
-export async function fetchTokenPrices(baseUrl: string, mints: string[]): Promise<Record<string, SimplePrice>> {
+// The outcome of one fetchTokenPrices round: the prices it found,
+// plus whether the round is PARTIAL — some non-catalog mints were
+// left unpriced, either because the per-round cap below skipped
+// them or because their batch failed (finding N48). The layers
+// above read `partial` to mark their totals as incomplete instead
+// of presenting a part-priced balance as the whole story. Catalog
+// failures never produce a result at all: that layer still throws
+// (findings N33/N38), so a resolved result always carries complete
+// catalog prices for the mints that were requested.
+export interface TokenPricesResult {
+  partial: boolean
+  prices: Record<string, SimplePrice>
+}
+
+// How many NON-catalog mints one price round attempts at most
+// (finding N48). On the official host — the app's default base —
+// every non-catalog mint costs its own request (batch size 1,
+// finding N25) against a public budget of roughly 30 requests per
+// minute, so an unbounded stray-mint list (a spam-filled wallet
+// can hold hundreds) blew the whole budget on one load, and a
+// single 429 anywhere in the round then discarded every price
+// with it. The cap keeps one round inside one minute of budget on
+// the worst base; on a proxy base the same mints ride a handful of
+// batched requests, so the cap costs nothing there. Which mints
+// make the cut is the caller's balance order: the round prices
+// the largest holdings first (see the ranking in fetchTokenPrices),
+// so what stays unpriced is the dust at the bottom of the wallet,
+// never its main positions.
+export const NON_CATALOG_PRICE_LIMIT = 30
+
+export async function fetchTokenPrices(
+  baseUrl: string,
+  mints: string[],
+  holdings?: readonly { amount: number; mint: string }[],
+): Promise<TokenPricesResult> {
   if (mints.length === 0) {
-    return {}
+    return { partial: false, prices: {} }
   }
   const result: Record<string, SimplePrice> = {}
   // Catalog mints are priced from the single /coins/markets request above
@@ -408,32 +442,58 @@ export async function fetchTokenPrices(baseUrl: string, mints: string[]): Promis
   // address — so one rejected batch took all its mints' prices
   // with it (finding N25, a regression born from the N21 fix).
   const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint) && !result[mint])
+  // The round prices only the top NON_CATALOG_PRICE_LIMIT of these
+  // (finding N48), ranked by the balance the caller already holds —
+  // the largest positions first, so the cap spends the request
+  // budget where the value is. Mints the caller gave no amount for
+  // rank as zero and keep their input order among themselves; with
+  // no holdings at all the input order decides, which for the
+  // wallet callers is already balance order (their token-account
+  // query sorts by amount). Mints past the cap are not attempted:
+  // they stay unpriced this round and mark it partial below.
+  const amountByMint = new Map<string, number>()
+  for (const holding of holdings ?? []) {
+    amountByMint.set(holding.mint, (amountByMint.get(holding.mint) ?? 0) + holding.amount)
+  }
+  const rankedNonCatalog = nonCatalogMints
+    .map((mint, index) => ({ amount: amountByMint.get(mint) ?? 0, index, mint }))
+    .sort((a, b) => b.amount - a.amount || a.index - b.index)
+  const pricedNonCatalog = rankedNonCatalog.slice(0, NON_CATALOG_PRICE_LIMIT).map((entry) => entry.mint)
+  const skippedNonCatalog = rankedNonCatalog.length - pricedNonCatalog.length
   let batchFailure: unknown
-  for (const batch of chunkAddresses(nonCatalogMints, priceAddressBatchSize(baseUrl))) {
+  for (const batch of chunkAddresses(pricedNonCatalog, priceAddressBatchSize(baseUrl))) {
     const failure = await fetchPriceBatchInto(baseUrl, batch, result)
     if (failure && !batchFailure) {
       batchFailure = failure
     }
   }
-  // Every path runs BEFORE the rethrow (finding N33): each batch was
-  // worth attempting this round regardless of the others' outcomes.
-  // But when the catalog request failed OR any batch failed, this
-  // function must not resolve as if the round succeeded — the throw
-  // puts the query into its real error state, sacrificing this round's
-  // partial result for an honest status. On a first load that means
+  // Every path runs BEFORE the catalog rethrow (finding N33): each
+  // batch was worth attempting this round regardless of the others'
+  // outcomes, and a failed catalog request still fails the whole
+  // round — it is the larger blast radius (the whole catalog rides
+  // on one request) and its prices anchor the totals, so the round
+  // must not resolve as if it succeeded. On a first load that means
   // no data and a visible error (the portfolio shows its
-  // prices-unavailable state instead of a confident wrong total); on
-  // a failed refetch React Query keeps the previous data and sets the
-  // error, which the N28 rule renders as last-known prices with no
-  // banner. The catalog error wins when both layers failed: it is
-  // the larger blast radius (the whole catalog rides on one request).
+  // prices-unavailable state instead of a confident wrong total);
+  // on a failed refetch React Query keeps the previous data and
+  // sets the error, which the N28 rule renders as last-known prices
+  // with no banner.
   if (catalogFailure) {
     throw catalogFailure
   }
-  if (batchFailure) {
-    throw batchFailure
-  }
-  return result
+  // The NON-catalog layer no longer throws (finding N48 supersedes
+  // the batch-layer half of the N33 rule): on the default official
+  // host its batches are single requests, so one 429 among forty
+  // stray mints discarded the catalog prices and every surviving
+  // batch with it — the spam-filled wallets that most need help
+  // lost their whole portfolio value to one rate limit. A failed
+  // batch now only costs its own mints their prices, and the round
+  // resolves with what it has, marked partial: skipped-by-cap and
+  // failed-batch mints alike leave the round incomplete, and the
+  // screens say so next to the total instead of letting it pose as
+  // complete. A mint the provider simply has no price for is still
+  // neither a failure nor partial — that is an honest blank.
+  return { partial: skippedNonCatalog > 0 || batchFailure !== undefined, prices: result }
 }
 
 // One /simple/token_price request for a batch of mints, filling
@@ -453,10 +513,13 @@ export async function fetchTokenPrices(baseUrl: string, mints: string[]): Promis
 // succeeded, otherwise the first error. A successful response that
 // simply carries no entry for a mint is NOT a failure — the provider
 // has no price for it, which the UI renders as an honest blank. The
-// caller collects these signals and rethrows at the end of the pass:
-// this function used to swallow every failure and return void, which
-// — stacked on the catalog swallow — made the token-prices query
-// structurally incapable of ever entering an error state.
+// caller collects these signals: the catalog layer above still
+// rethrows its own failure at the end of the pass, while a batch
+// failure now marks the round partial instead of rethrowing
+// (finding N48). This function used to swallow every failure and
+// return void, which — stacked on the catalog swallow — made the
+// token-prices query structurally incapable of ever entering an
+// error state.
 async function fetchPriceBatchInto(
   baseUrl: string,
   batch: string[],

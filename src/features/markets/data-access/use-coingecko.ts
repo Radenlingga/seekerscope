@@ -26,12 +26,17 @@ export function useSolanaPrice() {
   })
 }
 
-export function useTokenPrices(mints: string[]) {
+// The holdings are the ranking input for the non-catalog price cap
+// (finding N48): they decide WHICH stray mints a round spends its
+// request budget on, never which mints the round is about, so they
+// stay out of the query key — the sorted mint set defines the query,
+// and a balance change re-ranks on the next scheduled refetch.
+export function useTokenPrices(mints: string[], holdings?: readonly { amount: number; mint: string }[]) {
   const baseUrl = useCoingeckoBaseUrl()
   const sorted = [...mints].sort()
   return useQuery({
     enabled: sorted.length > 0,
-    queryFn: async () => await fetchTokenPrices(baseUrl, sorted),
+    queryFn: async () => await fetchTokenPrices(baseUrl, sorted, holdings),
     queryKey: ['coingecko', 'token-prices', baseUrl, sorted.join(',')],
     staleTime: 60_000,
   })

@@ -38,10 +38,17 @@
 //   future provider limit change) still yields complete prices;
 // - any other batch failure stays isolated to its batch WITHIN the
 //   round — the other batches are still attempted and no price is
-//   ever invented — as N21 required; since the N33 correction the
-//   round itself then rejects (the batch reports its failure back
-//   instead of swallowing it), so the token-prices query can enter
-//   a real error state instead of resolving partial data as success;
+//   ever invented — as N21 required; the N33 correction made the
+//   round itself reject on a batch failure, and finding N48 then
+//   superseded that batch-layer half of the rule: on the default
+//   official host the batches are single requests, so one 429 among
+//   dozens of stray mints discarded the catalog prices and every
+//   surviving batch with it. A batch failure now marks the round
+//   PARTIAL and the surviving prices resolve with it (the catalog
+//   layer keeps its N33/N38 throw — see the catalog suite). The
+//   same finding caps how many non-catalog mints a round attempts
+//   at all (NON_CATALOG_PRICE_LIMIT, largest balances first), so
+//   the request counts pinned below are the capped ones;
 // - fetchTokenImages keeps batching on every base: the
 //   GeckoTerminal multi endpoint accepts 30 addresses at once
 //   (verified live at 1, 2 and 30), and its single unbounded URL
@@ -64,8 +71,14 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { chunkAddresses, fetchTokenImages, fetchTokenPrices, priceAddressBatchSize, PRICE_ADDRESS_BATCH_SIZE } =
-  await import('../src/features/markets/data-access/coingecko-client.ts')
+const {
+  chunkAddresses,
+  fetchTokenImages,
+  fetchTokenPrices,
+  priceAddressBatchSize,
+  NON_CATALOG_PRICE_LIMIT,
+  PRICE_ADDRESS_BATCH_SIZE,
+} = await import('../src/features/markets/data-access/coingecko-client.ts')
 
 let passed = 0
 async function check(name: string, fn: () => Promise<void> | void) {
@@ -168,34 +181,41 @@ try {
     assert.equal(priceAddressBatchSize(PROXY), PRICE_ADDRESS_BATCH_SIZE)
   })
 
-  await check('prices: the official base prices one address per request and loses none', async () => {
+  await check('prices: the official base prices one address per request, capped per round (N48)', async () => {
     calls = []
     failTokenPriceOnCall = undefined
     const mints = fakeMints(40)
-    const prices = await fetchTokenPrices(BASE, mints)
+    const result = await fetchTokenPrices(BASE, mints)
     // The stub enforces the live 1-address limit on this host, so
     // any batching here would surface as rejections, not prices.
-    assert.equal(priceCalls().length, 40)
+    // The N48 cap stops the round at NON_CATALOG_PRICE_LIMIT mints:
+    // 30 single-address requests, not 40, and the 10 unattempted
+    // mints mark the round partial instead of silently vanishing.
+    assert.equal(NON_CATALOG_PRICE_LIMIT, 30)
+    assert.equal(priceCalls().length, NON_CATALOG_PRICE_LIMIT)
     assert.ok(priceCalls().every((call) => addressesOf(call).length === 1))
-    assert.equal(Object.keys(prices).length, 40)
-    assert.equal(prices[mints[39]].usd, 2.5)
+    assert.equal(Object.keys(result.prices).length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(result.prices[mints[0]].usd, 2.5)
+    assert.equal(result.prices[mints[39]], undefined)
+    assert.equal(result.partial, true)
   })
 
-  await check('prices: a proxy base batches — 40 non-catalog mints cost 2 requests, not 40', async () => {
+  await check('prices: a proxy base batches the capped list — 40 mints cost 1 request of 30 (N48)', async () => {
     calls = []
     const mints = fakeMints(40)
-    const prices = await fetchTokenPrices(PROXY, mints)
-    assert.equal(priceCalls().length, 2)
-    assert.equal(addressesOf(priceCalls()[0]).length, 30)
-    assert.equal(Object.keys(prices).length, 40)
-    assert.equal(prices[mints[39]].usd, 2.5)
+    const result = await fetchTokenPrices(PROXY, mints)
+    assert.equal(priceCalls().length, 1)
+    assert.equal(addressesOf(priceCalls()[0]).length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(Object.keys(result.prices).length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(result.prices[mints[29]].usd, 2.5)
+    assert.equal(result.partial, true)
   })
 
   await check('prices: a batch rejected with error_code 10012 is retried per address, not dropped', async () => {
     calls = []
     proxyAddressLimit = 1
     const mints = fakeMints(5)
-    const prices = await fetchTokenPrices(PROXY, mints)
+    const result = await fetchTokenPrices(PROXY, mints)
     proxyAddressLimit = Number.POSITIVE_INFINITY
     // One rejected batch of 5, then 5 single-address retries.
     assert.equal(priceCalls().length, 6)
@@ -205,23 +225,28 @@ try {
         .slice(1)
         .every((call) => addressesOf(call).length === 1),
     )
-    assert.equal(Object.keys(prices).length, 5)
-    assert.equal(prices[mints[4]].usd, 2.5)
+    assert.equal(Object.keys(result.prices).length, 5)
+    assert.equal(result.prices[mints[4]].usd, 2.5)
+    // Healed completely: the round is not partial.
+    assert.equal(result.partial, false)
   })
 
-  await check('prices: one failed batch rejects the round (N33) — but both batches were attempted', async () => {
+  await check('prices: one failed request no longer rejects the round — it resolves partial (N48)', async () => {
     calls = []
     failTokenPriceOnCall = 2
-    const mints = fakeMints(40)
-    // Before the N33 correction this resolved with the surviving
-    // batch's 30 prices and the failed batch's mints silently
-    // unpriced; the batch now reports its failure back and the round
-    // rejects, so the query shows a real error instead of a partial
-    // success. The isolation N21 required still holds WITHIN the
-    // round: the failing batch did not stop the other one from being
-    // attempted, and no price was ever invented for its mints.
-    await assert.rejects(fetchTokenPrices(PROXY, mints), /simulated 429/)
-    assert.equal(priceCalls().length, 2)
+    const mints = fakeMints(10)
+    // On the official host every mint is its own request. The N33
+    // rule made this round reject outright; under N48 the failed
+    // mint stays unpriced, the other nine resolve, and the round
+    // reports itself partial — the isolation N21 required, without
+    // discarding the surviving prices (and, in the real caller,
+    // the catalog prices riding in the same result).
+    const result = await fetchTokenPrices(BASE, mints)
+    assert.equal(priceCalls().length, 10)
+    assert.equal(Object.keys(result.prices).length, 9)
+    assert.equal(result.prices[mints[1]], undefined)
+    assert.equal(result.prices[mints[9]].usd, 2.5)
+    assert.equal(result.partial, true)
     failTokenPriceOnCall = undefined
   })
 

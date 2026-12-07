@@ -38,15 +38,32 @@
 // failure signal (a failure = the request failed, including after the
 // error_code 10012 per-address healing path failed; a successful
 // response that simply has no entry for a mint is NOT a failure),
-// the caller still runs every batch, and the round rejects when any
-// of them failed. Further pinned behaviour:
-// - every endpoint at 429 → the call rejects (Accio's case);
-// - one batch fails while another succeeds → the call still rejects,
-//   and both batches were attempted;
+// and the caller still runs every batch.
+//
+// The N48 correction (the batch-layer half of the rule above is
+// superseded; the catalog half stands): under the throw rule one
+// 429 in the non-catalog pass — on the default official host those
+// are single-mint requests, dozens per load for a spam-filled
+// wallet — discarded the catalog prices and every surviving batch
+// with it, so the wallets most full of stray tokens lost their
+// whole portfolio value to one rate limit. A batch failure now
+// marks the round PARTIAL and the surviving prices resolve; the
+// round also caps how many non-catalog mints it attempts
+// (NON_CATALOG_PRICE_LIMIT, largest balances first — pinned in
+// check-non-catalog-price-cap.mts), and skipped mints mark the
+// round partial too. The catalog layer is unchanged: its failure
+// or incompleteness still rejects the whole round. Further pinned
+// behaviour:
+// - every endpoint at 429 → the call still rejects (the catalog
+//   failure is what rejects; Accio's case);
+// - one batch fails while another succeeds → the call RESOLVES
+//   partial with the surviving batch's prices, and both batches
+//   were attempted;
 // - a 10012 rejection whose per-address fallback also fails → the
-//   call rejects;
+//   call resolves partial with none of those mints priced;
 // - a mint the provider has no price for (successful response, no
-//   entry) → the call resolves with that mint simply absent.
+//   entry) → the call resolves with that mint simply absent, and
+//   the round is NOT partial — an honest blank is not a failure.
 //
 // The incomplete-response correction (finding N38): N33 closed the
 // failed REQUEST, but a successful response can still be incomplete
@@ -216,9 +233,10 @@ try {
 
   await check('a successful catalog request resolves with the catalog price', async () => {
     resetStub()
-    const prices = await fetchTokenPrices(BASE, [USDC_MINT])
-    assert.equal(prices[USDC_MINT].usd, 1)
-    assert.equal(prices[USDC_MINT].usd24hChange, 0.01)
+    const result = await fetchTokenPrices(BASE, [USDC_MINT])
+    assert.equal(result.prices[USDC_MINT].usd, 1)
+    assert.equal(result.prices[USDC_MINT].usd24hChange, 0.01)
+    assert.equal(result.partial, false)
   })
 
   await check(
@@ -235,17 +253,19 @@ try {
 
   await check('catalog and non-catalog prices resolve side by side when everything succeeds', async () => {
     resetStub()
-    const prices = await fetchTokenPrices(BASE, [USDC_MINT, STRAY_MINT])
-    assert.equal(prices[USDC_MINT].usd, 1)
-    assert.equal(prices[STRAY_MINT].usd, 0.5)
+    const result = await fetchTokenPrices(BASE, [USDC_MINT, STRAY_MINT])
+    assert.equal(result.prices[USDC_MINT].usd, 1)
+    assert.equal(result.prices[STRAY_MINT].usd, 0.5)
+    assert.equal(result.partial, false)
   })
 
   await check('no catalog mint requested means the catalog request never fires', async () => {
     resetStub()
     catalogFails = true
-    const prices = await fetchTokenPrices(BASE, [STRAY_MINT])
+    const result = await fetchTokenPrices(BASE, [STRAY_MINT])
     assert.equal(catalogCalls().length, 0)
-    assert.equal(prices[STRAY_MINT].usd, 0.5)
+    assert.equal(result.prices[STRAY_MINT].usd, 0.5)
+    assert.equal(result.partial, false)
   })
 
   await check('every endpoint at 429 rejects instead of resolving empty (the batch-layer swallow)', async () => {
@@ -257,32 +277,41 @@ try {
     assert.equal(priceCalls().length, 1)
   })
 
-  await check('one failed batch rejects the round even though the other batch succeeded', async () => {
+  await check('one failed batch resolves partial with the surviving prices, both batches attempted (N48)', async () => {
     resetStub()
-    // 31 stray mints on a proxy base cut into batches of 30 + 1;
-    // the second batch's request answers 429.
-    failPriceOnCalls = new Set([2])
-    await assert.rejects(fetchTokenPrices(BASE, strayMints(31)), CoingeckoRequestError)
-    // Both batches were still attempted — isolation within the round.
-    assert.equal(priceCalls().length, 2)
+    // 31 stray mints on a proxy base: the N48 cap attempts the
+    // first 30 as one batch; that batch's request answers 429.
+    // Under the old batch-layer throw this rejected the round;
+    // now it resolves partial — nothing priced, the failure and
+    // the cap-skipped 31st mint both recorded in the flag.
+    failPriceOnCalls = new Set([1])
+    const result = await fetchTokenPrices(BASE, strayMints(31))
+    assert.equal(priceCalls().length, 1)
+    assert.deepEqual(Object.keys(result.prices), [])
+    assert.equal(result.partial, true)
   })
 
-  await check('a 10012 rejection whose per-address fallback also fails rejects the round', async () => {
+  await check('a 10012 rejection whose per-address fallback also fails resolves partial (N48)', async () => {
     resetStub()
     priceAddressLimit = 1
     // Call 1 is the two-address batch (rejected 10012); calls 2 and
     // 3 are the per-address healing attempts, both answering 429.
     failPriceOnCalls = new Set([2, 3])
-    await assert.rejects(fetchTokenPrices(BASE, strayMints(2)), CoingeckoRequestError)
+    const result = await fetchTokenPrices(BASE, strayMints(2))
     assert.equal(priceCalls().length, 3)
+    assert.deepEqual(Object.keys(result.prices), [])
+    assert.equal(result.partial, true)
   })
 
   await check('a mint the provider has no price for is not a failure: the round resolves without it', async () => {
     resetStub()
     unpricedByProvider = new Set([STRAY_MINT])
-    const prices = await fetchTokenPrices(BASE, [STRAY_MINT])
-    assert.equal(prices[STRAY_MINT], undefined)
-    assert.deepEqual(Object.keys(prices), [])
+    const result = await fetchTokenPrices(BASE, [STRAY_MINT])
+    assert.equal(result.prices[STRAY_MINT], undefined)
+    assert.deepEqual(Object.keys(result.prices), [])
+    // An honest blank is not an incompleteness either (N48): the
+    // round priced everything it attempted.
+    assert.equal(result.partial, false)
   })
 
   await check('a catalog response missing a requested mint rejects, after the other batches ran (N38)', async () => {
@@ -306,18 +335,19 @@ try {
 
   await check('a complete catalog response resolves with every requested price unchanged (N38)', async () => {
     resetStub()
-    const prices = await fetchTokenPrices(BASE, [USDC_MINT, SOL_MINT])
-    assert.equal(prices[USDC_MINT].usd, 1)
-    assert.equal(prices[SOL_MINT].usd, 150)
-    assert.equal(prices[SOL_MINT].usd24hChange, 2.5)
+    const result = await fetchTokenPrices(BASE, [USDC_MINT, SOL_MINT])
+    assert.equal(result.prices[USDC_MINT].usd, 1)
+    assert.equal(result.prices[SOL_MINT].usd, 150)
+    assert.equal(result.prices[SOL_MINT].usd24hChange, 2.5)
+    assert.equal(result.partial, false)
   })
 
   await check('a catalog mint nobody requested missing from the response is not a failure (N38)', async () => {
     resetStub()
     catalogOmitIds = new Set(['solana'])
-    const prices = await fetchTokenPrices(BASE, [USDC_MINT])
-    assert.equal(prices[USDC_MINT].usd, 1)
-    assert.deepEqual(Object.keys(prices), [USDC_MINT])
+    const result = await fetchTokenPrices(BASE, [USDC_MINT])
+    assert.equal(result.prices[USDC_MINT].usd, 1)
+    assert.deepEqual(Object.keys(result.prices), [USDC_MINT])
   })
 } finally {
   globalThis.fetch = originalFetch

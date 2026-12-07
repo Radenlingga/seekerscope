@@ -162,6 +162,9 @@ const en = {
   'wallet.notConnected': 'No wallet connected',
   'wallet.noTokens': 'No token accounts found for this wallet.',
   'wallet.priceErrorHint': 'Could not load prices. Balances are shown without values — pull to refresh to try again.',
+  'wallet.pricesPartial': 'Some prices unavailable',
+  'wallet.pricesPartialHint':
+    'Only part of your balance could be priced this time, so the total does not cover everything yet — pull to refresh to try again.',
   'wallet.pricesUnavailable': 'Prices unavailable',
   'wallet.receive': 'Receive',
   'wallet.seekerVerified': 'Seeker verified',
@@ -338,6 +341,9 @@ const id: Record<TranslationKey, string> = {
   'wallet.noTokens': 'Tidak ada akun token di wallet ini.',
   'wallet.priceErrorHint':
     'Harga tidak dapat dimuat. Saldo ditampilkan tanpa nilai — tarik untuk memuat ulang dan mencoba lagi.',
+  'wallet.pricesPartial': 'Sebagian harga tidak tersedia',
+  'wallet.pricesPartialHint':
+    'Kali ini hanya sebagian saldo yang berhasil dihargai, jadi totalnya belum mencakup semuanya — tarik untuk memuat ulang dan mencoba lagi.',
   'wallet.pricesUnavailable': 'Harga tidak tersedia',
   'wallet.receive': 'Terima',
   'wallet.seekerVerified': 'Terverifikasi Seeker',

@@ -44,7 +44,10 @@ function usePortfolioData(account: Account) {
   const tokenAccounts = useGetTokenAccounts(account.address)
   const solPrice = useSolanaPrice()
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
-  const tokenPrices = useTokenPrices(mints)
+  // The holdings ride along as the price cap's ranking input
+  // (finding N48): with more stray mints than one round may price,
+  // the largest balances are priced first.
+  const tokenPrices = useTokenPrices(mints, tokenAccounts.data)
   const catalogMarkets = useCatalogMarkets()
   // Logos come from the single catalog-markets request alone
   // (finding N43): a non-catalog mint gets no provider logo, exactly
@@ -68,7 +71,7 @@ function usePortfolioData(account: Account) {
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
   const rows = (tokenAccounts.data ?? []).map((holding) => {
-    const price = tokenPrices.data?.[holding.mint]
+    const price = tokenPrices.data?.prices[holding.mint]
     return {
       amount: holding.amount,
       change: price?.usd24hChange,
@@ -102,6 +105,11 @@ function usePortfolioData(account: Account) {
   // A failed refetch over kept data shows no banner (N28): the error
   // only surfaces when the failed query never produced data.
   const priceError = visiblePriceError([solPrice, tokenPrices])
+  // A partial price round (finding N48) is not an error — the query
+  // resolved — but the total above sums only what was priced, so
+  // the screen marks it as incomplete instead of letting it pose
+  // as the whole balance.
+  const pricesPartial = tokenPrices.data?.partial ?? false
 
   function handleRefresh() {
     void balance.refetch()
@@ -117,6 +125,7 @@ function usePortfolioData(account: Account) {
     isFetching,
     isMainnet: cluster.id === 'solana:mainnet',
     priceError,
+    pricesPartial,
     rows,
     solAmount,
     solPrice: solPrice.data,
@@ -194,6 +203,16 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
           description={t('wallet.priceErrorHint')}
           status="danger"
           title={t('wallet.pricesUnavailable')}
+        />
+      ) : null}
+      {data.pricesPartial ? (
+        // A partial round (finding N48) resolved with prices, so no
+        // error banner applies — but the total is a lower bound, and
+        // the screen says so in the same friendly shape.
+        <WalletUiStatusAlert
+          description={t('wallet.pricesPartialHint')}
+          status="danger"
+          title={t('wallet.pricesPartial')}
         />
       ) : null}
     </View>

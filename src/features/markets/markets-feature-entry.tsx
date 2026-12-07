@@ -207,7 +207,10 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   const tokenAccounts = useGetTokenAccounts(address)
   const solPrice = useSolanaPrice()
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
-  const tokenPrices = useTokenPrices(mints)
+  // The holdings ride along as the price cap's ranking input
+  // (finding N48): with more stray mints than one round may price,
+  // the largest balances are priced first.
+  const tokenPrices = useTokenPrices(mints, tokenAccounts.data)
   const catalogMarkets = useCatalogMarkets()
   // Logos for holdings ride along with the one catalog-markets
   // request alone (finding N43): a non-catalog mint gets no provider
@@ -288,7 +291,7 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
     })
   }
   for (const holding of tokenAccounts.data ?? []) {
-    const price = tokenPrices.data?.[holding.mint]
+    const price = tokenPrices.data?.prices[holding.mint]
     const value = price ? holding.amount * price.usd : undefined
     const category = categoryOf(holding.mint)
     if (value !== undefined) {
@@ -400,6 +403,17 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
             description={t('wallet.priceErrorHint')}
             status="danger"
             title={t('wallet.pricesUnavailable')}
+          />
+        ) : null}
+        {tokenPrices.data?.partial ? (
+          // A partial round (finding N48) resolved with prices, so
+          // no error banner applies — but the totals above sum only
+          // what was priced, and the screen marks them incomplete
+          // in the same friendly shape.
+          <WalletUiStatusAlert
+            description={t('wallet.pricesPartialHint')}
+            status="danger"
+            title={t('wallet.pricesPartial')}
           />
         ) : null}
       </View>

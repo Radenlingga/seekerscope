@@ -168,6 +168,9 @@ export const vi: Dict = {
   'wallet.notConnected': 'Chưa kết nối ví nào',
   'wallet.noTokens': 'Không tìm thấy tài khoản token nào cho ví này.',
   'wallet.priceErrorHint': 'Không tải được giá. Số dư được hiển thị mà không có giá trị — kéo để làm mới và thử lại.',
+  'wallet.pricesPartial': 'Một số giá không khả dụng',
+  'wallet.pricesPartialHint':
+    'Lần này chỉ một phần số dư của bạn được định giá, nên tổng số chưa bao gồm tất cả — kéo để làm mới và thử lại.',
   'wallet.pricesUnavailable': 'Giá không khả dụng',
   'wallet.receive': 'Nhận',
   'wallet.seekerVerified': 'Đã xác minh Seeker',
@@ -334,6 +337,8 @@ export const zhHK: Dict = {
   'wallet.notConnected': '未連接錢包',
   'wallet.noTokens': '找不到此錢包的代幣賬戶。',
   'wallet.priceErrorHint': '無法載入價格。餘額暫時不顯示價值 — 下拉重新整理再試一次。',
+  'wallet.pricesPartial': '部分價格無法取得',
+  'wallet.pricesPartialHint': '這次只能為部分餘額定價，因此總額尚未涵蓋全部 — 下拉重新整理再試一次。',
   'wallet.pricesUnavailable': '價格無法取得',
   'wallet.receive': '接收',
   'wallet.seekerVerified': 'Seeker 已驗證',
@@ -497,6 +502,8 @@ export const zhCN: Dict = {
   'wallet.notConnected': '未连接钱包',
   'wallet.noTokens': '找不到此钱包的代币账户。',
   'wallet.priceErrorHint': '无法加载价格。余额暂时不显示价值 — 下拉刷新重试。',
+  'wallet.pricesPartial': '部分价格无法获取',
+  'wallet.pricesPartialHint': '这次只能为部分余额定价，因此总额尚未涵盖全部 — 下拉刷新再试一次。',
   'wallet.pricesUnavailable': '价格无法获取',
   'wallet.receive': '接收',
   'wallet.seekerVerified': 'Seeker 已验证',
@@ -668,6 +675,9 @@ export const hi: Dict = {
   'wallet.notConnected': 'कोई वॉलेट कनेक्ट नहीं है',
   'wallet.noTokens': 'इस वॉलेट के लिए कोई टोकन खाता नहीं मिला।',
   'wallet.priceErrorHint': 'कीमतें लोड नहीं हो सकीं। शेष राशि बिना मूल्य के दिखाई गई है — ताज़ा करने के लिए खींचें और फिर से कोशिश करें।',
+  'wallet.pricesPartial': 'कुछ कीमतें उपलब्ध नहीं',
+  'wallet.pricesPartialHint':
+    'इस बार आपकी शेष राशि का केवल एक हिस्सा ही मूल्यांकित हो सका, इसलिए कुल में अभी सब कुछ शामिल नहीं है — ताज़ा करने के लिए खींचें और फिर से कोशिश करें।',
   'wallet.pricesUnavailable': 'कीमतें उपलब्ध नहीं',
   'wallet.receive': 'प्राप्त करें',
   'wallet.seekerVerified': 'Seeker सत्यापित',
@@ -833,6 +843,9 @@ export const th: Dict = {
   'wallet.notConnected': 'ยังไม่ได้เชื่อมต่อกระเป๋าเงิน',
   'wallet.noTokens': 'ไม่พบบัญชีโทเคนสำหรับกระเป๋านี้',
   'wallet.priceErrorHint': 'โหลดราคาไม่สำเร็จ ยอดคงเหลือจะแสดงโดยไม่มีมูลค่า — ดึงเพื่อรีเฟรชแล้วลองอีกครั้ง',
+  'wallet.pricesPartial': 'ราคาบางส่วนไม่พร้อมใช้งาน',
+  'wallet.pricesPartialHint':
+    'ครั้งนี้ประเมินราคาได้เพียงบางส่วนของยอดคงเหลือของคุณ ยอดรวมจึงยังไม่ครอบคลุมทั้งหมด — ดึงเพื่อรีเฟรชแล้วลองอีกครั้ง',
   'wallet.pricesUnavailable': 'ราคาไม่พร้อมใช้งาน',
   'wallet.receive': 'รับ',
   'wallet.seekerVerified': 'ยืนยัน Seeker แล้ว',
@@ -1007,6 +1020,9 @@ export const ja: Dict = {
   'wallet.noTokens': 'このウォレットのトークンアカウントが見つかりません。',
   'wallet.priceErrorHint':
     '価格を読み込めませんでした。残高は金額なしで表示されています — 引っ張って更新し、もう一度お試しください。',
+  'wallet.pricesPartial': '一部の価格を取得できません',
+  'wallet.pricesPartialHint':
+    '今回は残高の一部のみ価格を取得できたため、合計にはまだすべてが含まれていません — 引っ張って更新し、もう一度お試しください。',
   'wallet.pricesUnavailable': '価格を取得できません',
   'wallet.receive': '受信',
   'wallet.seekerVerified': 'Seeker認証済み',

@@ -168,8 +168,8 @@ export function SwapFeatureEntry() {
 
   const inputBalance = balanceOf(inputToken)
   const outputBalance = balanceOf(effectiveOutput)
-  const inputPrice = prices.data?.[inputToken.mint]?.usd
-  const outputPrice = prices.data?.[effectiveOutput.mint]?.usd
+  const inputPrice = prices.data?.prices[inputToken.mint]?.usd
+  const outputPrice = prices.data?.prices[effectiveOutput.mint]?.usd
   const amountNumber = amountText.trim() === '' ? 0 : Number(amountText)
   const inputFiat = inputPrice !== undefined && Number.isFinite(amountNumber) ? amountNumber * inputPrice : undefined
 
