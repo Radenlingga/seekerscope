@@ -1356,6 +1356,34 @@ await check('quote shape guard (N23 rider): malformed quote bodies fail through 
   assert.throws(() => assertJupiterQuoteShape({ inAmount: '100', outAmount: '250' }), /malformed quote/)
   assert.throws(() => assertJupiterQuoteShape(null), /malformed quote/)
   assert.throws(() => assertJupiterQuoteShape('a string'), /malformed quote/)
+  // Finding N59: route plan elements are shape-checked too — a
+  // non-object step, a missing swapInfo, or a non-string label (the
+  // fixture that used to render as [object Object]) all fail the
+  // quote, while a well-formed step passes.
+  const withStep = (step: unknown) => ({ inAmount: '100', outAmount: '250', routePlan: [step] })
+  assert.equal(assertJupiterQuoteShape(withStep({ swapInfo: { label: 'Orca' } })).routePlan.length, 1)
+  assert.equal(assertJupiterQuoteShape(withStep({ swapInfo: {} })).routePlan.length, 1)
+  assert.throws(() => assertJupiterQuoteShape(withStep({ swapInfo: { label: { evil: true } } })), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape(withStep({ swapInfo: { label: 42 } })), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape(withStep({})), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape(withStep('Orca')), /malformed quote/)
+  assert.throws(() => assertJupiterQuoteShape(withStep(null)), /malformed quote/)
+})
+
+await check('server route labels never reach the confirmation panel (finding N59)', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(!entrySource.includes('routeLabels'), 'the screen no longer derives any route label text')
+  assert.ok(!entrySource.includes('swapInfo'), 'the screen never reads route step data')
+  assert.ok(
+    entrySource.includes('const routeText = `${inputToken.symbol} → ${effectiveOutput.symbol}`'),
+    'the Route row is exactly the pair the user picked',
+  )
+  // The panel's remaining hardcoded English from the same review:
+  // the price-impact fallback and the network fee constant.
+  assert.ok(!entrySource.includes("'Unknown'"), 'the price-impact fallback comes from the dictionaries')
+  assert.ok(entrySource.includes("t('swap.priceImpactUnknown')"), 'the price-impact fallback is a dictionary key')
+  assert.ok(!entrySource.includes('~0.000005 SOL'), 'no constant fee figure pretends precision the screen lacks')
+  assert.ok(entrySource.includes("t('swap.networkFeeValue')"), 'the fee row states the honest variability fact')
 })
 
 await check(

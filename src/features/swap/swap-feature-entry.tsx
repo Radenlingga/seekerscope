@@ -538,10 +538,15 @@ export function SwapFeatureEntry() {
   // understated a 70.1% impact as "0.701%" and the > 3 warning could
   // only fire above 300%.
   const priceImpact = quote.data ? priceImpactPercent(quote.data.priceImpactPct) : undefined
-  const routeLabels = quote.data
-    ? [...new Set(quote.data.routePlan.map((step) => step.swapInfo.label).filter(Boolean))].join(', ')
-    : ''
-  const routeText = `${inputToken.symbol} → ${effectiveOutput.symbol}${routeLabels ? ` · ${routeLabels}` : ''}`
+  // The Route row names only the pair the user picked (finding
+  // N59): it used to append the route steps' labels straight from
+  // the quote response — unbounded, unfiltered server text (a
+  // 3,044-character label, RTL-override characters, even a
+  // non-string rendering as [object Object]) printed on the
+  // confirmation panel, the one screen whose text must be the
+  // app's own. No provider name takes their place either: the
+  // user's rule keeps provider names out of the UI entirely.
+  const routeText = `${inputToken.symbol} → ${effectiveOutput.symbol}`
   // The rate, the fiat caption and the receive figure all derive
   // from the quote's RAW base units (finding N35): the rate used to
   // divide two formatBaseUnits display strings, and that formatter
@@ -832,11 +837,19 @@ export function SwapFeatureEntry() {
             />
             <DetailRow
               label={t('swap.priceImpact')}
-              value={priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : 'Unknown'}
+              value={priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : t('swap.priceImpactUnknown')}
               valueClassName={isHighPriceImpact(priceImpact) ? 'text-[13.5px] font-bold text-[#F59E0B]' : undefined}
             />
             <DetailRow label={t('swap.route')} value={routeText} />
-            <DetailRow label={t('swap.networkFee')} value="~0.000005 SOL" />
+            {/* No fee figure is printed (finding N59 rider): the row
+                used to carry a fixed fee constant, but the built
+                transaction sets its own compute budget and priority
+                fee (dynamicComputeUnitLimit), so the real fee is
+                only known once the transaction exists — after this
+                panel. A constant here understated it and pretended
+                a precision the screen does not have; the row states
+                the honest fact instead. */}
+            <DetailRow label={t('swap.networkFee')} value={t('swap.networkFeeValue')} />
             {isHighPriceImpact(priceImpact) ? (
               <WalletUiStatusAlert
                 description={t('swap.highImpactDesc')}

@@ -97,6 +97,27 @@ export function assertJupiterQuoteShape(data: unknown): JupiterQuote {
   if (typeof record.inAmount !== 'string' || typeof record.outAmount !== 'string' || !Array.isArray(record.routePlan)) {
     throw new Error('The swap service returned a malformed quote. Request a fresh quote and try again.')
   }
+  // The route plan's elements are checked against the declared
+  // type too (finding N59): each step must be an object carrying a
+  // swapInfo object, and a label, when present, must be a string.
+  // Labels no longer reach the screen at all — the Route row shows
+  // only the pair the user picked — but the cast above promised
+  // this shape to every consumer, and a non-string label rendering
+  // as [object Object] is how the lie used to surface.
+  const routePlanValid = record.routePlan.every((step) => {
+    if (typeof step !== 'object' || step === null) {
+      return false
+    }
+    const swapInfo = (step as Record<string, unknown>).swapInfo
+    if (typeof swapInfo !== 'object' || swapInfo === null) {
+      return false
+    }
+    const label = (swapInfo as Record<string, unknown>).label
+    return label === undefined || typeof label === 'string'
+  })
+  if (!routePlanValid) {
+    throw new Error('The swap service returned a malformed quote. Request a fresh quote and try again.')
+  }
   return data as JupiterQuote
 }
 
