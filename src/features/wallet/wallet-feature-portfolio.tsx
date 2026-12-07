@@ -5,8 +5,14 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { catalogByMint } from '@/features/catalog/token-catalog'
-import { useCatalogMarkets, useSolanaPrice, useTokenImages, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
+import { catalogByMint, resolveTokenSymbol } from '@/features/catalog/token-catalog'
+import {
+  useCatalogMarkets,
+  useSolanaPrice,
+  useTokenImages,
+  useTokenPrices,
+  useTokenSymbols,
+} from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
@@ -56,6 +62,13 @@ function usePortfolioData(account: Account) {
       tokenImageMap[mint] = url
     }
   }
+  // Display symbols, resolved exactly as the Markets asset list
+  // resolves them (finding N42): the catalog first, then the batched
+  // fetched symbols for non-catalog mints. Every SPL row used to
+  // print its ellipsified mint as the symbol — USDC rendered as
+  // EPjFWd...TDt1v — even though the catalog knows the identity and
+  // Markets showed USDC for the same holding.
+  const tokenSymbols = useTokenSymbols(mints.filter((mint) => !catalogByMint(mint)))
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -65,6 +78,8 @@ function usePortfolioData(account: Account) {
       amount: holding.amount,
       change: price?.usd24hChange,
       mint: holding.mint,
+      name: catalogByMint(holding.mint)?.name,
+      symbol: resolveTokenSymbol(holding.mint, tokenSymbols.data),
       value: price ? holding.amount * price.usd : undefined,
     }
   })
@@ -255,7 +270,8 @@ export function WalletPortfolioTokens({ account }: { account: Account }) {
             imageUrl={data.tokenImages?.[row.mint]}
             isLast={index === data.rows.length - 1}
             key={row.mint}
-            symbol={ellipsify(row.mint, 6)}
+            name={row.name}
+            symbol={row.symbol ?? ellipsify(row.mint, 6)}
             valueText={row.value !== undefined ? formatUsd(row.value) : t('wallet.noPrice')}
           />
         ))}
