@@ -150,6 +150,39 @@ export function shouldAttachProxyToken(baseUrl: string): boolean {
   }
 }
 
+// CoinGecko reports API errors in the response body even on an HTTP
+// error status, and the code matters (finding N25): error_code 10012
+// is the "too many contract addresses in one request" rejection,
+// which the price fetcher treats as "ask again with fewer addresses"
+// instead of dropping the whole batch. Verified live against the
+// public API: the body is {"error_code":10012,"status":{"error_message":
+// "Number of contract addresses in the request exceeds the allowed
+// limit of 1 contract address. ... the allowed limit may be adjusted
+// periodically. ..."}} — the code sits at the top level, the message
+// under status.
+export const ADDRESS_LIMIT_ERROR_CODE = 10012
+
+export class CoingeckoRequestError extends Error {
+  readonly errorCode?: number
+  readonly status: number
+
+  constructor(status: number, path: string, errorCode?: number) {
+    super(`CoinGecko request failed with status ${status} for ${path}`)
+    this.name = 'CoingeckoRequestError'
+    this.status = status
+    this.errorCode = errorCode
+  }
+}
+
+function coingeckoErrorCode(data: unknown): number | undefined {
+  const root = asRecord(data)
+  return toNumber(root.error_code) ?? toNumber(asRecord(root.status).error_code)
+}
+
+export function isAddressLimitError(error: unknown): boolean {
+  return error instanceof CoingeckoRequestError && error.errorCode === ADDRESS_LIMIT_ERROR_CODE
+}
+
 async function getJson(baseUrl: string, path: string): Promise<unknown> {
   // When the user configured a proxy access token (Settings > CoinGecko),
   // send it so a token-protected self-hosted proxy accepts the request —
@@ -162,7 +195,7 @@ async function getJson(baseUrl: string, path: string): Promise<unknown> {
     },
   })
   if (!response.ok) {
-    throw new Error(`CoinGecko request failed with status ${response.status} for ${path}`)
+    throw new CoingeckoRequestError(response.status, path, coingeckoErrorCode(response.data))
   }
   return response.data
 }
@@ -260,15 +293,41 @@ export async function fetchCatalogMarkets(baseUrl: string): Promise<Record<strin
   return parseCatalogMarkets(json)
 }
 
-// Address batching (v1.3.7, finding N21): the multi-address
-// endpoints accept many contract addresses in ONE request
-// (contract_addresses=a,b,c / tokens/multi/a,b,c). Callers dedupe
-// through this helper and cut the list into batches of at most
-// PRICE_ADDRESS_BATCH_SIZE addresses — large enough that a big
-// wallet costs a handful of requests instead of one per mint, small
-// enough that the URL stays far below any length limit and one
-// rate-limited batch only ever costs its own mints their prices.
+// Address batching (v1.3.7, finding N21): the multi-address form
+// accepts many contract addresses in ONE request
+// (contract_addresses=a,b,c / tokens/multi/a,b,c) — WHERE the
+// provider allows it. Callers dedupe through this helper and cut
+// the list into batches of at most PRICE_ADDRESS_BATCH_SIZE
+// addresses — large enough that a big wallet costs a handful of
+// requests instead of one per mint, small enough that the URL
+// stays far below any length limit and one rate-limited batch
+// only ever costs its own mints their prices.
+//
+// The exception is the price endpoint on the OFFICIAL host
+// (finding N25): the keyless public API allows only ONE contract
+// address per /simple/token_price request and rejects more with
+// error_code 10012, so the batch size for prices is a property of
+// the base URL (see priceAddressBatchSize), not a constant. The
+// GeckoTerminal image endpoint takes 30 at once on any base —
+// verified live — so images keep the constant.
 export const PRICE_ADDRESS_BATCH_SIZE = 30
+
+// How many addresses one /simple/token_price request may carry
+// for a given base URL: 1 for the official CoinGecko hosts (the
+// app sends no key there, and the keyless limit is 1 — sending 30
+// made every non-catalog price vanish at once when the single
+// rejected batch was dropped), the full batch for a custom proxy
+// base (the user's proxy injects a paid-plan key server-side,
+// whose limit is higher). A proxy that turns out to limit anyway
+// is still covered by the error_code 10012 fallback in
+// fetchPriceBatchInto below.
+export function priceAddressBatchSize(baseUrl: string): number {
+  try {
+    return isOfficialCoingeckoHost(new URL(baseUrl).hostname) ? 1 : PRICE_ADDRESS_BATCH_SIZE
+  } catch {
+    return PRICE_ADDRESS_BATCH_SIZE
+  }
+}
 
 export function chunkAddresses(
   addresses: readonly string[],
@@ -307,37 +366,65 @@ export async function fetchTokenPrices(
     }
   }
   // Non-catalog mints (a wallet holding that is not in the catalog)
-  // are priced through the multi-address form of the same endpoint,
-  // in batches (see chunkAddresses). An earlier version fetched them
-  // one mint per request under the assumption that the list is small
-  // by construction — it is not: a Solana wallet's token accounts are
-  // unbounded (airdrop and spam tokens arrive uninvited) and the
-  // portfolio caller passes every one of them, so 40 stray mints cost
-  // 40 sequential requests, ran into the public API's rate limit, and
-  // the mints that failed on a 429 rendered unpriced, silently
-  // understating the portfolio total. Failure is isolated per batch:
-  // a failed batch leaves only its own mints unpriced — never an
-  // invented 0 price — and the other batches still land.
+  // are priced through the same endpoint, cut into batches whose
+  // size depends on the base URL (see priceAddressBatchSize). An
+  // earlier version fetched them one mint per request under the
+  // assumption that the list is small by construction — it is not:
+  // a Solana wallet's token accounts are unbounded (airdrop and
+  // spam tokens arrive uninvited) and the portfolio caller passes
+  // every one of them, so 40 stray mints cost 40 sequential
+  // requests, ran into the public API's rate limit, and the mints
+  // that failed on a 429 rendered unpriced, silently understating
+  // the portfolio total (finding N21). The first batched version
+  // then cut batches of 30 for EVERY base — including the official
+  // host, the app's default, whose keyless limit is a single
+  // address — so one rejected batch took all its mints' prices
+  // with it (finding N25, a regression born from the N21 fix).
   const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint) && !result[mint])
-  for (const batch of chunkAddresses(nonCatalogMints)) {
-    try {
-      const json = asRecord(
-        await getJson(
-          baseUrl,
-          `/simple/token_price/solana?contract_addresses=${encodeURIComponent(batch.join(','))}&vs_currencies=usd&include_24hr_change=true`,
-        ),
-      )
-      for (const mint of batch) {
-        const price = parseSimplePrice(json[mint])
-        if (price) {
-          result[mint] = price
-        }
-      }
-    } catch {
-      // No public price for this batch. Leave its mints unpriced.
-    }
+  for (const batch of chunkAddresses(nonCatalogMints, priceAddressBatchSize(baseUrl))) {
+    await fetchPriceBatchInto(baseUrl, batch, result)
   }
   return result
+}
+
+// One /simple/token_price request for a batch of mints, filling
+// result in place. Failure handling lives here so the batched pass
+// and the single-address fallback share it:
+// - an address-limit rejection (error_code 10012) of a MULTI-address
+//   batch retries that batch one address per request: the provider
+//   said "fewer at a time", not "no price", so the batch's mints
+//   must not be dropped. This also self-heals a custom proxy whose
+//   plan limit is lower than the batch size, and any future change
+//   to the provider's limit ("may be adjusted periodically");
+// - any other failure stays isolated to its batch: those mints
+//   stay unpriced — never an invented 0 price — and the other
+//   batches still land.
+async function fetchPriceBatchInto(
+  baseUrl: string,
+  batch: string[],
+  result: Record<string, SimplePrice>,
+): Promise<void> {
+  try {
+    const json = asRecord(
+      await getJson(
+        baseUrl,
+        `/simple/token_price/solana?contract_addresses=${encodeURIComponent(batch.join(','))}&vs_currencies=usd&include_24hr_change=true`,
+      ),
+    )
+    for (const mint of batch) {
+      const price = parseSimplePrice(json[mint])
+      if (price) {
+        result[mint] = price
+      }
+    }
+  } catch (error) {
+    if (batch.length > 1 && isAddressLimitError(error)) {
+      for (const mint of batch) {
+        await fetchPriceBatchInto(baseUrl, [mint], result)
+      }
+    }
+    // Any other failure: this batch's mints stay unpriced.
+  }
 }
 
 function parseTrendingPools(json: Record<string, unknown>): TrendingPool[] {
