@@ -120,6 +120,9 @@ export const vi: Dict = {
   'swap.decimalsMismatchReceive':
     'Đã dừng hoán đổi: ứng dụng này ghi {used} số thập phân cho {symbol}, nhưng mint trên chuỗi có {onChain}. Với số thập phân sai, số tiền bạn nhận sẽ không khớp với số tiền hiển thị, vì vậy không có gì được báo giá hay ký.',
   'swap.decimalsMismatchTitle': 'Dữ liệu token không khớp',
+  'swap.quoteValueWarningTitle': 'Giá trị báo giá khác với giá thị trường',
+  'swap.quoteValueWarning':
+    'Báo giá này sẽ cho bạn giá trị khoảng {quoteValue}, trong khi số bạn trả trị giá khoảng {referenceValue} theo giá thị trường hiện tại. Giao dịch hoán đổi không bị chặn — vui lòng kiểm tra lại số tiền trước khi tiếp tục.',
   'swap.estimated': 'Ước tính',
   'swap.estimatedReceived': 'Ước tính nhận được',
   'swap.fetchingRoute': 'Đang tìm tuyến tốt nhất...',
@@ -293,6 +296,9 @@ export const zhHK: Dict = {
   'swap.decimalsMismatchReceive':
     '已停止兌換：此應用程式為 {symbol} 記錄了 {used} 位小數，但鏈上鑄幣為 {onChain} 位。小數位錯誤時，你收到的金額將與顯示金額不符，因此沒有進行任何報價或簽署。',
   'swap.decimalsMismatchTitle': '代幣資料不符',
+  'swap.quoteValueWarningTitle': '報價價值與市場價格不符',
+  'swap.quoteValueWarning':
+    '此報價將給你約 {quoteValue} 的價值，而你支付的金額按目前市場價格約值 {referenceValue}。交換不會被阻擋——請在繼續之前再次核對金額。',
   'swap.estimated': '預估',
   'swap.estimatedReceived': '預計收到',
   'swap.fetchingRoute': '正在尋找最佳路徑...',
@@ -466,6 +472,9 @@ export const zhCN: Dict = {
   'swap.decimalsMismatchReceive':
     '已停止兑换：此应用为 {symbol} 记录了 {used} 位小数，但链上铸币为 {onChain} 位。小数位错误时，你收到的金额将与显示金额不符，因此没有进行任何报价或签署。',
   'swap.decimalsMismatchTitle': '代币数据不符',
+  'swap.quoteValueWarningTitle': '报价价值与市场价格不符',
+  'swap.quoteValueWarning':
+    '此报价将给你约 {quoteValue} 的价值，而你支付的金额按当前市场价格约值 {referenceValue}。兑换不会被阻挡——请在继续之前再次核对金额。',
   'swap.estimated': '预估',
   'swap.estimatedReceived': '预计收到',
   'swap.fetchingRoute': '正在寻找最佳路径...',
@@ -639,6 +648,9 @@ export const hi: Dict = {
   'swap.decimalsMismatchReceive':
     'स्वैप रोका गया: यह ऐप {symbol} के लिए {used} दशमलव दर्ज करता है, लेकिन ऑन-चेन मिंट में {onChain} हैं। गलत दशमलव होने पर, आपको मिलने वाली राशि दिखाई गई राशि से मेल नहीं खाएगी, इसलिए कुछ भी कोट या साइन नहीं किया गया।',
   'swap.decimalsMismatchTitle': 'टोकन डेटा मेल नहीं खाता',
+  'swap.quoteValueWarningTitle': 'कोट मूल्य बाज़ार कीमतों से अलग है',
+  'swap.quoteValueWarning':
+    'यह कोट आपको लगभग {quoteValue} का मूल्य देगा, जबकि आप जो भुगतान कर रहे हैं वह मौजूदा बाज़ार कीमतों पर लगभग {referenceValue} का है। स्वैप अवरुद्ध नहीं है — कृपया जारी रखने से पहले राशियों की जाँच करें।',
   'swap.estimated': 'अनुमानित',
   'swap.estimatedReceived': 'अनुमानित प्राप्ति',
   'swap.fetchingRoute': 'सर्वोत्तम रूट खोजा जा रहा है...',
@@ -812,6 +824,9 @@ export const th: Dict = {
   'swap.decimalsMismatchReceive':
     'หยุดการสวอปแล้ว: แอปนี้บันทึกทศนิยม {used} ตำแหน่งสำหรับ {symbol} แต่ mint บนเชนมี {onChain} ตำแหน่ง หากทศนิยมผิด จำนวนที่คุณได้รับจะไม่ตรงกับจำนวนที่แสดง จึงไม่มีการขอราคาหรือลงนามใดๆ',
   'swap.decimalsMismatchTitle': 'ข้อมูลโทเค็นไม่ตรงกัน',
+  'swap.quoteValueWarningTitle': 'มูลค่าใบเสนอราคาต่างจากราคาตลาด',
+  'swap.quoteValueWarning':
+    'ใบเสนอราคานี้จะให้มูลค่าแก่คุณประมาณ {quoteValue} ในขณะที่สิ่งที่คุณจ่ายมีมูลค่าประมาณ {referenceValue} ตามราคาตลาดปัจจุบัน การสวอปไม่ได้ถูกบล็อก — โปรดตรวจสอบจำนวนเงินอีกครั้งก่อนดำเนินการต่อ',
   'swap.estimated': 'โดยประมาณ',
   'swap.estimatedReceived': 'คาดว่าจะได้รับ',
   'swap.fetchingRoute': 'กำลังค้นหาเส้นทางที่ดีที่สุด...',
@@ -985,6 +1000,9 @@ export const ja: Dict = {
   'swap.decimalsMismatchReceive':
     'スワップを停止しました：このアプリは {symbol} の小数桁数を {used} と記録していますが、オンチェーンのミントは {onChain} です。小数桁数が違うと、受け取る金額が表示金額と一致しないため、見積もりも署名も行われませんでした。',
   'swap.decimalsMismatchTitle': 'トークンデータの不一致',
+  'swap.quoteValueWarningTitle': '見積もり価値が市場価格と異なります',
+  'swap.quoteValueWarning':
+    'この見積もりで受け取る価値は約 {quoteValue} ですが、支払う金額は現在の市場価格で約 {referenceValue} の価値があります。スワップはブロックされません——続行する前に金額をご確認ください。',
   'swap.estimated': '見積もり',
   'swap.estimatedReceived': '受取見込み',
   'swap.fetchingRoute': '最適なルートを取得中...',

@@ -34,6 +34,9 @@ const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } = await
 )
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
 const { hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
+const { compareQuoteToReferencePrices, QUOTE_VALUE_WARNING_DEVIATION } = await import(
+  '../src/features/swap/util/quote-value-check.ts'
+)
 
 const { AccountRole, address, generateKeyPairSigner, getBase58Encoder } = kit
 const {
@@ -1140,6 +1143,68 @@ await check('the mismatch warning is present in all 8 dictionaries with its plac
         `${key} keeps the {used}/{symbol}/{onChain} placeholders in every language`,
       )
     }
+  }
+})
+
+await check('quote value witness (N22): small deviation stays silent, gross shortfall warns', () => {
+  assert.equal(QUOTE_VALUE_WARNING_DEVIATION, 0.25)
+  // Pay 100 USDC (6 decimals, $1) for 0.5 SOL (9 decimals, $200):
+  // both sides worth $100 at reference prices — no warning.
+  const fair = compareQuoteToReferencePrices({
+    inAmount: '100000000',
+    inputDecimals: 6,
+    inputPriceUsd: 1,
+    outAmount: '500000000',
+    outputDecimals: 9,
+    outputPriceUsd: 200,
+  })
+  assert.ok(fair)
+  assert.equal(fair.warns, false)
+  assert.ok(Math.abs(fair.deviation) < 0.001)
+  // Same payment, only 0.2 SOL back: output worth $40 against $100
+  // in — a 60% shortfall, far outside the wide tolerance band.
+  const inflated = compareQuoteToReferencePrices({
+    inAmount: '100000000',
+    inputDecimals: 6,
+    inputPriceUsd: 1,
+    outAmount: '200000000',
+    outputDecimals: 9,
+    outputPriceUsd: 200,
+  })
+  assert.ok(inflated)
+  assert.equal(inflated.warns, true)
+  assert.ok(Math.abs(inflated.deviation - 0.6) < 0.001)
+  assert.equal(inflated.inputValueUsd, 100)
+  assert.equal(inflated.outputValueUsd, 40)
+})
+
+await check('quote value witness (N22): a missing reference price disables the check, never fabricates one', () => {
+  const base = { inAmount: '100000000', inputDecimals: 6, outAmount: '200000000', outputDecimals: 9 }
+  assert.equal(compareQuoteToReferencePrices({ ...base, inputPriceUsd: undefined, outputPriceUsd: 200 }), undefined)
+  assert.equal(compareQuoteToReferencePrices({ ...base, inputPriceUsd: 1, outputPriceUsd: undefined }), undefined)
+  assert.equal(compareQuoteToReferencePrices({ ...base, inputPriceUsd: 0, outputPriceUsd: 200 }), undefined)
+})
+
+await check('quote value witness (N22): the panel renders the warning from the dictionaries and never gates the swap on it', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(entrySource.includes('compareQuoteToReferencePrices({'), 'the panel runs the reference comparison')
+  assert.ok(entrySource.includes("title={t('swap.quoteValueWarningTitle')}"), 'the warning title comes from the dictionaries')
+  assert.ok(entrySource.includes("t('swap.quoteValueWarning')"), 'the warning text comes from the dictionaries')
+  assert.ok(entrySource.includes('quoteValueCheck?.warns'), 'the alert renders only when the comparison warns')
+  // Warning only: the swap button's disabled state must not consult it.
+  const buttonLine = entrySource.match(/<ShellUiGradientButton[^>]*>/)?.[0] ?? ''
+  assert.ok(!buttonLine.includes('quoteValueCheck'), 'the swap button is not gated by the value witness')
+  const combined =
+    readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8') +
+    readFileSync(new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url), 'utf8')
+  for (const key of ['swap.quoteValueWarningTitle', 'swap.quoteValueWarning']) {
+    const uses = combined.match(new RegExp(`'${key}':`, 'g')) ?? []
+    assert.equal(uses.length, 8, `${key} is defined in every one of the 8 dictionaries`)
+  }
+  const values = [...combined.matchAll(/'swap\.quoteValueWarning':\s*'([^']+)'/g)].map((m) => m[1])
+  assert.equal(values.length, 8)
+  for (const value of values) {
+    assert.ok(value.includes('{quoteValue}') && value.includes('{referenceValue}'), 'both value placeholders survive in every language')
   }
 })
 

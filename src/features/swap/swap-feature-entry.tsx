@@ -22,6 +22,7 @@ import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
 import { hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
+import { compareQuoteToReferencePrices } from '@/features/swap/util/quote-value-check'
 import { enforcedMinimumOut } from '@/features/swap/util/swap-expectation'
 import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
@@ -409,6 +410,21 @@ export function SwapFeatureEntry() {
     }
   }
 
+  // Reference-value witness (finding N22): value both sides of the
+  // quote at the independent CoinGecko prices the screen already
+  // holds. A gross shortfall raises a visible warning naming both
+  // values — the swap is NOT blocked; feeds lag and thin tokens
+  // spread wide, so the decision stays with the user, informed.
+  const quoteValueCheck = quote.data
+    ? compareQuoteToReferencePrices({
+        inAmount: quote.data.inAmount,
+        inputDecimals: inputToken.decimals,
+        inputPriceUsd: inputPrice,
+        outAmount: quote.data.outAmount,
+        outputDecimals: effectiveOutput.decimals,
+        outputPriceUsd: outputPrice,
+      })
+    : undefined
   const priceImpact = quote.data ? Number(quote.data.priceImpactPct) : undefined
   const routeLabels = quote.data
     ? [...new Set(quote.data.routePlan.map((step) => step.swapInfo.label).filter(Boolean))].join(', ')
@@ -659,6 +675,15 @@ export function SwapFeatureEntry() {
                 description="This trade moves the pool price a lot. Consider a smaller amount."
                 status="danger"
                 title="High price impact"
+              />
+            ) : null}
+            {quoteValueCheck?.warns ? (
+              <WalletUiStatusAlert
+                description={t('swap.quoteValueWarning')
+                  .replace('{quoteValue}', formatUsd(quoteValueCheck.outputValueUsd))
+                  .replace('{referenceValue}', formatUsd(quoteValueCheck.inputValueUsd))}
+                status="danger"
+                title={t('swap.quoteValueWarningTitle')}
               />
             ) : null}
           </View>
