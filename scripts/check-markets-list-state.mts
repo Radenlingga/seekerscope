@@ -80,4 +80,25 @@ check('each section marks a stale list instead of hiding it', () => {
   assert.ok(marketsSource.includes("commoditiesState === 'stale'"), 'commodities show the stale note')
 })
 
+// The token check cards were the same bug one component over (N32
+// extended): TokenCheckResult and TokenCheckByIdResult branched on
+// `info.isError || !info.data`, so a failed background refetch threw
+// away the detail card the user was reading even though the query
+// still held its data.
+check('both token check results take their branch from the helper', () => {
+  const uses = marketsSource.split('listLoadState(info)').length - 1
+  assert.equal(uses, 2, 'TokenCheckResult and TokenCheckByIdResult both route through listLoadState')
+})
+
+check('the raw isError-or-no-data branch is gone from the token check results', () => {
+  assert.ok(!marketsSource.includes('info.isError || !info.data'), 'neither card branches on isError any more')
+})
+
+check('both token check results mark a stale card instead of hiding it', () => {
+  const marks = marketsSource.split("state === 'stale'").length - 1
+  assert.equal(marks, 2, 'both cards show the stale note when the last refetch failed')
+  const notes = marketsSource.split('Last known token data; refresh failed').length - 1
+  assert.equal(notes, 2, 'both cards word the stale note the same way')
+})
+
 console.log(`\n${passed} markets list state checks passed`)

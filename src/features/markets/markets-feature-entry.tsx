@@ -237,7 +237,15 @@ function TokenCheckResult({ address }: { address: string }) {
   if (info.isPending) {
     return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
   }
-  if (info.isError || !info.data) {
+  // Same rule as the Markets lists (finding N32, extended here): an
+  // error only earns the banner when the query has no data at all.
+  // This branch used to key off the error flag alone, so a failed
+  // background refetch threw away the card the user was reading even
+  // though React Query still held its data. With data the card stays,
+  // marked stale; the !info.data guard remains only as the narrowing
+  // the card needs.
+  const state = listLoadState(info)
+  if (state === 'error' || !info.data) {
     return (
       <WalletUiStatusAlert
         description={info.error ? formatError(info.error) : 'No data returned.'}
@@ -246,7 +254,12 @@ function TokenCheckResult({ address }: { address: string }) {
       />
     )
   }
-  return <TokenCheckCard data={info.data} />
+  return (
+    <>
+      {state === 'stale' ? <Text className={`text-sm ${MUTED}`}>Last known token data; refresh failed</Text> : null}
+      <TokenCheckCard data={info.data} />
+    </>
+  )
 }
 
 // Same check card for a coin reached from a Markets list row that has no
@@ -256,7 +269,12 @@ function TokenCheckByIdResult({ coinId }: { coinId: string }) {
   if (info.isPending) {
     return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
   }
-  if (info.isError || !info.data) {
+  // Same listLoadState rule as TokenCheckResult above (finding N32,
+  // extended): the banner only when the query has no data at all; a
+  // failed refetch over kept data leaves the card on screen, marked
+  // stale.
+  const state = listLoadState(info)
+  if (state === 'error' || !info.data) {
     return (
       <WalletUiStatusAlert
         description={info.error ? formatError(info.error) : 'No data returned.'}
@@ -265,7 +283,12 @@ function TokenCheckByIdResult({ coinId }: { coinId: string }) {
       />
     )
   }
-  return <TokenCheckCard data={info.data} />
+  return (
+    <>
+      {state === 'stale' ? <Text className={`text-sm ${MUTED}`}>Last known token data; refresh failed</Text> : null}
+      <TokenCheckCard data={info.data} />
+    </>
+  )
 }
 
 // Gradient check button from the demo token check card.

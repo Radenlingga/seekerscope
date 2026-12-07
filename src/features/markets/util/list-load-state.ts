@@ -1,6 +1,7 @@
-// How one of the Markets list sections (trending pools, tokenized
-// stocks, tokenized commodities) should render once its query has
-// settled. The sections used to branch on `query.isError` alone, so a
+// How a Markets surface fed by one query (the trending pools,
+// tokenized stocks and tokenized commodities lists, and the token
+// check result cards) should render once its query has settled. The
+// sections used to branch on `query.isError` alone, so a
 // single failed background refetch — one CoinGecko or GeckoTerminal
 // 429 after the staleTime passed — swapped the list for the error
 // banner even though React Query was still holding the data the list
