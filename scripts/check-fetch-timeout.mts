@@ -131,6 +131,12 @@ try {
   await check('the proxy token is never attached for the official CoinGecko hosts', () => {
     assert.equal(shouldAttachProxyToken('https://api.coingecko.com/api/v3'), false)
     assert.equal(shouldAttachProxyToken('https://pro-api.coingecko.com/api/v3'), false)
+    // Finding N18: the trailing-dot DNS spelling names the same host
+    // and resolves to the same server — it must not slip the token
+    // past the predicate.
+    assert.equal(shouldAttachProxyToken('https://api.coingecko.com./api/v3'), false)
+    assert.equal(shouldAttachProxyToken('https://pro-api.coingecko.com./api/v3'), false)
+    assert.equal(shouldAttachProxyToken('https://API.COINGECKO.COM./api/v3'), false)
   })
 
   await check('the proxy token is attached for a user-configured proxy base URL', () => {

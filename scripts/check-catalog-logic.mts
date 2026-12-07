@@ -22,7 +22,7 @@ const { parseCatalogMarkets, parseMarketChart, parseTokenizedMarkets } = await i
 const { deriveChange24h, resolveChange24h, resolveChartSeries, sparklineLast24h } = await import(
   '../src/features/markets/util/chart-range.ts'
 )
-const { validateCoingeckoBaseUrl } = await import(
+const { isOfficialCoingeckoHost, validateCoingeckoBaseUrl } = await import(
   '../src/features/markets/data-access/coingecko-base-url.ts'
 )
 const { TOKEN_CATALOG } = await import('../src/features/catalog/token-catalog.ts')
@@ -167,6 +167,17 @@ check('accepts the official CoinGecko hosts over https', () => {
     validateCoingeckoBaseUrl('https://pro-api.coingecko.com/api/v3/'),
     'https://pro-api.coingecko.com/api/v3',
   )
+  // The official-host predicate itself (finding N18): the trailing
+  // dot is the DNS root label — the same host, the same server — so
+  // the dotted spelling is official too, while lookalike hosts are
+  // not.
+  assert.equal(isOfficialCoingeckoHost('api.coingecko.com'), true)
+  assert.equal(isOfficialCoingeckoHost('pro-api.coingecko.com'), true)
+  assert.equal(isOfficialCoingeckoHost('api.coingecko.com.'), true)
+  assert.equal(isOfficialCoingeckoHost('pro-api.coingecko.com.'), true)
+  assert.equal(isOfficialCoingeckoHost('API.COINGECKO.COM.'), true)
+  assert.equal(isOfficialCoingeckoHost('api.coingecko.com.evil.example'), false)
+  assert.equal(isOfficialCoingeckoHost('proxy.example.com'), false)
 })
 check('refuses http for the official hosts too', () => {
   // Accio re-review: the first draft gave official hosts an http

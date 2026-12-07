@@ -23,7 +23,13 @@ export { isLocalOrPrivateHost }
 const OFFICIAL_HOSTS = new Set(['api.coingecko.com', 'pro-api.coingecko.com'])
 
 export function isOfficialCoingeckoHost(hostname: string): boolean {
-  return OFFICIAL_HOSTS.has(hostname.toLowerCase())
+  // A trailing dot is the DNS root label: "api.coingecko.com." is a
+  // valid spelling of the same host and resolves to the same server,
+  // so it is stripped before matching (finding N18 — the dotted form
+  // was not recognized as official, so the proxy token was attached
+  // to a request that went to CoinGecko itself, the exact leak the
+  // predicate exists to close).
+  return OFFICIAL_HOSTS.has(hostname.toLowerCase().replace(/\.$/, ''))
 }
 
 // Returns the normalized base URL when the value passes validation,
