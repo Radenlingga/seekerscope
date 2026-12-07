@@ -20,7 +20,7 @@ import { SOL_TOKEN, SWAP_TOKENS, type SwapToken } from '@/features/swap/data-acc
 import { useJupiterQuote } from '@/features/swap/data-access/use-jupiter-quote'
 import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
-import { hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
+import { decimalsGuardStatus, hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { isHighPriceImpact, priceImpactPercent } from '@/features/swap/util/price-impact'
 import { formatQuoteAmount, formatQuoteRate, quoteRateValue } from '@/features/swap/util/quote-rate'
@@ -235,6 +235,26 @@ export function SwapFeatureEntry() {
   // raises the same alert, naming the receive side.
   const outputMintDecimals = useMintDecimals(client, effectiveOutput.mint)
   const outputDecimalsMismatch = hasDecimalsMismatch(effectiveOutput.decimals, outputMintDecimals.data)
+  // A FAILED decimals read is a stop of its own (finding N58): the
+  // mismatch rule only fires on a successful disagreeing read, so an
+  // errored query (data stuck at undefined) used to switch this
+  // guard off invisibly — the quote flowed, the button lit, and no
+  // banner admitted the on-chain check was not running. A failed
+  // check now gates the quote, disables the button, refuses at
+  // press time and raises its own alert, distinct from both the
+  // mismatch stop and the still-loading state (which proceeds, as
+  // before).
+  const decimalsCheckFailed =
+    decimalsGuardStatus({
+      isError: inputMintDecimals.isError,
+      onChainDecimals: inputMintDecimals.data,
+      usedDecimals: inputToken.decimals,
+    }) === 'failed' ||
+    decimalsGuardStatus({
+      isError: outputMintDecimals.isError,
+      onChainDecimals: outputMintDecimals.data,
+      usedDecimals: effectiveOutput.decimals,
+    }) === 'failed'
   // The mismatch warning (title and per-side message) comes from the
   // dictionaries like every other label on this screen; the
   // templates carry {used} / {symbol} / {onChain} placeholders.
@@ -305,7 +325,11 @@ export function SwapFeatureEntry() {
   const parsedAmountIdId = amount !== undefined ? formatBaseUnitsIdId(BigInt(amount), inputToken.decimals) : undefined
   const thousandsRisk = amount !== undefined ? thousandsSeparatorRisk(amountText) : undefined
   const quoteParams =
-    amount && !inputDecimalsMismatch && !outputDecimalsMismatch && inputToken.mint !== effectiveOutput.mint
+    amount &&
+    !inputDecimalsMismatch &&
+    !outputDecimalsMismatch &&
+    !decimalsCheckFailed &&
+    inputToken.mint !== effectiveOutput.mint
       ? { amount, inputMint: inputToken.mint, outputMint: effectiveOutput.mint, slippageBps }
       : undefined
   const quote = useJupiterQuote(quoteParams)
@@ -417,6 +441,13 @@ export function SwapFeatureEntry() {
     }
     if (outputDecimalsMismatch && outputMintDecimals.data !== undefined) {
       setSwapError(decimalsMismatchText('receive', effectiveOutput, outputMintDecimals.data))
+      return
+    }
+    // The failed-read stop re-checks at press time too (finding
+    // N58): a quote still on screen from before the read failed
+    // must not carry the swap past a check that is not running.
+    if (decimalsCheckFailed) {
+      setSwapError(t('swap.decimalsCheckFailed'))
       return
     }
     // Pre-flight balance refusal (finding N29): when the input is
@@ -759,6 +790,15 @@ export function SwapFeatureEntry() {
             />
           </View>
         ) : null}
+        {decimalsCheckFailed ? (
+          <View className="mt-3.5">
+            <WalletUiStatusAlert
+              description={t('swap.decimalsCheckFailed')}
+              status="danger"
+              title={t('swap.decimalsCheckFailedTitle')}
+            />
+          </View>
+        ) : null}
         {quote.data ? (
           <View className={`mt-3.5 w-full ${BOX_CLASS}`}>
             {rateText ? <DetailRow label={t('swap.rate')} value={rateText} /> : null}
@@ -818,7 +858,10 @@ export function SwapFeatureEntry() {
 
         <View className="mt-4">
           {account ? (
-            <ShellUiGradientButton disabled={!hasUsableQuote || !isMainnet || isSwapping} onPress={onSwap}>
+            <ShellUiGradientButton
+              disabled={!hasUsableQuote || decimalsCheckFailed || !isMainnet || isSwapping}
+              onPress={onSwap}
+            >
               {isSwapping ? t('swap.waitingWallet') : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
             </ShellUiGradientButton>
           ) : (

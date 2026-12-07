@@ -124,6 +124,9 @@ export const vi: Dict = {
   'swap.decimalsMismatchReceive':
     'Đã dừng hoán đổi: ứng dụng này ghi {used} số thập phân cho {symbol}, nhưng mint trên chuỗi có {onChain}. Với số thập phân sai, số tiền bạn nhận sẽ không khớp với số tiền hiển thị, vì vậy không có gì được báo giá hay ký.',
   'swap.decimalsMismatchTitle': 'Dữ liệu token không khớp',
+  'swap.decimalsCheckFailedTitle': 'Kiểm tra số thập phân thất bại',
+  'swap.decimalsCheckFailed':
+    'Không thể kiểm tra số thập phân trên chuỗi của một trong các token này nên giao dịch hoán đổi bị tạm dừng. Không có bước kiểm tra đó, các số tiền không đáng tin cậy; chưa có gì được báo giá hay ký. Hãy thử lại khi kết nối phục hồi.',
   'swap.quoteValueWarningTitle': 'Giá trị báo giá khác với giá thị trường',
   'swap.quoteValueWarning':
     'Báo giá này sẽ cho bạn giá trị khoảng {quoteValue}, trong khi số bạn trả trị giá khoảng {referenceValue} theo giá thị trường hiện tại. Giao dịch hoán đổi không bị chặn — vui lòng kiểm tra lại số tiền trước khi tiếp tục.',
@@ -318,6 +321,9 @@ export const zhHK: Dict = {
   'swap.decimalsMismatchReceive':
     '已停止兌換：此應用程式為 {symbol} 記錄了 {used} 位小數，但鏈上鑄幣為 {onChain} 位。小數位錯誤時，你收到的金額將與顯示金額不符，因此沒有進行任何報價或簽署。',
   'swap.decimalsMismatchTitle': '代幣資料不符',
+  'swap.decimalsCheckFailedTitle': '小數位檢查失敗',
+  'swap.decimalsCheckFailed':
+    '無法檢查其中一個代幣的鏈上小數位，因此這次兌換已被暫停。沒有這項檢查，金額無法可信；尚未報價或簽署任何內容。請在連線恢復後再試。',
   'swap.quoteValueWarningTitle': '報價價值與市場價格不符',
   'swap.quoteValueWarning':
     '此報價將給你約 {quoteValue} 的價值，而你支付的金額按目前市場價格約值 {referenceValue}。交換不會被阻擋——請在繼續之前再次核對金額。',
@@ -506,6 +512,9 @@ export const zhCN: Dict = {
   'swap.decimalsMismatchReceive':
     '已停止兑换：此应用为 {symbol} 记录了 {used} 位小数，但链上铸币为 {onChain} 位。小数位错误时，你收到的金额将与显示金额不符，因此没有进行任何报价或签署。',
   'swap.decimalsMismatchTitle': '代币数据不符',
+  'swap.decimalsCheckFailedTitle': '小数位检查失败',
+  'swap.decimalsCheckFailed':
+    '无法检查其中一个代币的链上小数位，因此这次兑换已被暂停。没有这项检查，金额无法可信；尚未报价或签署任何内容。请在连接恢复后再试。',
   'swap.quoteValueWarningTitle': '报价价值与市场价格不符',
   'swap.quoteValueWarning':
     '此报价将给你约 {quoteValue} 的价值，而你支付的金额按当前市场价格约值 {referenceValue}。兑换不会被阻挡——请在继续之前再次核对金额。',
@@ -699,6 +708,9 @@ export const hi: Dict = {
   'swap.decimalsMismatchReceive':
     'स्वैप रोका गया: यह ऐप {symbol} के लिए {used} दशमलव दर्ज करता है, लेकिन ऑन-चेन मिंट में {onChain} हैं। गलत दशमलव होने पर, आपको मिलने वाली राशि दिखाई गई राशि से मेल नहीं खाएगी, इसलिए कुछ भी कोट या साइन नहीं किया गया।',
   'swap.decimalsMismatchTitle': 'टोकन डेटा मेल नहीं खाता',
+  'swap.decimalsCheckFailedTitle': 'दशमलव जाँच विफल',
+  'swap.decimalsCheckFailed':
+    'इनमें से किसी एक टोकन के ऑन-चेन दशमलव की जाँच नहीं हो सकी, इसलिए यह स्वैप रोका गया है। उस जाँच के बिना राशियों पर भरोसा नहीं किया जा सकता; कुछ भी कोट या साइन नहीं हुआ। कनेक्शन ठीक होने पर फिर कोशिश करें।',
   'swap.quoteValueWarningTitle': 'कोट मूल्य बाज़ार कीमतों से अलग है',
   'swap.quoteValueWarning':
     'यह कोट आपको लगभग {quoteValue} का मूल्य देगा, जबकि आप जो भुगतान कर रहे हैं वह मौजूदा बाज़ार कीमतों पर लगभग {referenceValue} का है। स्वैप अवरुद्ध नहीं है — कृपया जारी रखने से पहले राशियों की जाँच करें।',
@@ -892,6 +904,9 @@ export const th: Dict = {
   'swap.decimalsMismatchReceive':
     'หยุดการสวอปแล้ว: แอปนี้บันทึกทศนิยม {used} ตำแหน่งสำหรับ {symbol} แต่ mint บนเชนมี {onChain} ตำแหน่ง หากทศนิยมผิด จำนวนที่คุณได้รับจะไม่ตรงกับจำนวนที่แสดง จึงไม่มีการขอราคาหรือลงนามใดๆ',
   'swap.decimalsMismatchTitle': 'ข้อมูลโทเค็นไม่ตรงกัน',
+  'swap.decimalsCheckFailedTitle': 'ตรวจสอบทศนิยมไม่สำเร็จ',
+  'swap.decimalsCheckFailed':
+    'ไม่สามารถตรวจสอบทศนิยมบนเชนของโทเค็นใดโทเค็นหนึ่งได้ การสวอปนี้จึงถูกระงับไว้ หากไม่มีการตรวจสอบนั้น จำนวนเงินจะเชื่อถือไม่ได้ ยังไม่มีการเสนอราคาหรือลงนามใด ๆ โปรดลองอีกครั้งเมื่อการเชื่อมต่อกลับมา',
   'swap.quoteValueWarningTitle': 'มูลค่าใบเสนอราคาต่างจากราคาตลาด',
   'swap.quoteValueWarning':
     'ใบเสนอราคานี้จะให้มูลค่าแก่คุณประมาณ {quoteValue} ในขณะที่สิ่งที่คุณจ่ายมีมูลค่าประมาณ {referenceValue} ตามราคาตลาดปัจจุบัน การสวอปไม่ได้ถูกบล็อก — โปรดตรวจสอบจำนวนเงินอีกครั้งก่อนดำเนินการต่อ',
@@ -1088,6 +1103,9 @@ export const ja: Dict = {
   'swap.decimalsMismatchReceive':
     'スワップを停止しました：このアプリは {symbol} の小数桁数を {used} と記録していますが、オンチェーンのミントは {onChain} です。小数桁数が違うと、受け取る金額が表示金額と一致しないため、見積もりも署名も行われませんでした。',
   'swap.decimalsMismatchTitle': 'トークンデータの不一致',
+  'swap.decimalsCheckFailedTitle': '小数桁チェックに失敗しました',
+  'swap.decimalsCheckFailed':
+    'いずれかのトークンのオンチェーン小数桁を確認できなかったため、このスワップは保留中です。その確認なしでは金額を信頼できません。見積もりも署名も行われていません。接続が回復してからもう一度お試しください。',
   'swap.quoteValueWarningTitle': '見積もり価値が市場価格と異なります',
   'swap.quoteValueWarning':
     'この見積もりで受け取る価値は約 {quoteValue} ですが、支払う金額は現在の市場価格で約 {referenceValue} の価値があります。スワップはブロックされません——続行する前に金額をご確認ください。',

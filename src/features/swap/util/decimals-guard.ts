@@ -39,3 +39,31 @@
 export function hasDecimalsMismatch(usedDecimals: number, onChainDecimals: number | undefined): boolean {
   return onChainDecimals !== undefined && onChainDecimals !== usedDecimals
 }
+
+// The guard's full verdict for one side of the pair (finding N58).
+// hasDecimalsMismatch alone fails OPEN: it is only true when a read
+// SUCCEEDED and disagreed, so a mint read that errored (data stuck
+// at undefined) disabled the guard entirely and silently — no quote
+// block, no banner, no press-time refusal, and nothing on screen
+// admitting the check was not running. The verdict separates the
+// three states the screen must treat differently: a known
+// disagreement ('mismatch', the N17 stop), a read that failed
+// ('failed' — also a stop, with its own sentence: an absent check
+// is not a passed check), and everything else ('ok' — agreement,
+// or still loading, which keeps the long-standing behaviour of
+// letting the quote flow proceed while the read is in flight).
+export type DecimalsGuardStatus = 'failed' | 'mismatch' | 'ok'
+
+export function decimalsGuardStatus(params: {
+  isError: boolean
+  onChainDecimals: number | undefined
+  usedDecimals: number
+}): DecimalsGuardStatus {
+  if (hasDecimalsMismatch(params.usedDecimals, params.onChainDecimals)) {
+    return 'mismatch'
+  }
+  if (params.isError) {
+    return 'failed'
+  }
+  return 'ok'
+}

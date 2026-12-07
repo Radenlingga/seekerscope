@@ -33,7 +33,7 @@ const { evaluateSwapSimulationDeltas, verifySwapBySimulation } =
 const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } =
   await import('../src/features/swap/util/swap-expectation.ts')
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
-const { hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
+const { decimalsGuardStatus, hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
 const { compareQuoteToReferencePrices, QUOTE_VALUE_WARNING_DEVIATION } =
   await import('../src/features/swap/util/quote-value-check.ts')
 const { isHighPriceImpact, priceImpactPercent } = await import('../src/features/swap/util/price-impact.ts')
@@ -866,9 +866,42 @@ await check('a zero-output quote anchors no expectation and passes no simulation
     'the screen derives a usable quote from a positive output amount',
   )
   assert.ok(
-    entrySource.includes('disabled={!hasUsableQuote || !isMainnet || isSwapping}'),
+    entrySource
+      .replace(/\s+/g, ' ')
+      .includes('disabled={!hasUsableQuote || decimalsCheckFailed || !isMainnet || isSwapping}'),
     'the swap button is disabled while the quote pays nothing',
   )
+})
+
+await check('a failed decimals read stops the swap instead of silently disabling the guard (finding N58)', () => {
+  // The verdict matrix: error is a refusal, loading is not, a known
+  // disagreement stays the mismatch stop, agreement passes.
+  assert.equal(decimalsGuardStatus({ isError: true, onChainDecimals: undefined, usedDecimals: 6 }), 'failed')
+  assert.equal(decimalsGuardStatus({ isError: true, onChainDecimals: 6, usedDecimals: 6 }), 'failed')
+  assert.equal(decimalsGuardStatus({ isError: false, onChainDecimals: undefined, usedDecimals: 6 }), 'ok')
+  assert.equal(decimalsGuardStatus({ isError: false, onChainDecimals: 6, usedDecimals: 6 }), 'ok')
+  assert.equal(decimalsGuardStatus({ isError: false, onChainDecimals: 8, usedDecimals: 18 }), 'mismatch')
+  assert.equal(decimalsGuardStatus({ isError: true, onChainDecimals: 8, usedDecimals: 18 }), 'mismatch')
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(entrySource.includes('inputMintDecimals.isError'), 'the screen reads the input query error state')
+  assert.ok(entrySource.includes('outputMintDecimals.isError'), 'the screen reads the output query error state')
+  assert.ok(
+    entrySource.replace(/\s+/g, ' ').includes("if (decimalsCheckFailed) { setSwapError(t('swap.decimalsCheckFailed'))"),
+    'onSwap refuses at press time while a decimals read has failed',
+  )
+  assert.ok(
+    entrySource.includes("title={t('swap.decimalsCheckFailedTitle')}"),
+    'the failed check raises its own visible alert, titled from the dictionaries',
+  )
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  for (const key of ['swap.decimalsCheckFailedTitle', 'swap.decimalsCheckFailed']) {
+    assert.equal(i18nSource.split(`'${key}'`).length - 1, 2, `${key} exists in both dictionaries of i18n.ts`)
+    assert.equal(localesSource.split(`'${key}'`).length - 1, 6, `${key} exists in all six locale dictionaries`)
+  }
 })
 
 await check('anchors the expectation to the typed amount; the user bound overrides a looser server threshold', () => {
@@ -1161,7 +1194,9 @@ await check('the swap screen wiring stops the quote and the swap on a decimals m
     'the mismatch is computed from the decimals the screen would parse with',
   )
   assert.ok(
-    entrySource.includes('amount && !inputDecimalsMismatch &&'),
+    entrySource
+      .replace(/\s+/g, ' ')
+      .includes('amount && !inputDecimalsMismatch && !outputDecimalsMismatch && !decimalsCheckFailed &&'),
     'the quote parameters are withheld while the mismatch stands — no quote is fetched',
   )
   assert.ok(
@@ -1188,7 +1223,9 @@ await check('the output side is guarded by the same decimals rule (finding N19)'
     'the output mismatch is computed from the decimals the receive figures are formatted with',
   )
   assert.ok(
-    entrySource.includes('amount && !inputDecimalsMismatch && !outputDecimalsMismatch &&'),
+    entrySource
+      .replace(/\s+/g, ' ')
+      .includes('amount && !inputDecimalsMismatch && !outputDecimalsMismatch && !decimalsCheckFailed &&'),
     'the quote parameters are withheld while the output mismatch stands — no quote is fetched',
   )
   assert.ok(
