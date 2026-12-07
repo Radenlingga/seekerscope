@@ -291,6 +291,18 @@ export function SwapFeatureEntry() {
       ? { amount, inputMint: inputToken.mint, outputMint: effectiveOutput.mint, slippageBps }
       : undefined
   const quote = useJupiterQuote(quoteParams)
+  // The same token on both sides (finding N49): the pickers can
+  // never produce this pair — picking the other side's token flips
+  // the pair instead — but a deep link can (a link naming the
+  // current input mint with side=out lands it on both sides at
+  // once). quoteParams above rightly refuses the pair, so no quote
+  // is ever requested and the swap can only fail verification
+  // downstream; but every banner below is gated on quoteParams, so
+  // without an explanation of its own the state rendered as a
+  // silent dead screen: two identical tokens, an empty output, a
+  // disabled button, and no word about why. The alert under the
+  // quote banners names the state instead.
+  const sameTokenPair = inputToken.mint === effectiveOutput.mint
 
   // Any change to what is being swapped — the token selection or
   // the typed amount — retires the previous attempt's outcome
@@ -692,6 +704,14 @@ export function SwapFeatureEntry() {
           <Text className="mt-3.5 w-full text-sm text-neutral-500 dark:text-[#A1A1AB]">
             Last known quote; refresh failed
           </Text>
+        ) : null}
+        {sameTokenPair ? (
+          // Not gated on quoteParams (finding N49): that gate is
+          // exactly what made this state silent — the pair it
+          // refuses is the pair this alert explains.
+          <View className="mt-3.5">
+            <WalletUiStatusAlert description={t('swap.sameTokenHint')} status="danger" title={t('swap.sameToken')} />
+          </View>
         ) : null}
         {inputDecimalsMismatch && inputMintDecimals.data !== undefined ? (
           <View className="mt-3.5">

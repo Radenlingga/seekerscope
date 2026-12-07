@@ -127,6 +127,8 @@ const en = {
   'swap.priceImpact': 'Price impact',
   'swap.rate': 'Rate',
   'swap.route': 'Route',
+  'swap.sameToken': 'Same token on both sides',
+  'swap.sameTokenHint': 'A token cannot be swapped for itself. Pick a different token on one side to see a quote.',
   'swap.slippage': 'Slippage',
   'swap.title': 'Swap',
   'swap.waitingWallet': 'Waiting for wallet...',
@@ -305,6 +307,9 @@ const id: Record<TranslationKey, string> = {
   'swap.priceImpact': 'Dampak harga',
   'swap.rate': 'Kurs',
   'swap.route': 'Rute',
+  'swap.sameToken': 'Token yang sama di kedua sisi',
+  'swap.sameTokenHint':
+    'Token tidak bisa ditukar dengan dirinya sendiri. Pilih token yang berbeda di salah satu sisi untuk melihat kutipan.',
   'swap.slippage': 'Slippage',
   'swap.title': 'Swap',
   'swap.waitingWallet': 'Menunggu wallet...',
