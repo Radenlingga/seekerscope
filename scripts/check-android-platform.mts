@@ -41,13 +41,19 @@ register(new URL('./alias-hooks.mjs', import.meta.url))
 const require = createRequire(import.meta.url)
 const plugin = require('../plugins/with-android-platform.js') as {
   ABI_FILTERS_INJECTION: string
+  BUILD_MARKER_PATH: string
   INJECTION_VERSION: number
   RELEASE_ABI: string
   REACT_NATIVE_ARCHITECTURES_KEY: string
+  VCS_INFO_KEY: string
   applyAndroidPlatformGradle: (contents: string) => string
+  applyBuildProvenanceGradleProperties: (
+    properties: { type: string; key?: string; value?: string }[],
+  ) => { type: string; key?: string; value?: string }[]
   applyReleaseAbiGradleProperties: (
     properties: { type: string; key?: string; value?: string }[],
   ) => { type: string; key?: string; value?: string }[]
+  formatBuildProvenanceMarker: (provenance: { branch?: string; commit?: string; dirty?: boolean }) => string
 }
 const { applyReleaseAbiGradleProperties } = plugin
 
@@ -97,8 +103,10 @@ check('the plugin wires the transform through withGradleProperties and keeps the
   const source = readFileSync(new URL('../plugins/with-android-platform.js', import.meta.url), 'utf8')
   assert.ok(source.includes('withGradleProperties'), 'plugin must register a gradle properties mod')
   assert.ok(
-    source.includes('config.modResults = applyReleaseAbiGradleProperties(config.modResults)'),
-    'the gradle properties mod must run the exported transform over modResults',
+    source.includes(
+      'config.modResults = applyBuildProvenanceGradleProperties(applyReleaseAbiGradleProperties(config.modResults))',
+    ),
+    'the gradle properties mod must run the exported transforms over modResults (the ABI pin, chained with the N54 provenance pin)',
   )
   assert.ok(source.includes("ndk { abiFilters 'arm64-v8a' }"), 'the build.gradle abiFilters injection must stay')
 })
@@ -262,6 +270,78 @@ check('the generated AndroidManifest on disk, when present, agrees with all thre
       `the generated manifest must carry the removal marker for ${permission}`,
     )
   }
+})
+
+// Finding N54 (Accio's artifact audit of v1.3.8): the release APK
+// carried no VCS provenance — AGP's version-control-info.textproto
+// said NO_SUPPORTED_VCS_FOUND, so the artifact could not say which
+// commit it was built from. The plugin now pins the VCS-info flag
+// in gradle.properties and stamps a marker file the release gate
+// requires. The mechanism is what these checks pin; the proof is
+// the next built APK.
+check('the provenance transform pins android.experimental.enableVcsInfo=true (N54)', () => {
+  const { applyBuildProvenanceGradleProperties } = plugin
+  assert.deepEqual(applyBuildProvenanceGradleProperties([]), [
+    { type: 'property', key: 'android.experimental.enableVcsInfo', value: 'true' },
+  ])
+  assert.deepEqual(
+    applyBuildProvenanceGradleProperties([
+      { type: 'comment', value: '# template' },
+      { type: 'property', key: 'android.experimental.enableVcsInfo', value: 'false' },
+      { type: 'property', key: 'android.experimental.enableVcsInfo', value: 'false' },
+      { type: 'property', key: 'other.key', value: 'kept' },
+    ]),
+    [
+      { type: 'comment', value: '# template' },
+      { type: 'property', key: 'android.experimental.enableVcsInfo', value: 'true' },
+      { type: 'property', key: 'other.key', value: 'kept' },
+    ],
+  )
+  assert.equal(plugin.VCS_INFO_KEY, 'android.experimental.enableVcsInfo')
+})
+
+check('the provenance marker states commit, branch and dirty — unknown when unproven (N54)', () => {
+  const marker = plugin.formatBuildProvenanceMarker({
+    branch: 'fix/v1.3.7-review',
+    commit: 'a'.repeat(40),
+    dirty: false,
+  })
+  assert.ok(marker.includes(`commit=${'a'.repeat(40)}\n`))
+  assert.ok(marker.includes('branch=fix/v1.3.7-review\n'))
+  assert.ok(marker.includes('dirty=false\n'))
+  const unknown = plugin.formatBuildProvenanceMarker({})
+  assert.ok(unknown.includes('commit=unknown\n'), 'an unproven commit is stamped unknown, never omitted')
+  assert.ok(unknown.includes('dirty=unknown\n'))
+  assert.equal(plugin.BUILD_MARKER_PATH, 'META-INF/seekerscope-build.txt')
+})
+
+check('the plugin wires the provenance stamp and the release gate requires it (N54)', () => {
+  const source = readFileSync(new URL('../plugins/with-android-platform.js', import.meta.url), 'utf8')
+  assert.ok(
+    source.includes(
+      'config.modResults = applyBuildProvenanceGradleProperties(applyReleaseAbiGradleProperties(config.modResults))',
+    ),
+    'the gradle properties mod must run the provenance transform alongside the ABI pin',
+  )
+  assert.ok(source.includes("'resources'"), 'the marker is written under src/main/resources (packaged at the APK root)')
+  assert.ok(
+    source.includes('readBuildProvenance(config.modRequest.projectRoot)'),
+    'the stamp is read from the build tree itself',
+  )
+  const gate = readFileSync(new URL('./check-release-signing.sh', import.meta.url), 'utf8')
+  assert.ok(gate.includes('META-INF/seekerscope-build.txt'), 'the release gate reads the provenance marker')
+  assert.ok(gate.includes("grep -qE '^[0-9a-f]{40}$'"), 'the release gate requires a full commit hash')
+  assert.ok(gate.includes("grep -q '^dirty=false$'"), 'the release gate requires a clean build tree')
+})
+
+check('the generated gradle.properties on disk, when present, carries the VCS flag (N54)', () => {
+  const gradlePropertiesUrl = new URL('../android/gradle.properties', import.meta.url)
+  if (!existsSync(gradlePropertiesUrl)) {
+    return
+  }
+  const text = readFileSync(gradlePropertiesUrl, 'utf8')
+  const line = text.split('\n').find((entry) => entry.startsWith('android.experimental.enableVcsInfo='))
+  assert.equal(line, 'android.experimental.enableVcsInfo=true')
 })
 
 console.log(`check-android-platform: ${passed} checks passed`)

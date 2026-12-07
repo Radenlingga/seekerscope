@@ -10,11 +10,18 @@
 #     apksigner --print-certs), or
 #   - the APK is not verified under BOTH the v2 and the v3 signature
 #     schemes (v3 is required for key rotation; v1.3.6 carried v2
-#     only, which closes the rotation path).
+#     only, which closes the rotation path), or
+#   - the APK carries no build provenance marker
+#     (META-INF/seekerscope-build.txt, finding N54: v1.3.7 and
+#     v1.3.8 shipped with AGP's NO_SUPPORTED_VCS_FOUND, so the
+#     artifact itself could not say which commit it was built
+#     from), or the marker's commit is not a full 40-hex hash, or
+#     the marker says the build tree was dirty — a release must be
+#     built from a committed tree and be able to prove it.
 #
 # Uses apksigner from $APKSIGNER, PATH, or the Android SDK build
-# tools ($ANDROID_HOME / $ANDROID_SDK_ROOT). No APK is published
-# unless this gate passes.
+# tools ($ANDROID_HOME / $ANDROID_SDK_ROOT), and unzip for the
+# provenance marker. No APK is published unless this gate passes.
 set -euo pipefail
 
 APK="${1:?usage: scripts/check-release-signing.sh <path-to-apk>}"
@@ -66,4 +73,27 @@ if ! echo "$VERBOSE" | grep -q 'v3 scheme.*: true'; then
   exit 1
 fi
 
-echo "PASS: $APK is release-signed (not the debug key) with v2 + v3 schemes."
+command -v unzip >/dev/null 2>&1 || {
+  echo "FAIL: unzip not found; the build provenance marker cannot be checked." >&2
+  exit 1
+}
+
+MARKER="$(unzip -p "$APK" META-INF/seekerscope-build.txt 2>/dev/null || true)"
+if [ -z "$MARKER" ]; then
+  echo "FAIL: APK carries no build provenance marker (META-INF/seekerscope-build.txt). Refusing this release." >&2
+  exit 1
+fi
+echo "$MARKER"
+
+MARKER_COMMIT="$(echo "$MARKER" | grep '^commit=' | head -n 1 | cut -d= -f2 || true)"
+if ! echo "$MARKER_COMMIT" | grep -qE '^[0-9a-f]{40}$'; then
+  echo "FAIL: provenance marker does not carry a full commit hash (commit=$MARKER_COMMIT). Refusing this release." >&2
+  exit 1
+fi
+
+if ! echo "$MARKER" | grep -q '^dirty=false$'; then
+  echo "FAIL: provenance marker does not prove a clean build tree (a release is built from a committed tree). Refusing this release." >&2
+  exit 1
+fi
+
+echo "PASS: $APK is release-signed (not the debug key) with v2 + v3 schemes, built from commit $MARKER_COMMIT with a clean tree."

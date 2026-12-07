@@ -57,6 +57,25 @@
 //      below are written through withDangerousMod, which always
 //      rewrites them; they were never part of this problem and
 //      their behaviour is unchanged.
+//   5. The release APK carried no VCS provenance (finding N54,
+//      Accio's artifact audit of v1.3.8): AGP's
+//      META-INF/version-control-info.textproto said
+//      NO_SUPPORTED_VCS_FOUND, so the artifact itself could not
+//      say which commit it was built from — every provenance claim
+//      rested on the builder's notes. Two mechanisms now stamp the
+//      origin into the artifact: gradle.properties gains
+//      android.experimental.enableVcsInfo=true (so AGP writes the
+//      real VCS info when it can read the tree), and a dangerous
+//      mod writes META-INF/seekerscope-build.txt into
+//      app/src/main/resources at prebuild time with the HEAD
+//      commit, branch and dirty state read from the working tree
+//      itself (AGP packages src/main/resources at the APK root).
+//      The release gate (scripts/check-release-signing.sh) refuses
+//      an APK whose marker is missing, whose commit is not a full
+//      hash, or whose tree was dirty. What is pinned here is the
+//      mechanism; the proof is the next built APK carrying the
+//      marker with the commit it was built from.
+const { execFileSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
 const {
@@ -190,6 +209,84 @@ function applyReleaseAbiGradleProperties(properties) {
   return next
 }
 
+// Build provenance (finding N54, header note 5): AGP only writes
+// real version-control info into the APK when this experimental
+// flag is on; without it the artifact's textproto says
+// NO_SUPPORTED_VCS_FOUND. Same set-one-key shape as the ABI pin
+// above: first occurrence rewritten in place, duplicates dropped,
+// appended when absent. Pure and exported for the offline checks.
+const VCS_INFO_KEY = 'android.experimental.enableVcsInfo'
+
+function applyBuildProvenanceGradleProperties(properties) {
+  let written = false
+  const next = []
+  for (const item of properties) {
+    if (item.type === 'property' && item.key === VCS_INFO_KEY) {
+      if (!written) {
+        next.push({ ...item, value: 'true' })
+        written = true
+      }
+      continue
+    }
+    next.push(item)
+  }
+  if (!written) {
+    next.push({ type: 'property', key: VCS_INFO_KEY, value: 'true' })
+  }
+  return next
+}
+
+// The marker file's text (finding N54): plain key=value lines the
+// release gate can grep. A field the build could not determine is
+// written as 'unknown' — never omitted, never invented — and the
+// gate treats 'unknown' exactly like a missing marker. Pure and
+// exported for the offline checks.
+const BUILD_MARKER_PATH = 'META-INF/seekerscope-build.txt'
+
+function formatBuildProvenanceMarker(provenance) {
+  const field = (value) => (value === undefined || value === '' ? 'unknown' : value)
+  const dirty = provenance.dirty === undefined ? 'unknown' : provenance.dirty ? 'true' : 'false'
+  return [
+    '# SeekerScope build provenance (plugins/with-android-platform.js).',
+    '# Stamped at prebuild time from the working tree the build starts',
+    '# from. The release gate (scripts/check-release-signing.sh) refuses',
+    '# an APK without this marker, without a full commit hash, or built',
+    '# from a dirty tree.',
+    `commit=${field(provenance.commit)}`,
+    `branch=${field(provenance.branch)}`,
+    `dirty=${dirty}`,
+    '',
+  ].join('\n')
+}
+
+// Read the provenance from the working tree itself. Any git
+// failure (no git, not a repository, a tarball build) yields
+// undefined fields, which the formatter stamps as 'unknown' — the
+// stamp stays honest about a build whose origin cannot be proven,
+// and the release gate refuses such an artifact.
+function gitOutput(projectRoot, args) {
+  try {
+    return execFileSync('git', args, {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {
+    return undefined
+  }
+}
+
+function readBuildProvenance(projectRoot) {
+  const commit = gitOutput(projectRoot, ['rev-parse', 'HEAD'])
+  const branch = gitOutput(projectRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  const status = gitOutput(projectRoot, ['status', '--porcelain'])
+  return {
+    branch: branch || undefined,
+    commit: commit && /^[0-9a-f]{40}$/.test(commit) ? commit : undefined,
+    dirty: status === undefined ? undefined : status.length > 0,
+  }
+}
+
 // react-native-mmkv keeps every store under files/mmkv/ in the app
 // sandbox; that whole directory is excluded from backup/transfer.
 const DATA_EXTRACTION_RULES = `<?xml version="1.0" encoding="utf-8"?>
@@ -305,13 +402,37 @@ function withAndroidPlatform(config) {
     },
   ])
 
+  config = withDangerousMod(config, [
+    'android',
+    async (config) => {
+      // The build provenance marker (finding N54): AGP packages
+      // app/src/main/resources at the APK root, so this file lands
+      // as META-INF/seekerscope-build.txt inside the artifact.
+      const markerPath = path.join(
+        config.modRequest.platformProjectRoot,
+        'app',
+        'src',
+        'main',
+        'resources',
+        'META-INF',
+        'seekerscope-build.txt',
+      )
+      await fs.promises.mkdir(path.dirname(markerPath), { recursive: true })
+      await fs.promises.writeFile(
+        markerPath,
+        formatBuildProvenanceMarker(readBuildProvenance(config.modRequest.projectRoot)),
+      )
+      return config
+    },
+  ])
+
   config = withAppBuildGradle(config, (config) => {
     config.modResults.contents = applyAndroidPlatformGradle(config.modResults.contents)
     return config
   })
 
   config = withGradleProperties(config, (config) => {
-    config.modResults = applyReleaseAbiGradleProperties(config.modResults)
+    config.modResults = applyBuildProvenanceGradleProperties(applyReleaseAbiGradleProperties(config.modResults))
     return config
   })
 
@@ -332,3 +453,10 @@ module.exports.applyReleaseAbiGradleProperties = applyReleaseAbiGradleProperties
 module.exports.INJECTION_VERSION = INJECTION_VERSION
 module.exports.ABI_FILTERS_INJECTION = ABI_FILTERS_INJECTION
 module.exports.applyAndroidPlatformGradle = applyAndroidPlatformGradle
+// Exported for the same checks (finding N54): the VCS-info key,
+// its gradle-properties transform, the marker path inside the APK,
+// and the pure marker formatter.
+module.exports.VCS_INFO_KEY = VCS_INFO_KEY
+module.exports.BUILD_MARKER_PATH = BUILD_MARKER_PATH
+module.exports.applyBuildProvenanceGradleProperties = applyBuildProvenanceGradleProperties
+module.exports.formatBuildProvenanceMarker = formatBuildProvenanceMarker
