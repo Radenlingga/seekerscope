@@ -23,10 +23,64 @@
 //      bounds of both layers.
 //   3. The release APK was a universal 4-ABI build (~150 MB,
 //      including x86/x86_64 emulator libraries). The release now
-//      ships arm64-v8a only — the Seeker phone is arm64.
+//      ships arm64-v8a only — the Seeker phone is arm64. Two
+//      settings have to agree before that is true, and the first
+//      version of this plugin only set one of them: the injected
+//      ndk abiFilters line in app/build.gradle does NOT decide the
+//      shipped ABIs on its own, because the generated
+//      gradle.properties carries reactNativeArchitectures with all
+//      four ABIs and that property is what the React Native Gradle
+//      plugin builds by. Finding N50 (Accio's APK-level audit of
+//      v1.3.8, re-verified against the v1.3.7 artifact): both
+//      releases shipped 116 .so entries across four ABI folders —
+//      the arm64-only fix had never actually landed. The plugin
+//      therefore ALSO pins reactNativeArchitectures to arm64-v8a
+//      in the generated gradle.properties (see
+//      applyReleaseAbiGradleProperties below), so the two sources
+//      of truth cannot drift apart again. The configuration is
+//      what the checks can pin; the proof is the next built APK.
 const fs = require('fs')
 const path = require('path')
-const { withAndroidManifest, withAppBuildGradle, withDangerousMod } = require('@expo/config-plugins')
+const {
+  withAndroidManifest,
+  withAppBuildGradle,
+  withDangerousMod,
+  withGradleProperties,
+} = require('@expo/config-plugins')
+
+// The one ABI the release ships (finding N50 above): the Seeker
+// phone is arm64, and every other ABI in the build is ~96 MB of
+// native libraries no target device can load.
+const RELEASE_ABI = 'arm64-v8a'
+const REACT_NATIVE_ARCHITECTURES_KEY = 'reactNativeArchitectures'
+
+// Force the generated gradle.properties to build RELEASE_ABI only.
+// The properties list is the parsed gradle.properties: property
+// items carry { type: 'property', key, value }, alongside comment
+// and empty items, all of which pass through untouched. The first
+// reactNativeArchitectures item is rewritten in place (keeping its
+// position next to the template comment that explains it), any
+// later duplicate is dropped, and the property is appended when
+// the template did not carry it at all. Pure and exported so the
+// offline checks exercise this exact transform.
+function applyReleaseAbiGradleProperties(properties) {
+  let written = false
+  const next = []
+  for (const item of properties) {
+    if (item.type === 'property' && item.key === REACT_NATIVE_ARCHITECTURES_KEY) {
+      if (!written) {
+        next.push({ ...item, value: RELEASE_ABI })
+        written = true
+      }
+      continue
+    }
+    next.push(item)
+  }
+  if (!written) {
+    next.push({ type: 'property', key: REACT_NATIVE_ARCHITECTURES_KEY, value: RELEASE_ABI })
+  }
+  return next
+}
 
 // react-native-mmkv keeps every store under files/mmkv/ in the app
 // sandbox; that whole directory is excluded from backup/transfer.
@@ -154,9 +208,14 @@ function withAndroidPlatform(config) {
     contents = contents.replace(
       /defaultConfig\s*\{/,
       (match) =>
-        `${match}\n        // arm64-v8a only (plugins/with-android-platform.js): the\n        // Seeker phone is arm64; the universal 4-ABI build was the\n        // bulk of the ~150 MB v1.3.6 APK.\n        ndk { abiFilters 'arm64-v8a' }`,
+        `${match}\n        // arm64-v8a only (plugins/with-android-platform.js): the\n        // Seeker phone is arm64; the universal 4-ABI build was the\n        // bulk of the ~150 MB v1.3.6 APK. The matching half of\n        // this setting is the reactNativeArchitectures pin in\n        // gradle.properties below — finding N50: this abiFilters\n        // line alone never decided the shipped ABIs.\n        ndk { abiFilters 'arm64-v8a' }`,
     )
     config.modResults.contents = contents
+    return config
+  })
+
+  config = withGradleProperties(config, (config) => {
+    config.modResults = applyReleaseAbiGradleProperties(config.modResults)
     return config
   })
 
@@ -164,3 +223,10 @@ function withAndroidPlatform(config) {
 }
 
 module.exports = withAndroidPlatform
+// Exported for scripts/check-android-platform.mts: the offline
+// checks run this module's own gradle-properties transform against
+// the template's four-ABI value and pin the plugin's wiring, so the
+// two ABI settings cannot silently drift apart again (finding N50).
+module.exports.RELEASE_ABI = RELEASE_ABI
+module.exports.REACT_NATIVE_ARCHITECTURES_KEY = REACT_NATIVE_ARCHITECTURES_KEY
+module.exports.applyReleaseAbiGradleProperties = applyReleaseAbiGradleProperties
