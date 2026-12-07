@@ -20,8 +20,17 @@ import {
 // foreground watcher instead of by its own promise.
 export const $walletFeedbackState = atom<WalletFeedbackState>(createWalletFeedbackState())
 
-export function beginTrackedWalletAttempt(kind: WalletAttemptKind): string {
+// Connect begins are single-flight (finding N47): the connect
+// overload can return null when a connect attempt is already pending,
+// and the caller must not start a second wallet session then. Every
+// other kind always allocates, so their callers keep a plain string.
+export function beginTrackedWalletAttempt(kind: 'connect'): string | null
+export function beginTrackedWalletAttempt(kind: Exclude<WalletAttemptKind, 'connect'>): string
+export function beginTrackedWalletAttempt(kind: WalletAttemptKind): string | null {
   const { attemptId, state } = beginWalletAttempt($walletFeedbackState.get(), kind)
+  if (attemptId === null) {
+    return null
+  }
   $walletFeedbackState.set(state)
   return attemptId
 }

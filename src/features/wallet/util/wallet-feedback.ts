@@ -65,10 +65,29 @@ export function createWalletFeedbackState(): WalletFeedbackState {
   return { nextAttemptNumber: 1, pending: {}, shown: {} }
 }
 
+/** Whether an attempt of this kind is still waiting for its outcome. */
+export function hasPendingWalletAttempt(state: WalletFeedbackState, kind: WalletAttemptKind): boolean {
+  return Object.values(state.pending).some((attempt) => attempt.kind === kind)
+}
+
 export function beginWalletAttempt(
   state: WalletFeedbackState,
   kind: WalletAttemptKind,
-): { attemptId: string; state: WalletFeedbackState } {
+): { attemptId: string | null; state: WalletFeedbackState } {
+  // One connect at a time (finding N47): while a connect attempt is
+  // still pending, another connect begin allocates nothing and starts
+  // no second wallet session. Two fast taps on the connect button used
+  // to run two MWA sessions side by side, and when the account landed
+  // the foreground planner settled EVERY pending connect as a success
+  // — two toasts for one connection. The guard lives here, at the
+  // allocation point, so every connect entry point (the gate, the
+  // wallet card, the quick actions, the toast retry) is covered; the
+  // caller gets a null id and simply does not start. Other kinds are
+  // not single-flight: a sign flow never blocks a connect or vice
+  // versa.
+  if (kind === 'connect' && hasPendingWalletAttempt(state, 'connect')) {
+    return { attemptId: null, state }
+  }
   const attemptId = `${kind}-${state.nextAttemptNumber}`
   return {
     attemptId,

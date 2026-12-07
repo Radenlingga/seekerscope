@@ -9,7 +9,7 @@ import seekerLogo from '@/assets/images/seeker-logo.jpg'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
-import { useConnectHandler } from '@/features/wallet/ui/wallet-ui-connect-button'
+import { useConnectHandler, useConnectInFlight } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
 
 // The entry screen after the opening animation: connect a wallet that
@@ -57,6 +57,10 @@ export function WalletFeatureConnectGate() {
   const { connect } = useMobileWallet()
   const { t } = useLanguage()
   const onConnect = useConnectHandler(connect)
+  // While a connect attempt is running, the button shows it and
+  // cannot be pressed again (finding N47); the handler itself also
+  // refuses to start a second session, so the two layers agree.
+  const connectInFlight = useConnectInFlight()
 
   return (
     <ShellUiPage safeTop>
@@ -70,7 +74,9 @@ export function WalletFeatureConnectGate() {
         </Text>
       </View>
 
-      <ShellUiGradientButton onPress={onConnect}>{t('connect.button')}</ShellUiGradientButton>
+      <ShellUiGradientButton disabled={connectInFlight} onPress={onConnect}>
+        {t('connect.button')}
+      </ShellUiGradientButton>
 
       <View className="gap-2.5">
         <Text className="px-0.5 text-[13px] font-bold text-neutral-500 dark:text-[#A1A1AB]">

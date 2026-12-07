@@ -1,14 +1,16 @@
+import { useStore } from '@nanostores/react'
 import { Button, type ButtonRootProps } from 'heroui-native/button'
 import type { PropsWithChildren } from 'react'
 
 import { ShellUiGradientButton } from '@/features/shell/ui/shell-ui-gradient-button'
 import {
+  $walletFeedbackState,
   beginTrackedWalletAttempt,
   settleTrackedWalletAttempt,
 } from '@/features/wallet/data-access/wallet-feedback-store'
 import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-wallet-feedback-toasts'
 import { formatError } from '@/features/wallet/util/format-error'
-import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
+import { classifyWalletError, hasPendingWalletAttempt } from '@/features/wallet/util/wallet-feedback'
 
 // Shared connect flow: runs the wallet connection and reports the
 // outcome as a toast — success included. Before v1.3.7 only failures
@@ -22,6 +24,12 @@ export function useConnectHandler(connect: () => Promise<unknown>) {
 
   async function handleConnect() {
     const attemptId = beginTrackedWalletAttempt('connect')
+    if (attemptId === null) {
+      // A connect attempt is already in flight (finding N47): this
+      // press starts no second wallet session and reports nothing —
+      // the running attempt owns the outcome, and its single toast.
+      return
+    }
     try {
       const result = await connect()
       const account =
@@ -50,15 +58,26 @@ export function useConnectHandler(connect: () => Promise<unknown>) {
   return () => void handleConnect()
 }
 
+// True while a connect attempt is waiting for its outcome, from the
+// same feedback store the handler allocates in (finding N47). Connect
+// buttons render disabled on this, so the in-flight state is visible
+// as well as enforced; the store subscription is the app's nanostores
+// pattern.
+export function useConnectInFlight(): boolean {
+  const feedbackState = useStore($walletFeedbackState)
+  return hasPendingWalletAttempt(feedbackState, 'connect')
+}
+
 export function WalletUiConnectButton({
   children = 'Connect Wallet',
   connect,
   size,
 }: PropsWithChildren<{ connect: () => Promise<unknown>; size?: ButtonRootProps['size'] }>) {
   const onPress = useConnectHandler(connect)
+  const connectInFlight = useConnectInFlight()
 
   return (
-    <Button size={size} onPress={onPress}>
+    <Button isDisabled={connectInFlight} size={size} onPress={onPress}>
       {children}
     </Button>
   )
@@ -73,9 +92,10 @@ export function WalletUiGradientConnectButton({
   connect,
 }: PropsWithChildren<{ compact?: boolean; connect: () => Promise<unknown> }>) {
   const onPress = useConnectHandler(connect)
+  const connectInFlight = useConnectInFlight()
 
   return (
-    <ShellUiGradientButton compact={compact} onPress={onPress}>
+    <ShellUiGradientButton compact={compact} disabled={connectInFlight} onPress={onPress}>
       {String(children)}
     </ShellUiGradientButton>
   )

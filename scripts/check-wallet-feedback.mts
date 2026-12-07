@@ -23,6 +23,7 @@ const {
   beginWalletAttempt,
   classifyWalletError,
   createWalletFeedbackState,
+  hasPendingWalletAttempt,
   planForegroundFeedback,
   settleWalletAttempt,
 } = await import('../src/features/wallet/util/wallet-feedback.ts')
@@ -155,6 +156,44 @@ check('foreground with a pending sign attempt defers, then reports interrupted â
   // A promise settling after the interrupted report is suppressed.
   const late = settleWalletAttempt(afterGrace.state, begun.attemptId, { status: 'success' })
   assert.equal(late.plan, null)
+})
+
+// --- Connect attempts are single-flight (finding N47) -------------------
+check('a second connect begin while one is pending allocates nothing', () => {
+  let state = createWalletFeedbackState()
+  const first = beginWalletAttempt(state, 'connect')
+  assert.ok(first.attemptId)
+  state = first.state
+  const second = beginWalletAttempt(state, 'connect')
+  assert.equal(second.attemptId, null, 'the duplicate begin gets no attempt id')
+  assert.equal(second.state, state, 'the refused begin leaves the state untouched')
+  assert.deepEqual(Object.keys(second.state.pending), [first.attemptId], 'still exactly one pending connect')
+  // The one running attempt still settles and reports, exactly once.
+  const settled = settleWalletAttempt(second.state, first.attemptId, { status: 'success' })
+  assert.equal(settled.plan?.status, 'success')
+  // And once it has settled, a fresh connect may begin again.
+  const third = beginWalletAttempt(settled.state, 'connect')
+  assert.ok(third.attemptId)
+  assert.notEqual(third.attemptId, first.attemptId)
+})
+
+check('the single-flight guard is connect-only: other kinds still allocate over a pending attempt', () => {
+  let state = createWalletFeedbackState()
+  const connect = beginWalletAttempt(state, 'connect')
+  state = connect.state
+  const sign = beginWalletAttempt(state, 'signMessage')
+  assert.ok(sign.attemptId, 'a sign begin is not blocked by the pending connect')
+  const sign2 = beginWalletAttempt(sign.state, 'signMessage')
+  assert.ok(sign2.attemptId, 'a second sign begin still allocates')
+  assert.notEqual(sign2.attemptId, sign.attemptId)
+})
+
+check('hasPendingWalletAttempt reads the pending table per kind', () => {
+  const state = createWalletFeedbackState()
+  assert.equal(hasPendingWalletAttempt(state, 'connect'), false)
+  const begun = beginWalletAttempt(state, 'connect')
+  assert.equal(hasPendingWalletAttempt(begun.state, 'connect'), true)
+  assert.equal(hasPendingWalletAttempt(begun.state, 'signMessage'), false)
 })
 
 check('foreground with nothing pending plans nothing', () => {

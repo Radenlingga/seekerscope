@@ -29,6 +29,10 @@ const gateSource = readFileSync(
   new URL('../src/features/wallet/wallet-feature-connect-gate.tsx', import.meta.url),
   'utf8',
 )
+const connectButtonSource = readFileSync(
+  new URL('../src/features/wallet/ui/wallet-ui-connect-button.tsx', import.meta.url),
+  'utf8',
+)
 const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
 const localesSource = readFileSync(
   new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
@@ -77,6 +81,37 @@ check('the supported wallets still render, as information rows without a press h
   assert.ok(
     !rowComponent.slice(0, rowComponent.indexOf('export function')).includes('onPress'),
     'the row takes no press handler',
+  )
+})
+
+check('the gate button renders disabled while a connect is in flight (finding N47)', () => {
+  assert.ok(gateSource.includes('useConnectInFlight()'), 'the gate reads the in-flight state')
+  assert.ok(
+    gateSource.includes('disabled={connectInFlight}'),
+    'the connect button is disabled while an attempt runs',
+  )
+})
+
+check('the shared handler refuses a second session while a connect attempt is pending (finding N47)', () => {
+  assert.ok(
+    connectButtonSource.includes("beginTrackedWalletAttempt('connect')"),
+    'the handler allocates through the tracked store',
+  )
+  assert.ok(
+    connectButtonSource.includes('attemptId === null'),
+    'a refused allocation returns before any wallet session starts',
+  )
+  assert.ok(
+    connectButtonSource.includes('hasPendingWalletAttempt'),
+    'the in-flight state reads the shared pending table',
+  )
+  assert.ok(
+    connectButtonSource.includes('disabled={connectInFlight}'),
+    'the shared gradient connect button renders disabled in flight',
+  )
+  assert.ok(
+    connectButtonSource.includes('isDisabled={connectInFlight}'),
+    'the shared plain connect button renders disabled in flight',
   )
 })
 
