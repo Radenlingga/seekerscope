@@ -24,6 +24,7 @@ import { hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { isHighPriceImpact, priceImpactPercent } from '@/features/swap/util/price-impact'
 import { compareQuoteToReferencePrices } from '@/features/swap/util/quote-value-check'
+import { classifySwapError, isSolAmountAboveBalance } from '@/features/swap/util/swap-error-message'
 import { enforcedMinimumOut } from '@/features/swap/util/swap-expectation'
 import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
@@ -365,6 +366,21 @@ export function SwapFeatureEntry() {
       setSwapError(decimalsMismatchText('receive', effectiveOutput, outputMintDecimals.data))
       return
     }
+    // Pre-flight balance refusal (finding N29): when the input is
+    // native SOL and the balance this screen already knows cannot
+    // cover the typed amount, building the transaction can only die
+    // inside the SDK with the fee-payer-missing error — refuse here
+    // with the plain insufficient-SOL sentence instead. An unknown
+    // balance never blocks; the old flow runs.
+    if (
+      account &&
+      amount &&
+      inputToken.mint === SOL_TOKEN.mint &&
+      isSolAmountAboveBalance(BigInt(amount), solBalance.data?.value)
+    ) {
+      setSwapError(t('swap.insufficientSol'))
+      return
+    }
     if (!account || !quote.data || !amount) {
       return
     }
@@ -396,12 +412,17 @@ export function SwapFeatureEntry() {
         showWalletFeedback(plan)
       }
     } catch (error) {
-      setSwapError(formatError(error))
+      // The banner and the toast speak the same plain, localized
+      // sentence (finding N29): the raw SDK error text — error codes,
+      // npx decode instructions — never reaches the user. Whether the
+      // user canceled stays with classifyWalletError, unchanged.
+      const errorText = t(classifySwapError(error) === 'insufficientSol' ? 'swap.insufficientSol' : 'swap.failedGeneric')
+      setSwapError(errorText)
       const plan = settleTrackedWalletAttempt(
         attemptId,
         classifyWalletError(error) === 'canceled'
           ? { status: 'canceled' }
-          : { errorMessage: formatError(error), status: 'error' },
+          : { errorMessage: errorText, status: 'error' },
       )
       if (plan) {
         showWalletFeedback(plan)
