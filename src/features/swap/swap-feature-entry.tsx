@@ -360,15 +360,31 @@ export function SwapFeatureEntry() {
     setLinkMintError(false)
   }
 
+  // A manual selection also retires a pending deep-link mint
+  // (finding N64): while the linked mint's decimals are still
+  // loading, the settle adjustment above would otherwise apply
+  // the linked token unconditionally the moment the read lands,
+  // silently discarding whatever the user picked in the meantime.
+  // Every selection path disarms it, so a pick made during the
+  // read is the pair the screen keeps; a pending mint nobody
+  // interfered with still applies exactly as before. Typing an
+  // amount does NOT disarm it — preparing an amount for the
+  // linked token is not a change of mind about the token.
+  const disarmPendingMint = () => {
+    setPendingMint(undefined)
+  }
+
   const flip = () => {
     setInputToken(effectiveOutput)
     setOutputToken(inputToken)
     setCustomToken(undefined)
+    disarmPendingMint()
     clearSwapOutcome()
   }
 
   const selectOutput = (token: SwapToken) => {
     clearSwapOutcome()
+    disarmPendingMint()
     setCustomToken(undefined)
     setOutputToken(token)
     if (token.mint === inputToken.mint) {
@@ -378,6 +394,7 @@ export function SwapFeatureEntry() {
 
   const selectInput = (token: SwapToken) => {
     clearSwapOutcome()
+    disarmPendingMint()
     setInputToken(token)
     if (token.mint === effectiveOutput.mint) {
       setCustomToken(undefined)
@@ -391,6 +408,7 @@ export function SwapFeatureEntry() {
     // already-selected custom output, change nothing at all), and a
     // pick in the picker is a selection change either way (N30).
     clearSwapOutcome()
+    disarmPendingMint()
     if (pickerTarget === 'input') {
       if (customToken && token.mint === customToken.mint) {
         setInputToken(token)
