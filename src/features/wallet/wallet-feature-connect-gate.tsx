@@ -1,6 +1,7 @@
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { Image, Text, View } from 'react-native'
 
+import appIcon from '@/assets/images/icon.png'
 import backpackLogo from '@/assets/images/wallets/backpack.jpg'
 import glowLogo from '@/assets/images/wallets/glow.png'
 import phantomLogo from '@/assets/images/wallets/phantom.png'
@@ -65,7 +66,12 @@ export function WalletFeatureConnectGate() {
   return (
     <ShellUiPage safeTop>
       <View className="items-center gap-3 pt-6">
-        <Image source={seekerLogo} style={{ borderRadius: 22, height: 84, width: 84 }} />
+        {/* The hero is SeekerScope's own mark, so it shows the app
+            icon asset — the same tile as the launcher icon and the
+            Wallet header. The Seeker "S" further down is a different
+            thing: it denotes Seed Vault Wallet in the supported
+            list, and stays. */}
+        <Image source={appIcon} style={{ borderRadius: 22, height: 84, width: 84 }} />
         <Text className="text-center text-[22px] font-extrabold text-neutral-900 dark:text-white">
           {t('connect.title')}
         </Text>

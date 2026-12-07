@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
 
-import seekerLogo from '@/assets/images/seeker-logo.jpg'
+import appIcon from '@/assets/images/icon.png'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { LANGUAGE_OPTIONS, type AppLanguage } from '@/features/shell/data-access/language-store'
@@ -21,11 +21,15 @@ function clusterLabel(clusterId: string): string {
   return 'Devnet'
 }
 
-// The original Seeker logo as a plain still image in the header: not a
-// button, not tappable, it opens nothing. It replaced the old gradient
-// initial tile (and the short-lived profile page) at the user's request.
-function SeekerLogoTile() {
-  return <Image source={seekerLogo} style={{ borderRadius: 14, height: 40, width: 40 }} />
+// The app's own icon as a plain still image in the header: not a
+// button, not tappable, it opens nothing. It shows the same asset as
+// the launcher icon — the black-to-teal tile with the three white
+// chevrons — so the mark in the Wallet header is the mark on the
+// home screen (the Seeker "S" it replaced survives only as the Seed
+// Vault Wallet row image on the connect gate, where it denotes
+// that wallet rather than this app).
+function AppIconTile() {
+  return <Image source={appIcon} style={{ borderRadius: 14, height: 40, width: 40 }} />
 }
 
 function QuickAction({
@@ -109,7 +113,7 @@ export function SettingsEntryRow() {
 
 // Screen header from the demo, shared by the connected and disconnected
 // Wallet layouts: the "Wallet" title, the "Seeker Wallet · Solana
-// <cluster>" line, a language button, and the still Seeker logo. The
+// <cluster>" line, a language button, and the still app icon tile. The
 // button carries the language icon plus the active language's code, so
 // it reads as a language switch rather than a settings gear (user
 // finding on a real phone: the gear looked like it did nothing). It
@@ -145,7 +149,7 @@ export function WalletScreenHeader() {
             <Ionicons color="#A1A1AB" name="language-outline" size={19} />
             <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">{language.toUpperCase()}</Text>
           </Pressable>
-          <SeekerLogoTile />
+          <AppIconTile />
         </View>
       </View>
       {languageOpen ? (

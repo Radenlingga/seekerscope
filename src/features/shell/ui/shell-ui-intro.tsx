@@ -5,14 +5,17 @@ import Svg, { Defs, LinearGradient, Polygon, RadialGradient, Rect, Stop } from '
 
 import { markIntroDone } from '@/features/shell/data-access/intro-store'
 
-// Launch intro shown once when the app opens (v1.3.7 theme round):
-// the Solana chevron mark from the approved demo — three white
-// chevrons stacked in a rounded tile over a black-to-teal gradient —
-// on the demo's dark teal radial backdrop. The tile scales in, the
+// Launch intro shown once when the app opens: the app's own mark —
+// three white chevrons stacked in a rounded tile over a black-to-teal
+// gradient — on a dark teal radial backdrop. The tile is drawn to the
+// launcher icon's own numbers (the gradient stops, the chevron bar
+// proportions and slant, the near-white chevron fill all come from
+// the approved icon artwork), so the mark the intro animates is the
+// mark on the home screen; the Wallet header tile and the connect
+// gate hero show the same icon asset. The tile scales in, the
 // chevrons slide in one by one, a teal glow pulses behind the tile,
 // the app name fades up, then the overlay fades out into the app.
-// The still Seeker logo in the Wallet header is unchanged; only this
-// opening visual moved. Pure JS animation, no extra native modules.
+// Pure JS animation, no extra native modules.
 export function ShellUiIntro() {
   const [gone, setGone] = useState(false)
   // The animated values are created once and never reassigned, so
@@ -111,10 +114,9 @@ export function ShellUiIntro() {
           <Svg height="100%" style={StyleSheet.absoluteFill} width="100%">
             <Defs>
               <LinearGradient id="introTile" x1="0" x2="0" y1="0" y2="1">
-                <Stop offset="0" stopColor="#05090A" />
-                <Stop offset="0.46" stopColor="#07181B" />
-                <Stop offset="0.78" stopColor="#0A4A52" />
-                <Stop offset="1" stopColor="#0E7D8C" />
+                <Stop offset="0" stopColor="#031115" />
+                <Stop offset="0.55" stopColor="#043A47" />
+                <Stop offset="1" stopColor="#0B8092" />
               </LinearGradient>
             </Defs>
             <Rect fill="url(#introTile)" height="100%" width="100%" x="0" y="0" />
@@ -128,8 +130,8 @@ export function ShellUiIntro() {
                   transform: [{ translateX: value.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
                 }}
               >
-                <Svg height={20} viewBox="0 0 96 20" width={96}>
-                  <Polygon fill="#F4FFFC" points="22,0 96,0 74,20 0,20" />
+                <Svg height={14} viewBox="0 0 560 92" width={86}>
+                  <Polygon fill="#F2FEFF" points="74,0 560,0 486,92 0,92" />
                 </Svg>
               </Animated.View>
             ))}
@@ -152,7 +154,7 @@ export function ShellUiIntro() {
 }
 
 const styles = StyleSheet.create({
-  chevrons: { gap: 8 },
+  chevrons: { gap: 9 },
   glow: {
     height: 290,
     left: '50%',
