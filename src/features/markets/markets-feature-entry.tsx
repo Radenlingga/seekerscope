@@ -389,7 +389,9 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
           <Text className={`py-3 text-sm ${MUTED}`}>No assets found for this wallet yet.</Text>
         ) : null}
         {priceError ? (
-          <WalletUiStatusAlert description={formatError(priceError)} status="danger" title="Price error" />
+          // Same rule as the Wallet banner (finding N44): friendly
+          // localized keys only — the raw error text never renders.
+          <WalletUiStatusAlert description={t('wallet.priceErrorHint')} status="danger" title={t('wallet.pricesUnavailable')} />
         ) : null}
       </View>
     </View>

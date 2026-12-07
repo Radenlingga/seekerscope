@@ -17,6 +17,18 @@
 // the wiring checks pin that both screens which share the pattern
 // (Wallet portfolio and the Markets asset view) route through the
 // helper instead of the raw error chain.
+//
+// Finding N44: WHAT the banner says was as raw as when it showed.
+// Both banners rendered formatError(error) under a hardcoded
+// English "Price error" title, and the catalog-incompleteness error
+// the N38 fix taught the client to throw is a developer sentence
+// carrying a raw mint address — so that sentence could land on the
+// user's screen verbatim. The banners now render only friendly
+// localized keys (the pricesUnavailable title the totals already
+// used, plus a priceErrorHint sentence), and the wiring checks
+// below pin that no raw error text reaches either banner. The
+// data-layer message itself stays informative for debugging; only
+// the display changed.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -88,6 +100,43 @@ check('the Markets asset view routes its banner through the same helper', () => 
     'the markets entry computes priceError through visiblePriceError',
   )
   assert.ok(!marketsSource.includes('solPrice.error ?? tokenPrices.error'), 'the old raw error chain is gone')
+})
+
+check('the Wallet banner renders friendly keys, never the raw error (finding N44)', () => {
+  assert.ok(
+    portfolioSource.includes("description={t('wallet.priceErrorHint')}"),
+    'the portfolio banner description is the friendly hint key',
+  )
+  assert.ok(
+    portfolioSource.includes("title={t('wallet.pricesUnavailable')}"),
+    'the portfolio banner title is the localized prices-unavailable key',
+  )
+  assert.ok(!portfolioSource.includes('formatError(data.priceError)'), 'the raw price error is not rendered')
+  assert.ok(!portfolioSource.includes('title="Price error"'), 'the hardcoded English title is gone')
+})
+
+check('the Markets banner follows the same friendly rule (finding N44)', () => {
+  assert.ok(
+    marketsSource.includes("description={t('wallet.priceErrorHint')}"),
+    'the markets banner description is the friendly hint key',
+  )
+  assert.ok(
+    marketsSource.includes("title={t('wallet.pricesUnavailable')}"),
+    'the markets banner title is the localized prices-unavailable key',
+  )
+  assert.ok(!marketsSource.includes('formatError(priceError)'), 'the raw price error is not rendered')
+  assert.ok(!marketsSource.includes('title="Price error"'), 'the hardcoded English title is gone')
+})
+
+check('the banner keys carry real translations in all eight dictionaries (finding N44)', () => {
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  const all = i18nSource + localesSource
+  assert.equal(all.split("'wallet.priceErrorHint':").length - 1, 8, 'priceErrorHint is defined eight times')
+  assert.equal(all.split("'wallet.pricesUnavailable':").length - 1, 8, 'pricesUnavailable is defined eight times')
 })
 
 console.log(`\n${passed} price error visibility checks passed`)

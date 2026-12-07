@@ -14,7 +14,6 @@ import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
 import { useGetTokenAccounts } from '@/features/wallet/data-access/use-get-token-accounts'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-import { formatError } from '@/features/wallet/util/format-error'
 import { visiblePriceError } from '@/features/wallet/util/price-error'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
@@ -176,7 +175,11 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
         </Pressable>
       </View>
       {data.priceError ? (
-        <WalletUiStatusAlert description={formatError(data.priceError)} status="danger" title="Price error" />
+        // The banner speaks in the user's language, never in the raw
+        // error's (finding N44): the underlying message can be a
+        // developer sentence carrying a raw mint address, so it stays
+        // in the data layer and only the friendly keys render here.
+        <WalletUiStatusAlert description={t('wallet.priceErrorHint')} status="danger" title={t('wallet.pricesUnavailable')} />
       ) : null}
     </View>
   )
