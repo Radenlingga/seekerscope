@@ -15,6 +15,15 @@
 // the single wired connect action, the absence of tappable rows,
 // the new label keys in all eight dictionaries, and the supported
 // list still rendering.
+//
+// Leftover from the artifact-notes round: the connect card's
+// description (wallet.connectCardDesc, rendered under the gate)
+// still promised "check any token" in all eight dictionaries
+// after the token check itself was removed — the package.json
+// half of that stale promise was fixed with the app config, and
+// the dictionary half is pinned below: the key stays present and
+// non-blank in all eight, and no language's text names a token
+// check — or a token at all.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -127,6 +136,30 @@ check('the two new label keys carry a real translation in all eight dictionaries
     assert.ok(
       values.every((value) => value.trim().length > 0),
       `no dictionary leaves ${key} blank`,
+    )
+  }
+})
+
+check('the connect card description promises only what the app still does, in all eight dictionaries', () => {
+  const key = 'wallet.connectCardDesc'
+  assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+  assert.equal(
+    (localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length,
+    6,
+    `the six locale dictionaries carry ${key}`,
+  )
+  const values = [...(i18nSource + localesSource).matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map((m) => m[1])
+  assert.equal(values.length, 8, `one ${key} label per dictionary`)
+  assert.ok(
+    values.every((value) => value.trim().length > 0),
+    `no dictionary leaves ${key} blank`,
+  )
+  // The removed token check must not stay promised on the card
+  // in any language — no dictionary's text names a token at all.
+  for (const word of ['token', '代幣', '代币', 'टोकन', 'โทเคน', 'トークン']) {
+    assert.ok(
+      values.every((value) => !value.toLowerCase().includes(word)),
+      `no dictionary's card text names a token (${word})`,
     )
   }
 })
