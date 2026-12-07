@@ -727,10 +727,10 @@ async function fetchTokenInfoByContract(baseUrl: string, tokenAddress: string): 
   return parseCoinDetail(json, tokenAddress)
 }
 
-// Token check for a coin known only by its CoinGecko id (e.g. a tokenized
+// Token info for a coin known only by its CoinGecko id (e.g. a tokenized
 // stock from the category list that has no catalogued Solana mint). The
 // coin detail endpoint carries the same market data; the Solana address is
-// filled in when CoinGecko lists one, so on-chain checks can still run.
+// filled in when CoinGecko lists one.
 export async function fetchTokenInfoById(baseUrl: string, coinId: string): Promise<TokenInfo> {
   const json = asRecord(
     await getJson(

@@ -1,6 +1,6 @@
 // Chart range logic, shared by every price chart in the app. One source
-// of truth: the Markets row minis, the Token check chart and the Swap
-// chart all resolve their series through here, so a range means the same
+// of truth: the Markets row minis and the Swap chart both resolve
+// their series through here, so a range means the same
 // thing on every screen.
 //
 // Ranges:

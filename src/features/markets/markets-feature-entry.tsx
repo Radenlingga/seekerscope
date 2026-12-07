@@ -1,12 +1,9 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Address } from '@solana/kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 
-import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import {
   TOKEN_CATALOG,
   catalogByCoinId,
@@ -14,34 +11,20 @@ import {
   resolveTokenSymbol,
   type CatalogToken,
 } from '@/features/catalog/token-catalog'
-import {
-  type TokenInfo,
-  type TokenizedStock,
-  type TrendingPool,
-} from '@/features/markets/data-access/coingecko-client'
+import { type TokenizedStock, type TrendingPool } from '@/features/markets/data-access/coingecko-client'
 import {
   useCatalogMarkets,
   useSolanaPrice,
   useTokenImages,
-  useTokenInfo,
-  useTokenInfoById,
   useTokenPrices,
   useTokenSymbols,
   useTokenizedCommodities,
   useTokenizedStocks,
   useTrendingPools,
 } from '@/features/markets/data-access/use-coingecko'
-import { useMintChecks } from '@/features/markets/data-access/use-mint-checks'
-import { MarketsUiPriceChart } from '@/features/markets/ui/markets-ui-price-chart'
 import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { listLoadState } from '@/features/markets/util/list-load-state'
-import {
-  authorityCheckStatus,
-  liquidityCheckStatus,
-  topHolderCheckStatus,
-  type TokenCheckStatus,
-} from '@/features/markets/util/token-check-status'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
 import { useGetBalance } from '@/features/wallet/data-access/use-get-balance'
@@ -64,263 +47,6 @@ const MUTED = 'text-neutral-500 dark:text-[#A1A1AB]'
 function formatPlain(value: number): string {
   const digits = value !== 0 && Math.abs(value) < 0.01 ? 8 : 2
   return value.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 2 })
-}
-
-function liquidityVerdict(info: TokenInfo): { label: string; detail: string; status: TokenCheckStatus } {
-  const reserve = info.totalReserveUsd
-  if (reserve !== undefined) {
-    if (reserve >= 100_000) {
-      return {
-        detail: 'Deep pool reserves. Normal trade sizes should execute close to the quoted price.',
-        label: 'Deep liquidity',
-        status: liquidityCheckStatus('deep'),
-      }
-    }
-    if (reserve >= 10_000) {
-      return {
-        detail: 'Moderate pool reserves. Larger trades can move the price, so size positions carefully.',
-        label: 'Moderate liquidity',
-        status: liquidityCheckStatus('moderate'),
-      }
-    }
-    if (reserve >= 1_000) {
-      return {
-        detail: 'Thin pool reserves. Expect slippage even on small trades.',
-        label: 'Thin liquidity',
-        status: liquidityCheckStatus('thin'),
-      }
-    }
-    return {
-      detail: 'Almost no pool reserves. Most buy or sell orders will fail or execute at extreme prices.',
-      label: 'Almost no liquidity',
-      status: liquidityCheckStatus('almost-none'),
-    }
-  }
-  // Keyless fallback data has no pool reserves, so judge by market size and
-  // trading activity instead, and say so in the verdict.
-  const marketCap = info.marketCapUsd ?? 0
-  const volume = info.volume24hUsd ?? 0
-  const basis = 'CoinGecko pool reserves need the Analyst proxy for this token, so this verdict is based on market cap and 24h trading volume instead.'
-  if (marketCap >= 10_000_000 && volume >= 100_000) {
-    return { detail: `Large, actively traded market. ${basis}`, label: 'Deep liquidity', status: liquidityCheckStatus('deep') }
-  }
-  if (marketCap >= 1_000_000 && volume >= 10_000) {
-    return {
-      detail: `Mid-sized market with steady trading. ${basis}`,
-      label: 'Moderate liquidity',
-      status: liquidityCheckStatus('moderate'),
-    }
-  }
-  if (marketCap >= 100_000) {
-    return { detail: `Small market. Expect slippage and wide spreads. ${basis}`, label: 'Thin liquidity', status: liquidityCheckStatus('thin') }
-  }
-  return {
-    detail: `Tiny or inactive market. Most orders will struggle to execute fairly. ${basis}`,
-    label: 'Almost no liquidity',
-    status: liquidityCheckStatus('almost-none'),
-  }
-}
-
-// Amber for the 'warn' status, matching the amber accent the swap
-// and send screens already use for caution text (#F5C15C on dark).
-const CHECK_WARN_COLOR = '#F59E0B'
-
-// One check row of the token check card. The status is REQUIRED and
-// explicit (finding N15): before v1.3.7 it was an optional boolean
-// and anything not explicitly false rendered as a green checkmark,
-// so the top-holder and liquidity rows showed green next to any
-// verdict at all — "Almost no liquidity" included. Callers compute
-// the status from the value via util/token-check-status; there is
-// no default to fall back to.
-function CheckRow({ label, status, value }: { label: string; status: TokenCheckStatus; value: string }) {
-  const color = status === 'ok' ? CHANGE_GREEN : status === 'warn' ? CHECK_WARN_COLOR : CHANGE_RED
-  return (
-    <View className="flex-row items-center gap-2">
-      <Ionicons color={color} name={status === 'ok' ? 'checkmark-circle' : 'alert-circle'} size={16} />
-      <Text className="flex-1 text-[13px] text-neutral-700 dark:text-[#D8D8DE]">{label}</Text>
-      <Text className={`text-xs ${MUTED}`}>{value}</Text>
-    </View>
-  )
-}
-
-// A Solana mint address is base58, 32–44 chars. CoinGecko ids are not, so
-// this gate keeps the on-chain checks off for results looked up by id.
-function isMintAddress(value: string): boolean {
-  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)
-}
-
-function TokenCheckCard({ data }: { data: TokenInfo }) {
-  const { t } = useLanguage()
-  const { client } = useAppCluster()
-  const checksMint = isMintAddress(data.address) ? data.address : undefined
-  const checks = useMintChecks(client, checksMint)
-  const verdict = liquidityVerdict(data)
-  const marketCap = data.marketCapUsd ?? data.fdvUsd
-  // Big price chart for checked tokens that are in the catalog: the
-  // series rides along with the one catalog-markets request, and the
-  // catalog entry's CoinGecko id is what the chart's 1M range fetches
-  // with. Tokens outside the catalog simply show no chart.
-  const catalogMarkets = useCatalogMarkets()
-  const chartMint = checksMint ?? catalogByCoinId(data.address)?.mint
-  const sparkline = chartMint ? catalogMarkets.data?.[chartMint]?.sparkline7d : undefined
-  const chartCoinId = chartMint ? catalogByMint(chartMint)?.coingeckoId : undefined
-  return (
-    <View className="gap-3.5 rounded-[20px] bg-neutral-100 p-4 dark:bg-[#16262A]">
-      <View className="flex-row items-center gap-3">
-        <WalletUiTokenIcon imageUrl={data.imageUrl} label={data.symbol} size={42} />
-        <View className="flex-1">
-          <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{data.symbol}</Text>
-          <Text className={`text-[11.5px] ${FAINT}`}>{ellipsify(data.address, 6)}</Text>
-        </View>
-        <View className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: 'rgba(52,227,192,0.12)' }}>
-          <Text className="text-[11px] font-extrabold text-[#34E3C0]">{verdict.label}</Text>
-        </View>
-      </View>
-      {sparkline ? (
-        <MarketsUiPriceChart coinId={chartCoinId} sparkline7d={sparkline} symbol={data.symbol} />
-      ) : null}
-      <View className="flex-row flex-wrap">
-        <View className="w-1/2 gap-0.5 pb-2.5">
-          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.price')}</Text>
-          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
-            {data.priceUsd !== undefined ? formatUsd(data.priceUsd, 6) : '—'}
-          </Text>
-        </View>
-        <View className="w-1/2 gap-0.5 pb-2.5">
-          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.volume24h')}</Text>
-          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
-            {data.volume24hUsd !== undefined ? formatCompactUsd(data.volume24hUsd) : '—'}
-          </Text>
-        </View>
-        <View className="w-1/2 gap-0.5">
-          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.marketCap')}</Text>
-          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
-            {marketCap !== undefined ? formatCompactUsd(marketCap) : '—'}
-          </Text>
-        </View>
-        <View className="w-1/2 gap-0.5">
-          <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.liquidity')}</Text>
-          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
-            {data.totalReserveUsd !== undefined ? formatCompactUsd(data.totalReserveUsd) : 'Via proxy only'}
-          </Text>
-        </View>
-      </View>
-      <View className="gap-2 border-t border-neutral-200 pt-3 dark:border-[#212D30]">
-        {checksMint ? (
-          checks.data ? (
-            <>
-              <CheckRow
-                label={t('markets.mintAuthority')}
-                status={authorityCheckStatus(checks.data.mintAuthorityDisabled === true)}
-                value={checks.data.mintAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
-              />
-              <CheckRow
-                label={t('markets.freezeAuthority')}
-                status={authorityCheckStatus(checks.data.freezeAuthorityDisabled === true)}
-                value={checks.data.freezeAuthorityDisabled ? t('markets.disabled') : t('markets.enabled')}
-              />
-              {checks.data.topHolderPct !== undefined ? (
-                <CheckRow
-                  label={t('markets.topHolder')}
-                  status={topHolderCheckStatus(checks.data.topHolderPct)}
-                  value={`${checks.data.topHolderPct.toFixed(1)}%`}
-                />
-              ) : null}
-            </>
-          ) : (
-            <Text className={`text-xs ${MUTED}`}>{checks.isError ? formatError(checks.error) : 'Reading on-chain checks...'}</Text>
-          )
-        ) : null}
-        <CheckRow label={t('markets.liquidity')} status={verdict.status} value={verdict.label} />
-      </View>
-      <Text className={`text-xs leading-relaxed ${MUTED}`}>{verdict.detail}</Text>
-    </View>
-  )
-}
-
-function TokenCheckResult({ address }: { address: string }) {
-  const info = useTokenInfo(address)
-  if (info.isPending) {
-    return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
-  }
-  // Same rule as the Markets lists (finding N32, extended here): an
-  // error only earns the banner when the query has no data at all.
-  // This branch used to key off the error flag alone, so a failed
-  // background refetch threw away the card the user was reading even
-  // though React Query still held its data. With data the card stays,
-  // marked stale; the !info.data guard remains only as the narrowing
-  // the card needs.
-  const state = listLoadState(info)
-  if (state === 'error' || !info.data) {
-    return (
-      <WalletUiStatusAlert
-        description={info.error ? formatError(info.error) : 'No data returned.'}
-        status="danger"
-        title="CoinGecko has no data for this address"
-      />
-    )
-  }
-  return (
-    <>
-      {state === 'stale' ? <Text className={`text-sm ${MUTED}`}>Last known token data; refresh failed</Text> : null}
-      <TokenCheckCard data={info.data} />
-    </>
-  )
-}
-
-// Same check card for a coin reached from a Markets list row that has no
-// catalogued Solana mint: the lookup runs on its CoinGecko id instead.
-function TokenCheckByIdResult({ coinId }: { coinId: string }) {
-  const info = useTokenInfoById(coinId)
-  if (info.isPending) {
-    return <Text className={`text-sm ${MUTED}`}>Checking token with CoinGecko...</Text>
-  }
-  // Same listLoadState rule as TokenCheckResult above (finding N32,
-  // extended): the banner only when the query has no data at all; a
-  // failed refetch over kept data leaves the card on screen, marked
-  // stale.
-  const state = listLoadState(info)
-  if (state === 'error' || !info.data) {
-    return (
-      <WalletUiStatusAlert
-        description={info.error ? formatError(info.error) : 'No data returned.'}
-        status="danger"
-        title="CoinGecko has no data for this token"
-      />
-    )
-  }
-  return (
-    <>
-      {state === 'stale' ? <Text className={`text-sm ${MUTED}`}>Last known token data; refresh failed</Text> : null}
-      <TokenCheckCard data={info.data} />
-    </>
-  )
-}
-
-// Gradient check button from the demo token check card.
-function GradientCheckButton({ disabled, label, onPress }: { disabled: boolean; label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => ({ opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}
-    >
-      <View className="min-h-[48px] overflow-hidden rounded-[15px]">
-        <Svg height="100%" width="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <Defs>
-            <LinearGradient id="checkGradient" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#12B5C9" />
-              <Stop offset="0.42" stopColor="#12B5C9" />
-              <Stop offset="1" stopColor="#34E3C0" />
-            </LinearGradient>
-          </Defs>
-          <Rect fill="url(#checkGradient)" height="100%" width="100%" x="0" y="0" />
-        </Svg>
-        <Text className="px-[18px] py-3.5 text-center text-sm font-extrabold text-[#0A0F0C]">{label}</Text>
-      </View>
-    </Pressable>
-  )
 }
 
 type MarketTab = 'asset' | 'crypto' | 'saham' | 'komoditas'
@@ -694,7 +420,7 @@ function StockTable({
           isLast={index === rows.length - 1}
           key={stock.id}
           name={stock.symbol}
-          onPress={() => onRowPress(stock)}
+          onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : undefined}
           priceBig={formatUsd(stock.priceUsd)}
           priceSub={`${formatPlain(stock.priceUsd)} USD`}
           sparkline={stock.sparkline7d}
@@ -734,23 +460,17 @@ export function MarketsFeatureEntry() {
   const poolImages = useTokenImages(poolMints.filter((mint) => !catalogByMint(mint)))
   const poolImageFor = (mint: string): string | undefined =>
     catalogMarkets.data?.[mint]?.imageUrl ?? poolImages.data?.[mint]
-  const [draft, setDraft] = useState('')
-  const [checkedAddress, setCheckedAddress] = useState<string | undefined>(undefined)
-  const [checkedCoinId, setCheckedCoinId] = useState<string | undefined>(undefined)
-
-  // Every Markets list row must answer a tap: a row whose token is in the
-  // catalog opens Swap with that token preselected; a row without a known
-  // Solana mint opens the token check for its CoinGecko id instead. No
-  // dead rows.
+  // A Markets list row answers a tap only when there is somewhere
+  // honest for it to go: a row whose token is in the catalog opens
+  // Swap with that token preselected. Rows without a known Solana
+  // mint are plain information — they used to open the token check
+  // for their CoinGecko id, and with that feature removed (the
+  // user's call) they are not pressable rather than dead-ending.
   function handleStockPress(stock: TokenizedStock) {
     const entry = catalogMatchForStock(stock)
     if (entry) {
       router.push({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })
-      return
     }
-    setCheckedAddress(undefined)
-    setCheckedCoinId(stock.id)
-    setActiveTab('crypto')
   }
 
   const pools: TrendingPool[] = sortByFilter(trending.data ?? [], filter)
@@ -829,31 +549,6 @@ export function MarketsFeatureEntry() {
 
       {activeTab === 'crypto' ? (
         <View className="w-full gap-4">
-          <View className={`${CARD_CLASS} gap-3 p-5`}>
-            <Text className={`text-[13px] font-bold ${MUTED}`}>{t('markets.checkTitle')}</Text>
-            <View className="flex-row gap-2">
-              <TextInput
-                autoCapitalize="none"
-                autoCorrect={false}
-                className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2C393D] dark:bg-[#16262A] dark:text-white"
-                onChangeText={setDraft}
-                placeholder="Token address, e.g. So11111111111111111111111111111111111111112"
-                placeholderTextColor="#6D6D77"
-                value={draft}
-              />
-              <GradientCheckButton
-                disabled={draft.trim().length === 0}
-                label={t('markets.checkButton')}
-                onPress={() => {
-                  setCheckedCoinId(undefined)
-                  setCheckedAddress(draft.trim())
-                }}
-              />
-            </View>
-            {checkedAddress ? <TokenCheckResult address={checkedAddress} /> : null}
-            {checkedCoinId ? <TokenCheckByIdResult coinId={checkedCoinId} /> : null}
-          </View>
-
           <View>
             <View className="flex-row items-baseline justify-between px-0.5">
               <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('markets.catalogTitle')}</Text>

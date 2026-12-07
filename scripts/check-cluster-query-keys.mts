@@ -12,11 +12,12 @@
 // mint], both with a 300-second staleTime — that did not carry the
 // cluster, unlike the balance / token-account keys which follow the
 // [head, cluster.id, cluster.url, subject] pattern. After switching
-// clusters the token checker's safety verdict and the decimals used
-// to parse deep-linked amounts could describe the previous cluster
-// for up to five minutes. These checks pin the key builders, the
-// invalidation behavior against a real QueryClient, and the wiring
-// in the hooks and the cluster provider.
+// clusters a safety verdict and the decimals used to parse
+// deep-linked amounts could describe the previous cluster for up to
+// five minutes. The mint-checks hook was later removed with the
+// token check feature, so these checks now pin the surviving
+// decimals builder, the invalidation behavior against a real
+// QueryClient, and the wiring in the hook and the cluster provider.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -24,7 +25,7 @@ import { register } from 'node:module'
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
 const { QueryClient } = await import('@tanstack/react-query')
-const { CLUSTER_SCOPED_QUERY_HEADS, invalidateClusterScopedQueries, mintChecksQueryKey, mintDecimalsQueryKey } =
+const { CLUSTER_SCOPED_QUERY_HEADS, invalidateClusterScopedQueries, mintDecimalsQueryKey } =
   await import('../src/features/cluster/data-access/cluster-query-keys.ts')
 
 let passed = 0
@@ -42,21 +43,18 @@ const devnet = { id: 'solana:devnet', url: 'https://api.devnet.solana.com' }
 const MINT = 'So11111111111111111111111111111111111111112'
 
 await check('mint keys follow the established cluster pattern', () => {
-  assert.deepEqual(mintChecksQueryKey(mainnet as never, MINT), ['mint-checks', mainnet.id, mainnet.url, MINT])
   assert.deepEqual(mintDecimalsQueryKey(mainnet as never, MINT), ['mint-decimals', mainnet.id, mainnet.url, MINT])
 })
 
 await check('the same mint on two clusters produces different keys', () => {
-  assert.notDeepEqual(mintChecksQueryKey(mainnet as never, MINT), mintChecksQueryKey(devnet as never, MINT))
   assert.notDeepEqual(mintDecimalsQueryKey(mainnet as never, MINT), mintDecimalsQueryKey(devnet as never, MINT))
   // Same cluster id but an edited RPC URL is also a different key:
   // the data comes from that URL, not from the id.
   const edited = { id: mainnet.id, url: 'https://rpc.example.com' }
-  assert.notDeepEqual(mintChecksQueryKey(mainnet as never, MINT), mintChecksQueryKey(edited as never, MINT))
+  assert.notDeepEqual(mintDecimalsQueryKey(mainnet as never, MINT), mintDecimalsQueryKey(edited as never, MINT))
 })
 
 await check('the same mint on the same cluster produces a stable key', () => {
-  assert.deepEqual(mintChecksQueryKey(mainnet as never, MINT), mintChecksQueryKey({ ...mainnet } as never, MINT))
   assert.deepEqual(mintDecimalsQueryKey(devnet as never, MINT), mintDecimalsQueryKey(devnet as never, MINT))
 })
 
@@ -83,26 +81,19 @@ await check('invalidation covers exactly the cluster-scoped heads', () => {
 await check('a real QueryClient invalidates cluster data but leaves CoinGecko data fresh', async () => {
   const client = new QueryClient()
   const balanceKey = ['get-balance', mainnet.id, mainnet.url, 'addr']
-  const checksKey = mintChecksQueryKey(mainnet as never, MINT)
   const decimalsKey = mintDecimalsQueryKey(mainnet as never, MINT)
   const coingeckoKey = ['coingecko', 'sol-price', 'https://api.coingecko.com/api/v3']
-  for (const key of [balanceKey, checksKey, decimalsKey, coingeckoKey]) {
+  for (const key of [balanceKey, decimalsKey, coingeckoKey]) {
     client.setQueryData(key, { seeded: true })
   }
   invalidateClusterScopedQueries(client)
-  for (const key of [balanceKey, checksKey, decimalsKey]) {
+  for (const key of [balanceKey, decimalsKey]) {
     assert.equal(client.getQueryState(key)?.isInvalidated, true, `${key[0]} must be invalidated`)
   }
   assert.equal(client.getQueryState(coingeckoKey)?.isInvalidated, false, 'CoinGecko data is cluster-independent')
 })
 
-await check('the two mint hooks build their keys from the cluster', () => {
-  const checksSource = readFileSync(
-    new URL('../src/features/markets/data-access/use-mint-checks.ts', import.meta.url),
-    'utf8',
-  )
-  assert.ok(checksSource.includes('mintChecksQueryKey(cluster, mint)'), 'mint checks use the shared key builder')
-  assert.ok(!checksSource.includes("['mint-checks', mint]"), 'the unscoped mint-checks key is gone')
+await check('the mint decimals hook builds its key from the cluster', () => {
   const decimalsSource = readFileSync(
     new URL('../src/features/swap/data-access/use-mint-decimals.ts', import.meta.url),
     'utf8',

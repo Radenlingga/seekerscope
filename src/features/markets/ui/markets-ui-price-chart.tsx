@@ -13,9 +13,9 @@ import { formatChange } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { CHANGE_GREEN, CHANGE_RED } from '@/features/wallet/wallet-feature-portfolio'
 
-// THE big price chart: one component, used identically by the Token
-// check card and the Swap screen, so range behaviour, the change
-// percentage and the 1M fetch can never drift apart between screens.
+// THE big price chart: one shared component for every full-size
+// chart (the Swap screen), so range behaviour, the change
+// percentage and the 1M fetch live in exactly one place.
 // The range selector lives inside the chart itself: 1D and 1W are
 // resolved from the 7-day sparkline the catalog request already
 // carries (no extra request); 1M fetches a 30-day series for this

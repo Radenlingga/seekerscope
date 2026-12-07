@@ -174,14 +174,10 @@ await check('no invented zero survives in the five parser lines, and the types a
   assert.ok(clientSource.includes('reserveUsd?: number'), 'the pool reserve is typed optional')
 })
 
-await check('the renderers show the honest dash for an absent pool or token price (N36)', () => {
+await check('the renderers show the honest dash for an absent pool price (N36)', () => {
   assert.ok(
     marketsSource.includes("pool.priceUsd !== undefined ? formatPlain(pool.priceUsd) : '—'"),
     'the pool price renders a dash when absent',
-  )
-  assert.ok(
-    marketsSource.includes("data.priceUsd !== undefined ? formatUsd(data.priceUsd, 6) : '—'"),
-    'the token check price renders a dash when absent',
   )
   assert.ok(
     marketsSource.includes("pool.volume24hUsd !== undefined ? formatCompactUsd(pool.volume24hUsd) : '—'"),

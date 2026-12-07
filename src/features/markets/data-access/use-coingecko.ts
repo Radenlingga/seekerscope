@@ -6,9 +6,7 @@ import {
   fetchMarketChart,
   fetchSolanaPrice,
   fetchTokenImages,
-  fetchTokenInfo,
   fetchTokenSymbols,
-  fetchTokenInfoById,
   fetchTokenPrices,
   fetchTokenizedCommodities,
   fetchTokenizedStocks,
@@ -89,26 +87,6 @@ export function useTokenSymbols(mints: string[]) {
     queryFn: async () => await fetchTokenSymbols(baseUrl, sorted),
     queryKey: ['coingecko', 'token-symbols', baseUrl, sorted.join(',')],
     staleTime: 3_600_000,
-  })
-}
-
-export function useTokenInfo(tokenAddress: string | undefined) {
-  const baseUrl = useCoingeckoBaseUrl()
-  return useQuery({
-    enabled: Boolean(tokenAddress),
-    queryFn: async () => await fetchTokenInfo(baseUrl, tokenAddress as string),
-    queryKey: ['coingecko', 'token-info', baseUrl, tokenAddress],
-    staleTime: 60_000,
-  })
-}
-
-export function useTokenInfoById(coinId: string | undefined) {
-  const baseUrl = useCoingeckoBaseUrl()
-  return useQuery({
-    enabled: Boolean(coinId),
-    queryFn: async () => await fetchTokenInfoById(baseUrl, coinId as string),
-    queryKey: ['coingecko', 'token-info-by-id', baseUrl, coinId],
-    staleTime: 60_000,
   })
 }
 
