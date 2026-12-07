@@ -298,4 +298,61 @@ check('the N55 sentences carry a real translation in all eight dictionaries', ()
   assert.ok(!balanceSource.includes('Last known value'), 'the hardcoded balance stale sentence is gone')
 })
 
+await check('the Activity and Balance cards carry no hardcoded English left (sweep completion of N55)', () => {
+  const activitySource = readFileSync(
+    new URL('../src/features/wallet/wallet-feature-activity.tsx', import.meta.url),
+    'utf8',
+  )
+  const balanceSource = readFileSync(
+    new URL('../src/features/wallet/wallet-feature-balance.tsx', import.meta.url),
+    'utf8',
+  )
+  for (const literal of [
+    '>Activity<',
+    'Refresh activity',
+    'Loading activity...',
+    'Unable to load activity.',
+    'No recent activity found.',
+    "'Failed'",
+    "'Success'",
+    "'Confirmed'",
+    "'Pending'",
+    'Slot {',
+    'Open transaction',
+    'Opens this transaction',
+  ]) {
+    assert.ok(!activitySource.includes(literal), `activity screen: '${literal}' is gone`)
+  }
+  for (const key of [
+    'wallet.activityTitle',
+    'wallet.refreshActivity',
+    'wallet.loadingActivity',
+    'wallet.activityUnavailable',
+    'wallet.noActivity',
+    'wallet.statusFailed',
+    'wallet.statusSuccess',
+    'wallet.statusConfirmed',
+    'wallet.statusPending',
+    'wallet.slotLabel',
+    'wallet.openTransaction',
+    'wallet.openInExplorerHint',
+  ]) {
+    assert.ok(activitySource.includes(`t('${key}')`), `activity screen uses ${key}`)
+  }
+  for (const literal of ['>Balance<', 'Refresh balance', "'Unable to load'", "'Loading...'"]) {
+    assert.ok(!balanceSource.includes(literal), `balance card: '${literal}' is gone`)
+  }
+  for (const key of [
+    'wallet.balanceTitle',
+    'wallet.refreshBalance',
+    'wallet.balanceUnavailable',
+    'wallet.balanceLoading',
+  ]) {
+    assert.ok(balanceSource.includes(`t('${key}')`), `balance card uses ${key}`)
+  }
+  const swapSource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(swapSource.includes("t('swap.swapButton')"), 'the swap button label comes from the dictionaries')
+  assert.ok(!swapSource.includes('`Swap ${'), 'no hardcoded swap button template remains')
+})
+
 console.log(`\n${passed} wallet error message checks passed`)

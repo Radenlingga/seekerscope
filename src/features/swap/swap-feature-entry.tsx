@@ -875,7 +875,11 @@ export function SwapFeatureEntry() {
               disabled={!hasUsableQuote || decimalsCheckFailed || !isMainnet || isSwapping}
               onPress={onSwap}
             >
-              {isSwapping ? t('swap.waitingWallet') : `Swap ${inputToken.symbol} to ${effectiveOutput.symbol}`}
+              {isSwapping
+                ? t('swap.waitingWallet')
+                : t('swap.swapButton')
+                    .replace('{input}', inputToken.symbol)
+                    .replace('{output}', effectiveOutput.symbol)}
             </ShellUiGradientButton>
           ) : (
             <WalletUiGradientConnectButton connect={connect}>{t('swap.connectWallet')}</WalletUiGradientConnectButton>

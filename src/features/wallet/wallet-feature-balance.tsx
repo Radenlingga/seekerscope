@@ -28,7 +28,12 @@ export function WalletFeatureBalance({ account }: { account: Account }) {
   const { t } = useLanguage()
   const { tintColor } = useTheme()
   const value = balance.data?.value
-  const balanceText = value !== undefined ? formatLamports(value) : balance.isError ? 'Unable to load' : 'Loading...'
+  const balanceText =
+    value !== undefined
+      ? formatLamports(value)
+      : balance.isError
+        ? t('wallet.balanceUnavailable')
+        : t('wallet.balanceLoading')
   // A failed refetch keeps the last value, so say so rather than passing it off as current.
   const isStale = value !== undefined && balance.isError
 
@@ -38,9 +43,9 @@ export function WalletFeatureBalance({ account }: { account: Account }) {
         <View className="gap-1">
           <View className="flex-row items-center gap-2">
             <Ionicons color={tintColor} name="cash-outline" size={22} />
-            <Card.Title className="flex-1 text-xl font-bold">Balance</Card.Title>
+            <Card.Title className="flex-1 text-xl font-bold">{t('wallet.balanceTitle')}</Card.Title>
             <Pressable
-              accessibilityLabel="Refresh balance"
+              accessibilityLabel={t('wallet.refreshBalance')}
               disabled={balance.isFetching}
               onPress={() => void balance.refetch()}
             >

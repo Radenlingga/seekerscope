@@ -79,19 +79,25 @@ function groupTransactionsByDate(transactions: readonly WalletActivityTransactio
   }, [])
 }
 
-function getTransactionStatus(transaction: WalletActivityTransaction): {
+function getTransactionStatus(
+  transaction: WalletActivityTransaction,
+  t: ReturnType<typeof useLanguage>['t'],
+): {
   color: 'danger' | 'default' | 'success'
   label: string
 } {
   if (transaction.err) {
-    return { color: 'danger', label: 'Failed' }
+    return { color: 'danger', label: t('wallet.statusFailed') }
   }
 
   if (transaction.confirmationStatus === 'finalized') {
-    return { color: 'success', label: 'Success' }
+    return { color: 'success', label: t('wallet.statusSuccess') }
   }
 
-  return { color: 'default', label: transaction.confirmationStatus === 'confirmed' ? 'Confirmed' : 'Pending' }
+  return {
+    color: 'default',
+    label: transaction.confirmationStatus === 'confirmed' ? t('wallet.statusConfirmed') : t('wallet.statusPending'),
+  }
 }
 
 export function WalletFeatureActivity() {
@@ -123,10 +129,10 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
             <View className="flex-row items-center justify-between gap-3">
               <View className="flex-row items-center gap-2">
                 <Ionicons color={tintColor} name="time-outline" size={22} />
-                <Card.Title className="text-xl font-bold">Activity</Card.Title>
+                <Card.Title className="text-xl font-bold">{t('wallet.activityTitle')}</Card.Title>
               </View>
               <Button
-                accessibilityLabel="Refresh activity"
+                accessibilityLabel={t('wallet.refreshActivity')}
                 isDisabled={activity.isFetching}
                 isIconOnly
                 size="sm"
@@ -151,11 +157,11 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
       </Card>
 
       {activity.isLoading ? (
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">Loading activity...</Text>
+        <Text className="text-sm text-neutral-600 dark:text-neutral-300">{t('wallet.loadingActivity')}</Text>
       ) : transactions === undefined ? (
         // Without this branch a failed read falls through to the empty state and claims there is
         // no activity, which is indistinguishable from a genuinely empty history.
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">Unable to load activity.</Text>
+        <Text className="text-sm text-neutral-600 dark:text-neutral-300">{t('wallet.activityUnavailable')}</Text>
       ) : groups.length ? (
         <View className="gap-5">
           {isStale ? (
@@ -177,15 +183,18 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
                       path: `/tx/${transaction.signature}`,
                       provider: 'solana',
                     })
-                    const transactionStatus = getTransactionStatus(transaction)
+                    const transactionStatus = getTransactionStatus(transaction, t)
 
                     return (
                       <View className="gap-2" key={transaction.signature}>
                         <View className="flex-row items-start justify-between gap-3">
                           <View className="flex-1 flex-row items-center gap-2">
                             <Pressable
-                              accessibilityHint="Opens this transaction in Solana Explorer."
-                              accessibilityLabel={`Open transaction ${transaction.signature}`}
+                              accessibilityHint={t('wallet.openInExplorerHint')}
+                              accessibilityLabel={t('wallet.openTransaction').replace(
+                                '{signature}',
+                                transaction.signature,
+                              )}
                               accessibilityRole="link"
                               onPress={() => void Linking.openURL(explorerUrl)}
                             >
@@ -201,7 +210,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
                         </View>
                         <View className="flex-row items-center justify-between gap-3">
                           <Text className="flex-1 text-sm text-neutral-600 dark:text-neutral-300">
-                            Slot {transaction.slot.toLocaleString()}
+                            {t('wallet.slotLabel').replace('{slot}', transaction.slot.toLocaleString())}
                           </Text>
                           <Text className="text-right text-sm text-neutral-600 dark:text-neutral-300">
                             {formatTime(transaction.blockTime, t('wallet.timeUnavailable'))}
@@ -216,7 +225,7 @@ function WalletFeatureActivityList({ account }: { account: Account }) {
           ))}
         </View>
       ) : (
-        <Text className="text-sm text-neutral-600 dark:text-neutral-300">No recent activity found.</Text>
+        <Text className="text-sm text-neutral-600 dark:text-neutral-300">{t('wallet.noActivity')}</Text>
       )}
     </View>
   )
