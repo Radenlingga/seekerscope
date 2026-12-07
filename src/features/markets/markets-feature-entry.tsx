@@ -31,6 +31,7 @@ import { useMintChecks } from '@/features/markets/data-access/use-mint-checks'
 import { MarketsUiPriceChart } from '@/features/markets/ui/markets-ui-price-chart'
 import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
+import { listLoadState } from '@/features/markets/util/list-load-state'
 import {
   authorityCheckStatus,
   liquidityCheckStatus,
@@ -743,6 +744,12 @@ export function MarketsFeatureEntry() {
   const pools: TrendingPool[] = sortByFilter(trending.data ?? [], filter)
   const stocks = sortByFilter(tokenizedStocks.data ?? [], filter)
   const commodities = sortByFilter(tokenizedCommodities.data ?? [], filter)
+  // A failed refetch must not hide a list that is already on screen
+  // (finding N32): each section branches on its load state, not on
+  // the raw error flag.
+  const trendingState = listLoadState(trending)
+  const stocksState = listLoadState(tokenizedStocks)
+  const commoditiesState = listLoadState(tokenizedCommodities)
   const catalogRows = sortByFilter(
     catalogCrypto.map((entry) => ({
       ...entry,
@@ -876,10 +883,13 @@ export function MarketsFeatureEntry() {
             </View>
             {trending.isPending ? (
               <Text className={`py-3 text-sm ${MUTED}`}>{t('markets.loadingPools')}</Text>
-            ) : trending.isError ? (
+            ) : trendingState === 'error' ? (
               <WalletUiStatusAlert description={formatError(trending.error)} status="danger" title="Could not load pools" />
             ) : (
               <View>
+                {trendingState === 'stale' ? (
+                  <Text className={`pb-2 text-sm ${MUTED}`}>Last known pools; refresh failed</Text>
+                ) : null}
                 <TableHeader />
                 {pools.slice(0, 10).map((pool, index, list) => (
                   <MarketRow
@@ -914,14 +924,19 @@ export function MarketsFeatureEntry() {
           <Text className={`px-0.5 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.stocksDesc')}</Text>
           {tokenizedStocks.isPending ? (
             <Text className={`text-sm ${MUTED}`}>{t('markets.loadingStocks')}</Text>
-          ) : tokenizedStocks.isError ? (
+          ) : stocksState === 'error' ? (
             <WalletUiStatusAlert
               description={formatError(tokenizedStocks.error)}
               status="danger"
               title="Could not load tokenized stocks"
             />
           ) : (
-            <StockTable emptyText={t('markets.noStocks')} onRowPress={handleStockPress} rows={stocks} />
+            <>
+              {stocksState === 'stale' ? (
+                <Text className={`text-sm ${MUTED}`}>Last known stocks; refresh failed</Text>
+              ) : null}
+              <StockTable emptyText={t('markets.noStocks')} onRowPress={handleStockPress} rows={stocks} />
+            </>
           )}
         </View>
       ) : null}
@@ -931,14 +946,19 @@ export function MarketsFeatureEntry() {
           <Text className={`px-0.5 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.commoditiesDesc')}</Text>
           {tokenizedCommodities.isPending ? (
             <Text className={`text-sm ${MUTED}`}>{t('markets.loadingCommodities')}</Text>
-          ) : tokenizedCommodities.isError ? (
+          ) : commoditiesState === 'error' ? (
             <WalletUiStatusAlert
               description={formatError(tokenizedCommodities.error)}
               status="danger"
               title="Could not load tokenized commodities"
             />
           ) : (
-            <StockTable emptyText={t('markets.noCommodities')} onRowPress={handleStockPress} rows={commodities} />
+            <>
+              {commoditiesState === 'stale' ? (
+                <Text className={`text-sm ${MUTED}`}>Last known commodities; refresh failed</Text>
+              ) : null}
+              <StockTable emptyText={t('markets.noCommodities')} onRowPress={handleStockPress} rows={commodities} />
+            </>
           )}
         </View>
       ) : null}
