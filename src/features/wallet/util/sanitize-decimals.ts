@@ -17,6 +17,9 @@
 // parser already fell back to for a missing or non-number
 // decimals — an unusable decimals is treated as an absent one,
 // never trusted and never passed on raw.
+// Since finding N63 the mint-account read (useMintDecimals)
+// routes through the same check: it is the other RPC decimals
+// that lands in a token the screens convert with.
 export const MAX_TOKEN_DECIMALS = 18
 
 export function sanitizeDecimals(decimals: unknown): number {
