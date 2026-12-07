@@ -29,6 +29,29 @@
 //   balance screens render the partial keys next to their totals
 //   (wiring pinned below), so a part-priced total never poses as
 //   complete.
+//
+// Finding N51 (Accio, stub arithmetic): the cap counted MINTS,
+// not requests. On the official host a round carrying a catalog
+// mint sent the catalog request PLUS 30 single-mint requests —
+// 31 against the ~30-per-minute budget — so the 30th stray mint
+// always ate a 429 and such a round was always partial. The
+// budget is counted in requests now: on a per-mint base the
+// catalog request spends from the same budget, leaving 29 slots
+// for stray mints (pinned below by counting the round's TOTAL
+// traffic, catalog request included).
+//
+// Finding N52 (Accio, stub execution): the cap ranked by raw
+// amount, a number an attacker controls — 31 airdropped spam
+// tokens claiming an amount of 1e12 permanently outranked one
+// real position (5 tokens at a last known $100 = $500), which
+// then never got priced and its value vanished from the total
+// while its row kept rendering. The ranking is by value now:
+// amount times the last known price, which the caller passes in
+// on the holding (the previous round's prices — see
+// useTokenPrices). A holding with a known value always outranks
+// a priceless one; amount is the fallback among the priceless,
+// and the input order settles the rest (pinned below with
+// Accio's exact scenario).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -208,6 +231,54 @@ try {
     assert.equal(Object.keys(result.prices).length, NON_CATALOG_PRICE_LIMIT)
     assert.equal(result.partial, true)
   })
+
+  await check('the budget counts requests: 30 strays beside a catalog mint price only 29 (N51)', async () => {
+    resetStub()
+    const strays = strayMints(30)
+    const result = await fetchTokenPrices(OFFICIAL, [USDC_MINT, ...strays])
+    // The round's TOTAL traffic — the one catalog request plus
+    // the single-mint requests — is the budget, not a request
+    // over it: the mint-count cap sent 31 here.
+    assert.equal(calls.length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(priceCalls().length, NON_CATALOG_PRICE_LIMIT - 1)
+    assert.equal(result.prices[USDC_MINT].usd, 1)
+    assert.equal(Object.keys(result.prices).length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(result.prices[strays[28]].usd, 0.5)
+    // The 30th stray is the one the budget leaves out, and the
+    // round marks itself partial for it, as before.
+    assert.equal(result.prices[strays[29]], undefined)
+    assert.equal(result.partial, true)
+  })
+
+  await check('a catalog mint plus 29 strays fits the budget exactly — nothing skipped (N51)', async () => {
+    resetStub()
+    const strays = strayMints(29)
+    const result = await fetchTokenPrices(OFFICIAL, [USDC_MINT, ...strays])
+    assert.equal(calls.length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(Object.keys(result.prices).length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(result.partial, false)
+  })
+
+  await check('value ranking: one real $500 position outranks 31 priceless spam mints (N52)', async () => {
+    resetStub()
+    const realMint = 'RealPosition11111111111111111111111111111'
+    const spam = strayMints(31)
+    // Accio's scenario exactly: the real position is 5 tokens
+    // whose last known price is $100 — $500 of value. Each spam
+    // mint claims an amount of 1e12 and has no known price at
+    // all. Ranked by raw amount, the spam took every slot and
+    // the real position was never priced.
+    const holdings = [{ amount: 5, mint: realMint, priceUsd: 100 }, ...spam.map((mint) => ({ amount: 1e12, mint }))]
+    const result = await fetchTokenPrices(OFFICIAL, [realMint, ...spam], holdings)
+    // The real position is priced FIRST — known value outranks
+    // any priceless amount — and 29 spam mints fill the rest of
+    // the budget; the last two stay unpriced, marked partial.
+    assert.equal(priceCalls().length, NON_CATALOG_PRICE_LIMIT)
+    assert.deepEqual(addressesOf(priceCalls()[0]), [realMint])
+    assert.equal(result.prices[realMint].usd, 0.5)
+    assert.equal(Object.keys(result.prices).length, NON_CATALOG_PRICE_LIMIT)
+    assert.equal(result.partial, true)
+  })
 } finally {
   globalThis.fetch = originalFetch
 }
@@ -236,6 +307,23 @@ await check('both balance screens pass their holdings as the ranking input and m
     assert.ok(source.includes('tokenPrices.data?.prices['), `${name} reads prices from the round result`)
   }
   assert.ok(swapSource.includes('prices.data?.prices['), 'the swap screen reads its two prices from the round result')
+})
+
+const hookSource = readFileSync(
+  new URL('../src/features/markets/data-access/use-coingecko.ts', import.meta.url),
+  'utf8',
+)
+
+await check('the price hook feeds the previous round’s prices back in as the value input (N52)', () => {
+  assert.ok(hookSource.includes('lastPricesRef'), 'the hook remembers the previous round’s prices across refetches')
+  assert.ok(
+    hookSource.includes('priceUsd: lastPrices[holding.mint]?.usd'),
+    'each holding carries its last known price into the ranking',
+  )
+  assert.ok(
+    hookSource.includes('lastPricesRef.current = { ...lastPricesRef.current, ...query.data.prices }'),
+    'every resolved round refreshes the remembered prices',
+  )
 })
 
 const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')

@@ -352,26 +352,35 @@ export interface TokenPricesResult {
   prices: Record<string, SimplePrice>
 }
 
-// How many NON-catalog mints one price round attempts at most
-// (finding N48). On the official host — the app's default base —
+// The per-round REQUEST budget for the non-catalog price pass
+// (findings N48, N51). The public budget on the official host —
+// the app's default base — is roughly 30 requests per minute,
+// and a budget is spent in requests, not in mints. N48 first
+// capped the pass at this many MINTS, but on the official host
 // every non-catalog mint costs its own request (batch size 1,
-// finding N25) against a public budget of roughly 30 requests per
-// minute, so an unbounded stray-mint list (a spam-filled wallet
-// can hold hundreds) blew the whole budget on one load, and a
-// single 429 anywhere in the round then discarded every price
-// with it. The cap keeps one round inside one minute of budget on
-// the worst base; on a proxy base the same mints ride a handful of
-// batched requests, so the cap costs nothing there. Which mints
-// make the cut is the caller's balance order: the round prices
-// the largest holdings first (see the ranking in fetchTokenPrices),
-// so what stays unpriced is the dust at the bottom of the wallet,
-// never its main positions.
+// finding N25) AND the round's single catalog request rides in
+// the same minute, so a round carrying a catalog mint sent one
+// request over budget — 31, not 30 — and the stray mint at the
+// boundary always ate the 429 (finding N51, Accio's stub
+// arithmetic). The number of mints a round prices is therefore
+// DERIVED from this budget in fetchTokenPrices: on a per-mint
+// base it is the budget minus the requests the rest of the
+// round spends (the one catalog request); on a batched proxy
+// base the same number caps the mint list, where those mints
+// ride a single request and the cap costs nothing. An unbounded
+// stray-mint list (a spam-filled wallet can hold hundreds) is
+// what the budget exists for: without it one load blew the
+// whole minute, and a single 429 anywhere in the round then
+// discarded every price with it. Which mints make the cut is
+// the value ranking in fetchTokenPrices, so what stays
+// unpriced is the dust at the bottom of the wallet, never its
+// main positions.
 export const NON_CATALOG_PRICE_LIMIT = 30
 
 export async function fetchTokenPrices(
   baseUrl: string,
   mints: string[],
-  holdings?: readonly { amount: number; mint: string }[],
+  holdings?: readonly { amount: number; mint: string; priceUsd?: number }[],
 ): Promise<TokenPricesResult> {
   if (mints.length === 0) {
     return { partial: false, prices: {} }
@@ -390,7 +399,11 @@ export async function fetchTokenPrices(
   // that single 50-id request blanks every catalog token at once,
   // which made it the largest silent price-loss path in the app.
   let catalogFailure: unknown
-  if (mints.some((mint) => catalogByMint(mint))) {
+  // Whether this round spends the one catalog request at all —
+  // the non-catalog pass below counts it against the round's
+  // request budget (finding N51).
+  const catalogRequested = mints.some((mint) => catalogByMint(mint))
+  if (catalogRequested) {
     try {
       const markets = await fetchCatalogMarkets(baseUrl)
       for (const mint of mints) {
@@ -442,26 +455,67 @@ export async function fetchTokenPrices(
   // address — so one rejected batch took all its mints' prices
   // with it (finding N25, a regression born from the N21 fix).
   const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint) && !result[mint])
-  // The round prices only the top NON_CATALOG_PRICE_LIMIT of these
-  // (finding N48), ranked by the balance the caller already holds —
-  // the largest positions first, so the cap spends the request
-  // budget where the value is. Mints the caller gave no amount for
-  // rank as zero and keep their input order among themselves; with
-  // no holdings at all the input order decides, which for the
-  // wallet callers is already balance order (their token-account
-  // query sorts by amount). Mints past the cap are not attempted:
-  // they stay unpriced this round and mark it partial below.
+  // The round prices only the top of these, ranked by VALUE
+  // (finding N52): a holding's amount times the last price the
+  // app knows for its mint — the previous round's price, which
+  // the caller passes in on the holding. N48 ranked by raw
+  // amount alone, and raw amount is a number an attacker
+  // controls: anyone can airdrop a victim freshly minted tokens
+  // with a supply of 1e12, and every one of them outranked the
+  // victim's real positions (5 tokens at $100) for the round's
+  // slots — permanently, since the ranking recomputes from the
+  // same amounts every round — so the real value silently fell
+  // out of the total while its row kept rendering, fiat-less.
+  // A mint with a known value now always ranks above one with
+  // no known price, whatever its raw amount claims; among the
+  // priceless, amount is the fallback order, and the input
+  // order settles the rest. Mints the caller gave no amount for
+  // rank as zero and keep their input order among themselves;
+  // with no holdings at all the input order decides, which for
+  // the wallet callers is already balance order (their
+  // token-account query sorts by amount).
+  //
+  // How many make the cut is the request budget (findings
+  // N48/N51, see NON_CATALOG_PRICE_LIMIT): on a per-mint base
+  // each priced mint is a request of its own and the round's
+  // catalog request spends from the same budget, so the cut is
+  // the budget minus that request; on a batched base the
+  // budget number caps the mint list directly. Mints past the
+  // cut are not attempted: they stay unpriced this round and
+  // mark it partial below.
   const amountByMint = new Map<string, number>()
+  const lastPriceByMint = new Map<string, number>()
   for (const holding of holdings ?? []) {
     amountByMint.set(holding.mint, (amountByMint.get(holding.mint) ?? 0) + holding.amount)
+    if (holding.priceUsd !== undefined && !lastPriceByMint.has(holding.mint)) {
+      lastPriceByMint.set(holding.mint, holding.priceUsd)
+    }
   }
   const rankedNonCatalog = nonCatalogMints
-    .map((mint, index) => ({ amount: amountByMint.get(mint) ?? 0, index, mint }))
-    .sort((a, b) => b.amount - a.amount || a.index - b.index)
-  const pricedNonCatalog = rankedNonCatalog.slice(0, NON_CATALOG_PRICE_LIMIT).map((entry) => entry.mint)
+    .map((mint, index) => {
+      const amount = amountByMint.get(mint) ?? 0
+      const lastPrice = lastPriceByMint.get(mint)
+      return { amount, index, mint, value: lastPrice === undefined ? undefined : amount * lastPrice }
+    })
+    .sort((a, b) => {
+      if (a.value !== undefined && b.value !== undefined) {
+        return b.value - a.value || a.index - b.index
+      }
+      if (a.value !== undefined) {
+        return -1
+      }
+      if (b.value !== undefined) {
+        return 1
+      }
+      return b.amount - a.amount || a.index - b.index
+    })
+  const priceBatchSize = priceAddressBatchSize(baseUrl)
+  const pricedLimit =
+    priceBatchSize === 1 ? Math.max(0, NON_CATALOG_PRICE_LIMIT - (catalogRequested ? 1 : 0)) : NON_CATALOG_PRICE_LIMIT
+  const pricedNonCatalog = rankedNonCatalog.slice(0, pricedLimit).map((entry) => entry.mint)
   const skippedNonCatalog = rankedNonCatalog.length - pricedNonCatalog.length
   let batchFailure: unknown
-  for (const batch of chunkAddresses(pricedNonCatalog, priceAddressBatchSize(baseUrl))) {
+  for (const batch of chunkAddresses(pricedNonCatalog, priceBatchSize)) {
     const failure = await fetchPriceBatchInto(baseUrl, batch, result)
     if (failure && !batchFailure) {
       batchFailure = failure

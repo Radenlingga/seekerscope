@@ -1,5 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 
 import {
   fetchCatalogMarkets,
@@ -10,6 +11,7 @@ import {
   fetchTokenizedCommodities,
   fetchTokenizedStocks,
   fetchTrendingPools,
+  type SimplePrice,
 } from '@/features/markets/data-access/coingecko-client'
 import { $coingeckoBaseUrl } from '@/features/markets/data-access/coingecko-store'
 
@@ -30,16 +32,35 @@ export function useSolanaPrice() {
 // (finding N48): they decide WHICH stray mints a round spends its
 // request budget on, never which mints the round is about, so they
 // stay out of the query key — the sorted mint set defines the query,
-// and a balance change re-ranks on the next scheduled refetch.
+// and a balance change re-ranks on the next scheduled refetch. The
+// ranking is by value (finding N52), so each round also hands the
+// fetcher the prices the PREVIOUS round found, remembered here
+// across refetches: amount times last known price is what a
+// holding is worth, and a holding with a known worth outranks any
+// amount of priceless spam.
 export function useTokenPrices(mints: string[], holdings?: readonly { amount: number; mint: string }[]) {
   const baseUrl = useCoingeckoBaseUrl()
   const sorted = [...mints].sort()
-  return useQuery({
+  const lastPricesRef = useRef<Record<string, SimplePrice>>({})
+  const query = useQuery({
     enabled: sorted.length > 0,
-    queryFn: async () => await fetchTokenPrices(baseUrl, sorted, holdings),
+    queryFn: async () => {
+      const lastPrices = lastPricesRef.current
+      const rankedHoldings = holdings?.map((holding) => ({
+        ...holding,
+        priceUsd: lastPrices[holding.mint]?.usd,
+      }))
+      return await fetchTokenPrices(baseUrl, sorted, rankedHoldings)
+    },
     queryKey: ['coingecko', 'token-prices', baseUrl, sorted.join(',')],
     staleTime: 60_000,
   })
+  useEffect(() => {
+    if (query.data) {
+      lastPricesRef.current = { ...lastPricesRef.current, ...query.data.prices }
+    }
+  }, [query.data])
+  return query
 }
 
 export function useTrendingPools() {
