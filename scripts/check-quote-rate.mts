@@ -97,6 +97,25 @@ check('no positive rate in the sweep prints as infinity, NaN, or a collapsed zer
   }
 })
 
+check('unusable decimals fail safe instead of throwing', () => {
+  // The decimals reach BigInt() exponents outside the amount
+  // parse: NaN, a fraction, or a negative would throw there.
+  // No caller produces them today; the function must still
+  // answer undefined, not raise.
+  for (const bad of [Number.NaN, -1, 9.5]) {
+    assert.equal(
+      quoteRateValue({ inAmount: '100', inputDecimals: bad, outAmount: '250', outputDecimals: 6 }),
+      undefined,
+      `inputDecimals ${bad}`,
+    )
+    assert.equal(
+      quoteRateValue({ inAmount: '100', inputDecimals: 9, outAmount: '250', outputDecimals: bad }),
+      undefined,
+      `outputDecimals ${bad}`,
+    )
+  }
+})
+
 check('zero and unreadable quotes stay honest: no rate, or an honest zero', () => {
   assert.equal(quoteRateValue({ inAmount: '0', inputDecimals: 9, outAmount: '250', outputDecimals: 6 }), undefined)
   assert.equal(quoteRateValue({ inAmount: 'abc', inputDecimals: 9, outAmount: '250', outputDecimals: 6 }), undefined)

@@ -27,6 +27,19 @@ export function quoteRateValue(args: {
   outAmount: string
   outputDecimals: number
 }): number | undefined {
+  // The decimals feed BigInt() exponents below, outside the parse
+  // try: BigInt(NaN), BigInt(9.5) and a negative exponent all
+  // throw, so an unusable decimals value must fail safe here
+  // instead (Accio's note: no current caller can produce one, but
+  // the guard is cheaper than the proof that none ever will).
+  if (
+    !Number.isInteger(args.inputDecimals) ||
+    !Number.isInteger(args.outputDecimals) ||
+    args.inputDecimals < 0 ||
+    args.outputDecimals < 0
+  ) {
+    return undefined
+  }
   let inBaseUnits: bigint
   let outBaseUnits: bigint
   try {
