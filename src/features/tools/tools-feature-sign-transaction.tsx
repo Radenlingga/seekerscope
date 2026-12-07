@@ -47,9 +47,9 @@ export function ToolsFeatureSignTransaction({
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign Transaction"
+      actionLabel={t('tools.signTransaction')}
       defaultText="Hello Solana!"
-      description="Create a memo transaction and request a wallet signature."
+      description={t('tools.signTransactionDesc')}
       isLoading={isPending && !interrupted}
       onSubmit={async (text) => {
         setInterrupted(false)
@@ -62,9 +62,9 @@ export function ToolsFeatureSignTransaction({
             showWalletFeedback(plan)
           }
           return {
-            description: `Signature: ${signature}`,
+            description: t('tools.signatureDesc').replace('{signature}', signature),
             status: 'success',
-            title: 'Transaction signed',
+            title: t('tools.transactionSigned'),
           }
         } catch (error) {
           const plan = settleTrackedWalletAttempt(
@@ -79,7 +79,7 @@ export function ToolsFeatureSignTransaction({
           throw error
         }
       }}
-      title="Sign Transaction"
+      title={t('tools.signTransaction')}
     />
   )
 }

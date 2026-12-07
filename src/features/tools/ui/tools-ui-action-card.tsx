@@ -44,7 +44,13 @@ export function ToolsUiActionCard({
           <Card.Description className="leading-relaxed">{description}</Card.Description>
         </View>
         {renderExtra?.(text)}
-        <Input autoCapitalize="none" editable={!isLoading} onChangeText={setText} placeholder="Text" value={text} />
+        <Input
+          autoCapitalize="none"
+          editable={!isLoading}
+          onChangeText={setText}
+          placeholder={t('tools.textPlaceholder')}
+          value={text}
+        />
         {status ? <ToolsUiStatusAlert {...status} /> : null}
         <Button
           isDisabled={submitDisabled}
@@ -67,12 +73,12 @@ export function ToolsUiActionCard({
               setStatus({
                 description: t(friendlyWalletErrorKey(error)),
                 status: 'danger',
-                title: `${title} failed`,
+                title: t('tools.actionFailed').replace('{title}', title),
               })
             }
           }}
         >
-          {isLoading ? 'Working...' : actionLabel}
+          {isLoading ? t('tools.working') : actionLabel}
         </Button>
       </Card.Body>
     </Card>

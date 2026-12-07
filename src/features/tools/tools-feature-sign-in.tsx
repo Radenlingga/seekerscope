@@ -44,9 +44,9 @@ export function ToolsFeatureSignIn({
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign In"
+      actionLabel={t('tools.signIn')}
       defaultText="We hope you enjoy your stay!"
-      description="Create and sign a Solana Sign-In payload."
+      description={t('tools.signInDesc')}
       isLoading={isPending && !interrupted}
       onSubmit={async (statement) => {
         setInterrupted(false)
@@ -59,9 +59,11 @@ export function ToolsFeatureSignIn({
             showWalletFeedback(plan)
           }
           return {
-            description: `Signed in as ${result.account.address.toString()}. Signature: ${getBase64Decoder().decode(result.signature)}`,
+            description: t('tools.signedInDesc')
+              .replace('{address}', result.account.address.toString())
+              .replace('{signature}', getBase64Decoder().decode(result.signature)),
             status: 'success',
-            title: 'Signed in',
+            title: t('tools.signedIn'),
           }
         } catch (error) {
           const plan = settleTrackedWalletAttempt(
@@ -76,7 +78,7 @@ export function ToolsFeatureSignIn({
           throw error
         }
       }}
-      title="Sign In"
+      title={t('tools.signIn')}
     />
   )
 }

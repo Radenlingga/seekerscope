@@ -43,9 +43,9 @@ export function ToolsFeatureSignMessage({
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign Message"
+      actionLabel={t('tools.signMessage')}
       defaultText="Hello Solana!"
-      description="Sign a message payload with the connected account."
+      description={t('tools.signMessageDesc')}
       isLoading={isPending && !interrupted}
       onSubmit={async (text) => {
         setInterrupted(false)
@@ -58,9 +58,9 @@ export function ToolsFeatureSignMessage({
             showWalletFeedback(plan)
           }
           return {
-            description: `Signed payload: ${signedPayload}`,
+            description: t('tools.signedPayloadDesc').replace('{payload}', signedPayload),
             status: 'success',
-            title: 'Message signed',
+            title: t('tools.messageSigned'),
           }
         } catch (error) {
           const plan = settleTrackedWalletAttempt(
@@ -75,7 +75,7 @@ export function ToolsFeatureSignMessage({
           throw error
         }
       }}
-      title="Sign Message"
+      title={t('tools.signMessage')}
     />
   )
 }
