@@ -73,9 +73,11 @@ function TabLabel({ children, color, focused }: { children: string; color?: stri
   )
 }
 
-// Three main tabs, exactly like the demo: Wallet, Markets, Swap. The tools
-// and settings routes stay reachable (gear icon on the Wallet screen) but
-// no longer take tab bar slots.
+// Three main tabs, exactly like the demo: Wallet, Markets, Swap. The
+// settings and tools routes take no tab bar slots but stay reachable:
+// settings from the Settings entry row on the Wallet screen, directly
+// under the data source card (finding N31), and the tools screens from
+// the settings screen.
 function AppTabs() {
   const { backgroundColor, isDark } = useTheme()
   const { t } = useLanguage()

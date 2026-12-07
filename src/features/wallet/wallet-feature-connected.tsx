@@ -76,6 +76,32 @@ export function DataSourceCard() {  const { t } = useLanguage()
   )
 }
 
+// Settings entry row (v1.3.7, finding N31): when the Wallet header's
+// gear became the language button, the settings and tools routes lost
+// their only way in — their tabs are hidden and nothing navigated to
+// '/settings' any more. This row sits directly under the data source
+// card in both Wallet layouts and restores the door: one tap to the
+// settings screen, from which the tools screens hang. The label reuses
+// the tab.settings key, which all eight dictionaries already carry.
+export function SettingsEntryRow() {
+  const { t } = useLanguage()
+  const router = useRouter()
+  return (
+    <Pressable accessibilityRole="button" onPress={() => router.push('/settings')}>
+      <View className={`${CARD_CLASS} flex-row items-center gap-[13px] p-5`}>
+        <View
+          className="h-10 w-10 items-center justify-center rounded-[13px]"
+          style={{ backgroundColor: 'rgba(18,181,201,0.13)' }}
+        >
+          <Ionicons color="#8FE3F2" name="settings-outline" size={20} />
+        </View>
+        <Text className="flex-1 text-[14.5px] font-extrabold text-neutral-900 dark:text-white">{t('tab.settings')}</Text>
+        <Ionicons color="#9CA3AF" name="chevron-forward" size={18} />
+      </View>
+    </Pressable>
+  )
+}
+
 // Screen header from the demo, shared by the connected and disconnected
 // Wallet layouts: the "Wallet" title, the "Seeker Wallet · Solana
 // <cluster>" line, a language button, and the still Seeker logo. The
@@ -154,8 +180,8 @@ export function WalletScreenHeader() {
 }
 
 // Wallet tab in the demo layout: header with language button and logo, portfolio
-// card, connected wallet card, data source card, four action cards, then
-// the token list.
+// card, connected wallet card, data source card, settings entry row, four
+// action cards, then the token list.
 export function WalletFeatureConnected({
   account,
   wallet,
@@ -173,6 +199,7 @@ export function WalletFeatureConnected({
       <WalletPortfolioTotal account={account} />
       <WalletFeatureAccount account={account} disconnect={wallet.disconnect} signMessages={wallet.signMessages} />
       <DataSourceCard />
+      <SettingsEntryRow />
 
       <View className="w-full flex-row gap-2.5">
         <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={() => router.push('/send')} />

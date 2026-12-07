@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { Pressable, Text, View } from 'react-native'
 
 import { useLanguage } from '@/features/shell/data-access/i18n'
-import { DataSourceCard, WalletScreenHeader } from '@/features/wallet/wallet-feature-connected'
+import { DataSourceCard, SettingsEntryRow, WalletScreenHeader } from '@/features/wallet/wallet-feature-connected'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
 import {
   useConnectHandler,
@@ -78,7 +78,8 @@ export function WalletConnectCard({
 
 // Wallet tab before a wallet is connected, in the same demo layout as the
 // connected screen: header, total balance card, wallet card, data source
-// card, four action cards, then the token section. Nothing is left blank:
+// card, settings entry row, four action cards, then the token section.
+// Nothing is left blank:
 // the total card shows its empty state, the wallet card carries the
 // invitation and a reasonably sized connect button inside the card, and
 // the token card explains that tokens appear after connecting.
@@ -113,6 +114,7 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
       <WalletConnectCard connect={connect} />
 
       <DataSourceCard />
+      <SettingsEntryRow />
 
       <View className="w-full flex-row gap-2.5">
         <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={onConnect} />
