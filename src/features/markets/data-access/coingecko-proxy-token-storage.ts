@@ -96,24 +96,50 @@ export async function clearProxyToken(secure: SecureTokenStorage, legacy: Legacy
 // reached secure storage. A false result never means a plaintext
 // fallback happened — the session value simply will not survive a
 // restart.
+//
+// The wrappers run one at a time, in the order they were issued
+// (finding N66): Save and Reset are independent taps over the same
+// key, and the secure store gives no ordering between two writes
+// in flight together — a slow set landing after a fast delete
+// resurrected a token the user had just reset, and the next launch
+// loaded it back as if the reset never happened. Chaining each
+// persist behind the previous one makes the durable result match
+// the order the user acted in: the last action wins. The chain
+// tail is kept rejection-proof, so one failed write can never
+// wedge every later persist behind it.
+let persistChain: Promise<void> = Promise.resolve()
+
+function enqueuePersist(operation: () => Promise<boolean>): Promise<boolean> {
+  const result = persistChain.then(operation)
+  persistChain = result.then(
+    () => undefined,
+    () => undefined,
+  )
+  return result
+}
+
 export async function persistProxyToken(
   secure: SecureTokenStorage,
   legacy: LegacyTokenStorage,
   value: string,
 ): Promise<boolean> {
-  try {
-    await saveProxyToken(secure, legacy, value)
-    return true
-  } catch {
-    return false
-  }
+  return enqueuePersist(async () => {
+    try {
+      await saveProxyToken(secure, legacy, value)
+      return true
+    } catch {
+      return false
+    }
+  })
 }
 
 export async function persistProxyTokenClear(secure: SecureTokenStorage, legacy: LegacyTokenStorage): Promise<boolean> {
-  try {
-    await clearProxyToken(secure, legacy)
-    return true
-  } catch {
-    return false
-  }
+  return enqueuePersist(async () => {
+    try {
+      await clearProxyToken(secure, legacy)
+      return true
+    } catch {
+      return false
+    }
+  })
 }

@@ -166,6 +166,72 @@ await check('the reset clear path reports success and failure', async () => {
   assert.equal(badSecure.state.value, 'token-secure', 'a failed delete leaves the stored token in place')
 })
 
+// A secure fake whose set (or delete) completes only when the
+// test releases it, so two persists can be held in flight together
+// with a controlled completion order (finding N66).
+function fakeSecureGated(initial: string | undefined, gated: 'set' | 'delete') {
+  const state = { value: initial ?? null }
+  let release: (() => void) | undefined
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return {
+    state,
+    release: () => release?.(),
+    delete: async (_key: string) => {
+      if (gated === 'delete') {
+        await gate
+      }
+      state.value = null
+    },
+    get: async (_key: string) => state.value,
+    set: async (_key: string, value: string) => {
+      if (gated === 'set') {
+        await gate
+      }
+      state.value = value
+    },
+  }
+}
+
+await check('a save issued before a reset cannot resurrect the token, however the writes complete', async () => {
+  const secure = fakeSecureGated(undefined, 'set')
+  const legacy = fakeLegacy(undefined)
+  // The user taps Save, then Reset while the save's secure write
+  // is still in flight, and the delete is free to complete first —
+  // the exact F5-3 interleaving. Issued in that order, the reset
+  // must be the durable result.
+  const save = persistProxyToken(secure, legacy, 'token-new')
+  const clear = persistProxyTokenClear(secure, legacy)
+  secure.release()
+  assert.equal(await save, true)
+  assert.equal(await clear, true)
+  assert.equal(secure.state.value, null, 'the later reset wins — the token stays cleared')
+  assert.equal(await loadProxyToken(secure, legacy), '', 'and the next launch does not load it back')
+})
+
+await check('a reset issued before a save cannot erase the saved token, however the writes complete', async () => {
+  const secure = fakeSecureGated('token-old', 'delete')
+  const legacy = fakeLegacy(undefined)
+  // The mirror race: Reset first with a slow delete, then Save —
+  // the delete must not land after the set and erase the token
+  // the user's last action saved.
+  const clear = persistProxyTokenClear(secure, legacy)
+  const save = persistProxyToken(secure, legacy, 'token-new')
+  secure.release()
+  assert.equal(await clear, true)
+  assert.equal(await save, true)
+  assert.equal(secure.state.value, 'token-new', 'the later save wins')
+  assert.equal(await loadProxyToken(secure, legacy), 'token-new')
+})
+
+await check('a plain save through the wrappers round-trips through the next load', async () => {
+  const secure = fakeSecure(undefined)
+  const legacy = fakeLegacy(undefined)
+  assert.equal(await persistProxyToken(secure, legacy, 'token-roundtrip'), true)
+  assert.equal(await loadProxyToken(secure, legacy), 'token-roundtrip')
+})
+
 await check('the store wiring keeps the token out of plaintext MMKV', () => {
   const storeSource = readFileSync(
     new URL('../src/features/markets/data-access/coingecko-store.ts', import.meta.url),
