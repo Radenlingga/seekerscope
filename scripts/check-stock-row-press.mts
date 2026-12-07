@@ -16,6 +16,13 @@
 // state instead of pretending a swap destination exists. These
 // checks pin the press wiring, that the alert pretends no
 // destination, and the two message keys in all eight dictionaries.
+//
+// Accio's follow-up observation: the explanation state was never
+// reset, so once raised the alert stayed for as long as the
+// table stayed mounted — across filter changes it followed the
+// table into a list it was never tapped in. The table now keys
+// the state on its row set and resets it by the render-phase
+// adjustment when the rows change (pinned below).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -66,6 +73,18 @@ check('an unmatched row raises the explanation alert and pretends no destination
   assert.ok(block.includes("t('markets.notTradableHint')"), 'the alert description is the not-tradable hint key')
   assert.ok(!block.includes('onRowPress'), 'the explanation path never calls the row press')
   assert.ok(!block.includes('router.push'), 'the explanation navigates nowhere — no fake swap destination')
+})
+
+check('the explanation resets when the row set changes — it never follows the table into a new list', () => {
+  assert.ok(
+    entrySource.includes("const rowsKey = rows.map((row) => row.id).join(',')"),
+    'the table keys its context on the row set it is showing',
+  )
+  const resetIndex = entrySource.indexOf('if (seenRowsKey !== rowsKey) {')
+  assert.ok(resetIndex >= 0, 'a changed row set is detected during render')
+  const block = entrySource.slice(resetIndex, entrySource.indexOf('}', resetIndex))
+  assert.ok(block.includes('setSeenRowsKey(rowsKey)'), 'the new row set becomes the remembered context')
+  assert.ok(block.includes('setUnmatchedTapped(false)'), 'the explanation state clears with the context')
 })
 
 check('the two message keys carry a real translation in all eight dictionaries', () => {

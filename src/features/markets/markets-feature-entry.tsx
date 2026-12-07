@@ -439,6 +439,21 @@ function StockTable({
   // same status alert the screen's other explanations use, instead
   // of pretending a destination exists.
   const [unmatchedTapped, setUnmatchedTapped] = useState(false)
+  // The explanation belongs to the list it was tapped in: when
+  // the row set changes — the sibling tab, another sort filter,
+  // refreshed data — the note must not follow the table into its
+  // new context (Accio's observation on the row-press fix: the
+  // state was never reset, so the alert outlived the list that
+  // earned it for as long as the table stayed mounted). The
+  // reset adjusts state during render, keyed on the row set —
+  // the pattern the swap screen uses for state that follows
+  // props (finding N46) — not an effect.
+  const rowsKey = rows.map((row) => row.id).join(',')
+  const [seenRowsKey, setSeenRowsKey] = useState(rowsKey)
+  if (seenRowsKey !== rowsKey) {
+    setSeenRowsKey(rowsKey)
+    setUnmatchedTapped(false)
+  }
   if (rows.length === 0) {
     return <Text className={`text-sm ${MUTED}`}>{emptyText}</Text>
   }
