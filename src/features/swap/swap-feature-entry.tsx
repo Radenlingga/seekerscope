@@ -297,15 +297,26 @@ export function SwapFeatureEntry() {
       : undefined
   const quote = useJupiterQuote(quoteParams)
 
-  const flip = () => {
-    setInputToken(effectiveOutput)
-    setOutputToken(inputToken)
-    setCustomToken(undefined)
+  // Any change to what is being swapped — the token selection or
+  // the typed amount — retires the previous attempt's outcome
+  // (finding N30): a stale "Swap failed" banner, or a stale success,
+  // must not sit under a selection it does not describe. flip() has
+  // always cleared both; every other change path now goes through
+  // the same helper.
+  const clearSwapOutcome = () => {
     setResult(undefined)
     setSwapError(undefined)
   }
 
+  const flip = () => {
+    setInputToken(effectiveOutput)
+    setOutputToken(inputToken)
+    setCustomToken(undefined)
+    clearSwapOutcome()
+  }
+
   const selectOutput = (token: SwapToken) => {
+    clearSwapOutcome()
     setCustomToken(undefined)
     setOutputToken(token)
     if (token.mint === inputToken.mint) {
@@ -314,6 +325,7 @@ export function SwapFeatureEntry() {
   }
 
   const selectInput = (token: SwapToken) => {
+    clearSwapOutcome()
     setInputToken(token)
     if (token.mint === effectiveOutput.mint) {
       setCustomToken(undefined)
@@ -322,6 +334,11 @@ export function SwapFeatureEntry() {
   }
 
   const onPickToken = (token: SwapToken) => {
+    // Cleared here as well as in selectInput/selectOutput: the
+    // custom-token paths below set tokens directly (or, for the
+    // already-selected custom output, change nothing at all), and a
+    // pick in the picker is a selection change either way (N30).
+    clearSwapOutcome()
     if (pickerTarget === 'input') {
       if (customToken && token.mint === customToken.mint) {
         setInputToken(token)
@@ -340,6 +357,14 @@ export function SwapFeatureEntry() {
     setPickerTarget(undefined)
   }
 
+  // Every keystroke in the amount field is a change to what is
+  // being swapped, so it retires the previous outcome too (N30) —
+  // the field no longer binds setAmountText directly.
+  const onAmountTextChange = (text: string) => {
+    setAmountText(text)
+    clearSwapOutcome()
+  }
+
   const onMax = () => {
     if (inputBalance === undefined) {
       return
@@ -347,7 +372,7 @@ export function SwapFeatureEntry() {
     // Leave a small SOL reserve behind for the network fee.
     const reserve = inputToken.mint === SOL_TOKEN.mint ? 0.005 : 0
     const usable = Math.max(0, inputBalance - reserve)
-    setAmountText(
+    onAmountTextChange(
       usable.toLocaleString('en-US', { maximumFractionDigits: inputToken.decimals, useGrouping: false }),
     )
   }
@@ -534,7 +559,7 @@ export function SwapFeatureEntry() {
                 autoCorrect={false}
                 className="flex-1 py-1 text-right text-[27px] font-extrabold text-neutral-900 dark:text-white"
                 keyboardType="decimal-pad"
-                onChangeText={setAmountText}
+                onChangeText={onAmountTextChange}
                 placeholder="0.0"
                 placeholderTextColor="#52525B"
                 value={amountText}

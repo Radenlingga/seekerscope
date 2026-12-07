@@ -25,6 +25,15 @@
 // banner (setSwapError) and the toast (the settle outcome's
 // errorMessage) speak the mapped sentence, while the quote alert
 // keeps its own raw error and formatError stays untouched.
+//
+// Finding N30 (same phone session): the "Swap failed" banner also
+// outlived its context — flip() cleared the error and the result,
+// but changing a token (selectInput / selectOutput / onPickToken,
+// including the custom-token paths) or editing the amount left the
+// old banner standing under a selection it no longer described.
+// Every change path now goes through the shared clearSwapOutcome
+// helper; the last checks below pin that no token-change or
+// amount-change path leaves a stale outcome behind.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -107,6 +116,43 @@ check('the quote alert keeps its own behaviour (out of scope, unchanged)', () =>
     swapSource.includes('formatError(quote.error)'),
     'the no-route alert still renders the quote error as before',
   )
+})
+
+function bodyOf(source: string, startMarker: string, endMarker: string): string {
+  const start = source.indexOf(startMarker)
+  assert.notEqual(start, -1, `missing ${startMarker}`)
+  const end = source.indexOf(endMarker, start)
+  assert.notEqual(end, -1, `missing ${endMarker}`)
+  return source.slice(start, end)
+}
+
+check('every token-change path clears the previous outcome (N30)', () => {
+  assert.ok(swapSource.includes('const clearSwapOutcome = () =>'), 'the shared clearing helper exists')
+  const flipBody = bodyOf(swapSource, 'const flip = () =>', 'const selectOutput')
+  assert.ok(flipBody.includes('clearSwapOutcome()'), 'flip clears through the helper, as before')
+  const selectOutputBody = bodyOf(swapSource, 'const selectOutput', 'const selectInput')
+  assert.ok(selectOutputBody.includes('clearSwapOutcome()'), 'selectOutput clears the outcome')
+  const selectInputBody = bodyOf(swapSource, 'const selectInput', 'const onPickToken')
+  assert.ok(selectInputBody.includes('clearSwapOutcome()'), 'selectInput clears the outcome')
+  const onPickTokenBody = bodyOf(swapSource, 'const onPickToken', 'const onAmountTextChange')
+  assert.ok(
+    onPickTokenBody.includes('clearSwapOutcome()'),
+    'onPickToken clears the outcome, covering the custom-token paths',
+  )
+})
+
+check('every amount-change path clears the previous outcome (N30)', () => {
+  const handlerBody = bodyOf(swapSource, 'const onAmountTextChange', 'const onMax')
+  assert.ok(handlerBody.includes('setAmountText(text)'), 'the amount handler still sets the text')
+  assert.ok(handlerBody.includes('clearSwapOutcome()'), 'the amount handler clears the outcome')
+  assert.ok(swapSource.includes('onChangeText={onAmountTextChange}'), 'the amount field binds the clearing handler')
+  assert.ok(
+    !swapSource.includes('onChangeText={setAmountText}'),
+    'the amount field no longer binds setAmountText directly',
+  )
+  const onMaxBody = bodyOf(swapSource, 'const onMax = () =>', 'const onSwap')
+  assert.ok(onMaxBody.includes('onAmountTextChange('), 'MAX routes through the clearing handler')
+  assert.ok(!onMaxBody.includes('setAmountText('), 'MAX no longer sets the text directly')
 })
 
 console.log(`\n${passed} swap error message checks passed`)
