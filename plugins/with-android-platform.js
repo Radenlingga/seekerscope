@@ -39,6 +39,24 @@
 //      applyReleaseAbiGradleProperties below), so the two sources
 //      of truth cannot drift apart again. The configuration is
 //      what the checks can pin; the proof is the next built APK.
+//   4. The build.gradle injection used to be guarded by a bare
+//      text marker — if app/build.gradle already contained the
+//      string 'plugins/with-android-platform.js', the plugin
+//      returned the file untouched. The injected comment itself
+//      carries that path, so a folder generated before the N50
+//      comment (or any future change to the block) kept its old
+//      block forever while a fresh clone got the new one from the
+//      same command (finding N53, the same defect the signing
+//      plugin carried). The injected block now carries a version
+//      stamp (INJECTION_VERSION below, in begin/end marker
+//      comments), and the transform rewrites any block whose
+//      stamp differs — including pre-versioning blocks, which it
+//      strips by their known shape — so the next prebuild
+//      upgrades a stale folder in place. A file already at the
+//      current version is returned byte for byte. The XML files
+//      below are written through withDangerousMod, which always
+//      rewrites them; they were never part of this problem and
+//      their behaviour is unchanged.
 const fs = require('fs')
 const path = require('path')
 const {
@@ -63,6 +81,96 @@ const REACT_NATIVE_ARCHITECTURES_KEY = 'reactNativeArchitectures'
 // later duplicate is dropped, and the property is appended when
 // the template did not carry it at all. Pure and exported so the
 // offline checks exercise this exact transform.
+// The injection version (finding N53): the abiFilters block this
+// plugin writes into app/build.gradle opens and closes with a
+// marker comment carrying this number. Bump it whenever the
+// injected text changes. The transform below rewrites any block
+// stamped with a different number — and any block written before
+// the stamps existed — so a generated android/ folder can no
+// longer freeze an old plugin's block in place.
+const INJECTION_VERSION = 1
+
+function injectionVersionOf(contents) {
+  const match = contents.match(/\/\/ seekerscope:with-android-platform:abi-filters:v(\d+):begin/)
+  return match ? Number(match[1]) : undefined
+}
+
+// The injected block, stamped. It lands directly after the
+// template's `defaultConfig {` line and ends at the end marker
+// with no trailing newline — the template's own following newline
+// stays outside the block, which is what lets the strip below
+// restore the exact pre-injection bytes.
+const ABI_FILTERS_INJECTION = `
+        // seekerscope:with-android-platform:abi-filters:v${INJECTION_VERSION}:begin
+        // arm64-v8a only (plugins/with-android-platform.js): the
+        // Seeker phone is arm64; the universal 4-ABI build was the
+        // bulk of the ~150 MB v1.3.6 APK. The matching half of
+        // this setting is the reactNativeArchitectures pin in
+        // gradle.properties below — finding N50: this abiFilters
+        // line alone never decided the shipped ABIs.
+        ndk { abiFilters 'arm64-v8a' }
+        // seekerscope:with-android-platform:abi-filters:v${INJECTION_VERSION}:end`
+
+// Remove one stamped block (any version) from a generated
+// app/build.gradle, restoring the bytes that surrounded it.
+function stripVersionedAbiFilters(contents) {
+  return contents.replace(
+    /\n[ \t]*\/\/ seekerscope:with-android-platform:abi-filters:v\d+:begin\n[\s\S]*?\/\/ seekerscope:with-android-platform:abi-filters:v\d+:end/,
+    '',
+  )
+}
+
+// The pre-versioning block (finding N53) is the contiguous comment
+// lines directly above the ndk line — the first of them carries
+// the plugin path — plus the ndk line itself. Both shapes this
+// plugin ever wrote (the short pre-N50 comment and the current
+// long one) have exactly that layout, and the template's own
+// `defaultConfig {` line above them is not a comment, so the walk
+// cannot climb into template text. A block whose comment does not
+// name this plugin is not the plugin's work and is left alone.
+function stripLegacyAbiFilters(contents) {
+  const lines = contents.split('\n')
+  const ndkLine = lines.findIndex((line) => line.includes("ndk { abiFilters 'arm64-v8a' }"))
+  if (ndkLine === -1) {
+    return contents
+  }
+  let first = ndkLine
+  while (first > 0 && /^\s*\/\//.test(lines[first - 1])) {
+    first -= 1
+  }
+  if (
+    !lines
+      .slice(first, ndkLine + 1)
+      .join('\n')
+      .includes('plugins/with-android-platform.js')
+  ) {
+    return contents
+  }
+  lines.splice(first, ndkLine - first + 1)
+  return lines.join('\n')
+}
+
+// The whole app/build.gradle transform, pure and exported so the
+// offline checks can run it against the three states a generated
+// folder can be in (finding N53): no injection yet, a current
+// injection, and a stale one — pre-versioning or stamped with an
+// older INJECTION_VERSION. Current in, byte-for-byte current out;
+// anything else is stripped back to the template and re-injected,
+// so the next prebuild upgrades a stale folder in place.
+function applyAndroidPlatformGradle(contents) {
+  if (injectionVersionOf(contents) === INJECTION_VERSION) {
+    return contents
+  }
+  let next = stripVersionedAbiFilters(contents)
+  if (next.includes('plugins/with-android-platform.js')) {
+    next = stripLegacyAbiFilters(next)
+  }
+  if (!/defaultConfig\s*\{/.test(next)) {
+    throw new Error('with-android-platform: defaultConfig block not found in app/build.gradle')
+  }
+  return next.replace(/defaultConfig\s*\{/, (match) => `${match}${ABI_FILTERS_INJECTION}`)
+}
+
 function applyReleaseAbiGradleProperties(properties) {
   let written = false
   const next = []
@@ -198,19 +306,7 @@ function withAndroidPlatform(config) {
   ])
 
   config = withAppBuildGradle(config, (config) => {
-    let contents = config.modResults.contents
-    if (contents.includes('plugins/with-android-platform.js')) {
-      return config
-    }
-    if (!/defaultConfig\s*\{/.test(contents)) {
-      throw new Error('with-android-platform: defaultConfig block not found in app/build.gradle')
-    }
-    contents = contents.replace(
-      /defaultConfig\s*\{/,
-      (match) =>
-        `${match}\n        // arm64-v8a only (plugins/with-android-platform.js): the\n        // Seeker phone is arm64; the universal 4-ABI build was the\n        // bulk of the ~150 MB v1.3.6 APK. The matching half of\n        // this setting is the reactNativeArchitectures pin in\n        // gradle.properties below — finding N50: this abiFilters\n        // line alone never decided the shipped ABIs.\n        ndk { abiFilters 'arm64-v8a' }`,
-    )
-    config.modResults.contents = contents
+    config.modResults.contents = applyAndroidPlatformGradle(config.modResults.contents)
     return config
   })
 
@@ -230,3 +326,9 @@ module.exports = withAndroidPlatform
 module.exports.RELEASE_ABI = RELEASE_ABI
 module.exports.REACT_NATIVE_ARCHITECTURES_KEY = REACT_NATIVE_ARCHITECTURES_KEY
 module.exports.applyReleaseAbiGradleProperties = applyReleaseAbiGradleProperties
+// Exported for the same checks (finding N53): the version stamp,
+// the stamped block text, and the pure gradle transform they run
+// against stale, current and unmarked build.gradle fixtures.
+module.exports.INJECTION_VERSION = INJECTION_VERSION
+module.exports.ABI_FILTERS_INJECTION = ABI_FILTERS_INJECTION
+module.exports.applyAndroidPlatformGradle = applyAndroidPlatformGradle

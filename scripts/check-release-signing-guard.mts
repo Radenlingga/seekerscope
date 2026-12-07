@@ -21,6 +21,15 @@
 //        with no timeout. The password now travels via
 //        -storepass:env or a 0600 -storepass:file temp file, and
 //        keytool is time-bounded.
+//   N53 — the injection was guarded by a bare text marker, so a
+//        generated android/ folder kept whatever plugin version
+//        first wrote it: a folder predating the N2/N3/N6/N7 guard
+//        fixes never received them, while a fresh clone got the
+//        current guard from the same command. The injected blocks
+//        now carry a version stamp and the plugin's transform
+//        rewrites any block stamped differently, including the
+//        pre-versioning blocks below, whose exact texts are kept
+//        here as the stale fixture.
 // These checks exercise the plugin's OWN exported matcher and
 // credential hand-off mirror against examples, and pin the injected
 // Groovy text for the narrowed trigger, the project-root path
@@ -40,9 +49,11 @@ const require = createRequire(import.meta.url)
 const plugin = require('../plugins/with-release-signing.js') as {
   DEBUG_CERTIFICATE_SUBJECT: string
   FAIL_CLOSED_GUARD: string
+  INJECTION_VERSION: number
   KEYTOOL_TIMEOUT_SECONDS: number
   RELEASE_SIGNING_CONFIG: string
   STOREPASS_ENV_VARIABLE: string
+  applyReleaseSigningGradle: (contents: string) => string
   isDebugCertificateIdentity: (keytoolOutput: string) => boolean
   isReleasePackagingTaskName: (name: string) => boolean
   keytoolStorepassArgs: (source: string, tempFilePath?: string) => string[]
@@ -244,6 +255,151 @@ check('keytool runs under a hard timeout that fails the build closed (N7)', () =
   )
   assert.ok(guard.includes('destroyForcibly()'), 'guard kills a hung keytool')
   assert.ok(guard.includes('identity check timed out'), 'timeout fails the build closed with a clear message')
+})
+
+// The three states a generated app/build.gradle can be in
+// (finding N53), exercised through the plugin's own exported
+// transform. The template mirrors the Expo app/build.gradle shape
+// the plugin anchors on.
+const GRADLE_TEMPLATE = `apply plugin: 'com.android.application'
+
+android {
+    namespace 'com.radenlingga.seekerscope'
+    defaultConfig {
+        applicationId 'com.radenlingga.seekerscope'
+    }
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+}
+`
+
+// The exact blocks the first plugin version (commit 1e872d6)
+// injected: no version stamp, the any-task-named-release trigger,
+// no identity check, the android/app-relative storeFile. A folder
+// generated then carries precisely this text today.
+const LEGACY_SIGNING_CONFIG = `
+        release {
+            // Injected by plugins/with-release-signing.js (versioned).
+            // Credentials come from release-signing.properties in the
+            // project root (gitignored) or the SEEKER_RELEASE_*
+            // environment variables. There is deliberately no fallback
+            // to the debug key — see the guard at the bottom of this
+            // file.
+            def signingProps = new Properties()
+            def signingPropsFile = rootProject.file('../release-signing.properties')
+            if (signingPropsFile.exists()) {
+                signingPropsFile.withInputStream { signingProps.load(it) }
+            }
+            def releaseProp = { String key, String envName ->
+                signingProps.getProperty(key) ?: System.getenv(envName)
+            }
+            def releaseStoreFile = releaseProp('storeFile', 'SEEKER_RELEASE_STORE_FILE')
+            if (releaseStoreFile) {
+                storeFile file(releaseStoreFile)
+            }
+            storePassword releaseProp('storePassword', 'SEEKER_RELEASE_STORE_PASSWORD')
+            keyAlias releaseProp('keyAlias', 'SEEKER_RELEASE_KEY_ALIAS')
+            keyPassword releaseProp('keyPassword', 'SEEKER_RELEASE_KEY_PASSWORD')
+            enableV2Signing true
+            enableV3Signing true
+        }
+`
+
+const LEGACY_GUARD = `
+// SeekerScope release-signing guard, injected by
+// plugins/with-release-signing.js: a release build must never be
+// signed with the debug key by accident. When a release task is
+// requested and the release signing configuration is incomplete,
+// fail here with the reason instead of producing a debug-signed APK.
+gradle.taskGraph.whenReady { graph ->
+    def wantsRelease = graph.allTasks.any { task -> task.name.toLowerCase().contains('release') }
+    if (wantsRelease) {
+        def releaseConfig = android.signingConfigs.release
+        def missing = []
+        if (releaseConfig.storeFile == null || !releaseConfig.storeFile.exists()) {
+            missing << 'storeFile (an existing keystore file)'
+        }
+        if (!releaseConfig.storePassword) missing << 'storePassword'
+        if (!releaseConfig.keyAlias) missing << 'keyAlias'
+        if (!releaseConfig.keyPassword) missing << 'keyPassword'
+        if (!missing.isEmpty()) {
+            throw new GradleException('SeekerScope release signing is not configured (missing: ' + missing.join(', ') + '). Provide release-signing.properties in the project root or the SEEKER_RELEASE_* environment variables. Refusing to build a release that would fall back to the debug key.')
+        }
+    }
+}
+`
+
+// Rebuild the stale file the way the first plugin version did:
+// config after signingConfigs {, release build type rewired,
+// guard appended.
+function buildStaleGradle(): string {
+  let stale = GRADLE_TEMPLATE.replace(/signingConfigs\s*\{/, (match) => `${match}${LEGACY_SIGNING_CONFIG}`)
+  stale = stale.replace(
+    /(release\s*\{[^}]*?)signingConfig signingConfigs\.debug/,
+    '$1signingConfig signingConfigs.release',
+  )
+  return stale + LEGACY_GUARD
+}
+
+check('a gradle file with no injection receives the current stamped blocks (N53)', () => {
+  const fresh = plugin.applyReleaseSigningGradle(GRADLE_TEMPLATE)
+  assert.ok(
+    fresh.includes(`// seekerscope:with-release-signing:signing-config:v${plugin.INJECTION_VERSION}:begin`),
+    'the signing config carries the current version stamp',
+  )
+  assert.ok(
+    fresh.includes(`// seekerscope:with-release-signing:guard:v${plugin.INJECTION_VERSION}:begin`),
+    'the guard carries the current version stamp',
+  )
+  assert.ok(fresh.includes('signingConfig signingConfigs.release'), 'the release build type is wired')
+  assert.ok(
+    fresh.includes('debug {\n            signingConfig signingConfigs.debug'),
+    'the debug build type keeps its debug signing',
+  )
+})
+
+check('a current injection is returned byte for byte (N53)', () => {
+  const fresh = plugin.applyReleaseSigningGradle(GRADLE_TEMPLATE)
+  assert.equal(plugin.applyReleaseSigningGradle(fresh), fresh)
+})
+
+check('a pre-versioning file is upgraded to the current guard, not left stale (N53)', () => {
+  const stale = buildStaleGradle()
+  const upgraded = plugin.applyReleaseSigningGradle(stale)
+  assert.notEqual(upgraded, stale, "Accio's scenario: the old plugin returned the stale file unchanged")
+  assert.ok(upgraded.includes('keytool'), 'the upgraded guard carries the N6 identity check')
+  assert.ok(upgraded.includes("lower.contains('unittest')"), 'the upgraded guard carries the N2 trigger')
+  assert.ok(
+    !upgraded.includes("task.name.toLowerCase().contains('release')"),
+    'the old any-task-named-release trigger is gone',
+  )
+  assert.ok(!upgraded.includes('storeFile file(releaseStoreFile)'), 'the old relative storeFile is gone')
+  assert.equal((upgraded.match(/taskGraph\.whenReady/g) ?? []).length, 1, 'exactly one guard survives')
+  assert.equal((upgraded.match(/enableV3Signing true/g) ?? []).length, 1, 'exactly one signing config survives')
+  assert.equal(upgraded, plugin.applyReleaseSigningGradle(GRADLE_TEMPLATE), 'the upgrade lands on the fresh text')
+  assert.equal(plugin.applyReleaseSigningGradle(upgraded), upgraded, 'the upgraded file is then stable')
+})
+
+check('a file stamped with an older injection version is rewritten to the current text (N53)', () => {
+  const fresh = plugin.applyReleaseSigningGradle(GRADLE_TEMPLATE)
+  const downgraded = fresh.split(`:v${plugin.INJECTION_VERSION}:`).join(':v0:')
+  assert.notEqual(downgraded, fresh, 'the downgrade actually changed the stamps')
+  assert.equal(plugin.applyReleaseSigningGradle(downgraded), fresh)
 })
 
 console.log(`\n${passed} release signing guard checks passed`)

@@ -22,6 +22,15 @@
 // settings cannot drift apart again unnoticed. The proof of the
 // fix itself is the next built APK's zip listing; what can be
 // locked here is the configuration that produces it.
+//
+// Finding N53 (Accio's prebuild-path audit) is pinned in the
+// second half: the build.gradle injection was guarded by a bare
+// text marker, so a generated folder kept whatever plugin
+// version first wrote it — the local folder still carried the
+// pre-N50 short comment while the plugin source had moved on.
+// The block now carries a version stamp, the transform rewrites
+// any block stamped differently (pre-versioning blocks
+// included), and the generated file on disk must agree.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -31,8 +40,11 @@ register(new URL('./alias-hooks.mjs', import.meta.url))
 
 const require = createRequire(import.meta.url)
 const plugin = require('../plugins/with-android-platform.js') as {
+  ABI_FILTERS_INJECTION: string
+  INJECTION_VERSION: number
   RELEASE_ABI: string
   REACT_NATIVE_ARCHITECTURES_KEY: string
+  applyAndroidPlatformGradle: (contents: string) => string
   applyReleaseAbiGradleProperties: (
     properties: { type: string; key?: string; value?: string }[],
   ) => { type: string; key?: string; value?: string }[]
@@ -100,6 +112,90 @@ check('the generated gradle.properties on disk, when present, agrees with the pi
   const text = readFileSync(gradlePropertiesUrl, 'utf8')
   const line = text.split('\n').find((entry) => entry.startsWith('reactNativeArchitectures='))
   assert.equal(line, 'reactNativeArchitectures=arm64-v8a')
+})
+
+// Finding N53 (Accio's prebuild-path audit): the build.gradle
+// injection was guarded by a bare text marker, so a generated
+// folder kept whatever plugin version first wrote it — the local
+// folder on disk still carried the pre-N50 short comment above
+// its ndk line while the plugin source had already moved on. The
+// block now carries a version stamp and the plugin's transform
+// rewrites any block stamped differently. The three states a
+// generated app/build.gradle can be in, exercised through the
+// plugin's own exported transform:
+const GRADLE_TEMPLATE = `android {
+    namespace 'com.radenlingga.seekerscope'
+    defaultConfig {
+        applicationId 'com.radenlingga.seekerscope'
+        minSdkVersion 24
+    }
+}
+`
+
+// The exact block the plugin wrote before N50 (and before the
+// version stamps): the short comment, no markers. A folder
+// generated then carries precisely this text today — the local
+// generated folder did until this round aligned it.
+const LEGACY_ABI_FILTERS = `
+        // arm64-v8a only (plugins/with-android-platform.js): the
+        // Seeker phone is arm64; the universal 4-ABI build was the
+        // bulk of the ~150 MB v1.3.6 APK.
+        ndk { abiFilters 'arm64-v8a' }`
+
+check('a gradle file with no injection receives the current stamped abiFilters block (N53)', () => {
+  const fresh = plugin.applyAndroidPlatformGradle(GRADLE_TEMPLATE)
+  assert.ok(
+    fresh.includes(`// seekerscope:with-android-platform:abi-filters:v${plugin.INJECTION_VERSION}:begin`),
+    'the block carries the current version stamp',
+  )
+  assert.ok(fresh.includes("ndk { abiFilters 'arm64-v8a' }"), 'the abiFilters line is injected')
+  const source = readFileSync(new URL('../plugins/with-android-platform.js', import.meta.url), 'utf8')
+  assert.ok(
+    source.includes('applyAndroidPlatformGradle(config.modResults.contents)'),
+    'the app build gradle mod runs the exported transform',
+  )
+})
+
+check('a current injection is returned byte for byte (N53)', () => {
+  const fresh = plugin.applyAndroidPlatformGradle(GRADLE_TEMPLATE)
+  assert.equal(plugin.applyAndroidPlatformGradle(fresh), fresh)
+})
+
+check('a pre-versioning block is upgraded to the current text, not left stale (N53)', () => {
+  const stale = GRADLE_TEMPLATE.replace(/defaultConfig\s*\{/, (match) => `${match}${LEGACY_ABI_FILTERS}`)
+  const upgraded = plugin.applyAndroidPlatformGradle(stale)
+  assert.notEqual(upgraded, stale, "Accio's scenario: the old plugin returned the stale file unchanged")
+  assert.ok(upgraded.includes('reactNativeArchitectures pin'), 'the upgraded block carries the N50 comment')
+  assert.equal(upgraded, plugin.applyAndroidPlatformGradle(GRADLE_TEMPLATE), 'the upgrade lands on the fresh text')
+  assert.equal(plugin.applyAndroidPlatformGradle(upgraded), upgraded, 'the upgraded file is then stable')
+})
+
+check('a file stamped with an older injection version is rewritten to the current text (N53)', () => {
+  const fresh = plugin.applyAndroidPlatformGradle(GRADLE_TEMPLATE)
+  const downgraded = fresh.split(`:v${plugin.INJECTION_VERSION}:`).join(':v0:')
+  assert.notEqual(downgraded, fresh, 'the downgrade actually changed the stamp')
+  assert.equal(plugin.applyAndroidPlatformGradle(downgraded), fresh)
+})
+
+check('the generated app/build.gradle on disk, when present, carries the current stamped blocks', () => {
+  const buildGradleUrl = new URL('../android/app/build.gradle', import.meta.url)
+  if (!existsSync(buildGradleUrl)) {
+    // Fresh clone: android/ is gitignored and not generated yet.
+    return
+  }
+  const text = readFileSync(buildGradleUrl, 'utf8')
+  assert.ok(
+    text.includes(`// seekerscope:with-android-platform:abi-filters:v${plugin.INJECTION_VERSION}:begin`),
+    'the generated build.gradle must carry the current platform stamp (run prebuild or the alignment to refresh it)',
+  )
+  assert.ok(
+    text.includes(`// seekerscope:with-release-signing:signing-config:v${plugin.INJECTION_VERSION}:begin`),
+    'the generated build.gradle must carry the current signing stamp',
+  )
+  assert.ok(
+    text.includes(`// seekerscope:with-release-signing:guard:v${plugin.INJECTION_VERSION}:begin`),
+    'the generated build.gradle must carry the current guard stamp',
+  )
 })
 
 // The three small notes from the same APK-level audit, pinned at
