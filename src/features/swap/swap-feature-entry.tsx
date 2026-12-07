@@ -120,6 +120,12 @@ export function SwapFeatureEntry() {
   const [outputToken, setOutputToken] = useState<SwapToken>(SWAP_TOKENS[1])
   const [customToken, setCustomToken] = useState<SwapToken | undefined>(undefined)
   const [pendingMint, setPendingMint] = useState<{ mint: string; side: 'in' | 'out' } | undefined>(undefined)
+  // A deep-linked mint whose decimals could not be read leaves
+  // this note behind when its pending state settles (see the
+  // error adjustment below); it renders in the pending mint's
+  // place and clears with the next selection change, like the
+  // swap outcome it sits next to.
+  const [linkMintError, setLinkMintError] = useState(false)
   const [amountText, setAmountText] = useState('')
   const [slippageBps, setSlippageBps] = useState<number>(50)
   const [isSwapping, setIsSwapping] = useState(false)
@@ -248,6 +254,7 @@ export function SwapFeatureEntry() {
   const [seenLink, setSeenLink] = useState<{ mint?: string; side?: string }>({ mint: undefined, side: undefined })
   if (params.mint !== seenLink.mint || params.side !== seenLink.side) {
     setSeenLink({ mint: params.mint, side: params.side })
+    setLinkMintError(false)
     if (params.mint) {
       setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out' })
     }
@@ -276,6 +283,18 @@ export function SwapFeatureEntry() {
       setCustomToken(token)
     }
     setPendingMint(undefined)
+  }
+  // The error twin of that adjustment (Accio's deep-link probe):
+  // a doubled ?mint=a&mint=b parameter arrives as an array, the
+  // decimals query's address() throws on it, and the pending mint
+  // used to stay armed forever under a hardcoded English sentence.
+  // The rejection itself does not change — no token is applied and
+  // the identity stays Unknown — but the pending state now settles
+  // in the same render pass: it clears, and a localized note takes
+  // its place until the next selection change retires it.
+  if (pendingMint && mintDecimals.isError) {
+    setPendingMint(undefined)
+    setLinkMintError(true)
   }
 
   const amount = useMemo(() => parseAmountToBaseUnits(amountText, inputToken.decimals), [amountText, inputToken])
@@ -309,10 +328,13 @@ export function SwapFeatureEntry() {
   // (finding N30): a stale "Swap failed" banner, or a stale success,
   // must not sit under a selection it does not describe. flip() has
   // always cleared both; every other change path now goes through
-  // the same helper.
+  // the same helper. The deep-link mint note clears here too, for
+  // the same reason: it describes a mint the user has moved on
+  // from.
   const clearSwapOutcome = () => {
     setResult(undefined)
     setSwapError(undefined)
+    setLinkMintError(false)
   }
 
   const flip = () => {
@@ -635,11 +657,9 @@ export function SwapFeatureEntry() {
               </View>
             ) : null}
             {pendingMint ? (
-              <Text className="text-sm text-neutral-500 dark:text-[#A1A1AB]">
-                {mintDecimals.isError
-                  ? 'That mint could not be read on this cluster.'
-                  : 'Reading token decimals from the mint account...'}
-              </Text>
+              <Text className="text-sm text-neutral-500 dark:text-[#A1A1AB]">{t('swap.readingMintDecimals')}</Text>
+            ) : linkMintError ? (
+              <Text className="text-sm text-neutral-500 dark:text-[#A1A1AB]">{t('swap.mintUnreadable')}</Text>
             ) : null}
             {outputPrice !== undefined ? (
               <Text className="text-right text-xs text-neutral-500 dark:text-[#A1A1AB]">

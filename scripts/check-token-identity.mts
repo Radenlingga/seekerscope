@@ -23,6 +23,14 @@
 // might not validate. The builder now checks the mint shape
 // itself (base58, 32–44 characters) and answers anything else
 // with one fixed label; the last checks pin Accio's exact cases.
+//
+// The same probe's tail (Accio's prebuild-path round): a doubled
+// ?mint=a&mint=b parameter arrives as an array, the decimals
+// query throws on it, and the pending mint stayed armed forever
+// under a hardcoded English sentence. The rejection is unchanged
+// — no token is applied — but the pending state now settles on
+// the error and both of that block's sentences come from the
+// dictionaries; the final checks pin the wiring and the keys.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -152,6 +160,50 @@ check('the swap screen wiring never reads a symbol from the deep link', () => {
     entrySource.includes('resolveTokenIdentity(pendingMint.mint)'),
     'the display identity comes from the resolver',
   )
+})
+
+check('an unreadable deep-linked mint settles its pending state and speaks the dictionary', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(
+    /if \(pendingMint && mintDecimals\.isError\) \{\s*setPendingMint\(undefined\)\s*setLinkMintError\(true\)/.test(
+      entrySource,
+    ),
+    'the error adjustment clears the pending mint and raises the note in the same pass',
+  )
+  assert.ok(entrySource.includes("t('swap.mintUnreadable')"), 'the error note renders from the dictionary')
+  assert.ok(entrySource.includes("t('swap.readingMintDecimals')"), 'the pending note renders from the dictionary')
+  assert.ok(
+    !entrySource.includes('That mint could not be read on this cluster.'),
+    'the hardcoded English error sentence is gone',
+  )
+  assert.ok(
+    !entrySource.includes('Reading token decimals from the mint account...'),
+    'the hardcoded English pending sentence is gone',
+  )
+})
+
+check('the two mint-note keys carry a real translation in all eight dictionaries', () => {
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  for (const key of ['swap.mintUnreadable', 'swap.readingMintDecimals']) {
+    assert.equal((i18nSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length, 2, `en + id carry ${key}`)
+    assert.equal(
+      (localesSource.match(new RegExp(`'${key}':`, 'g')) ?? []).length,
+      6,
+      `the six locale dictionaries carry ${key}`,
+    )
+    const values = [...(i18nSource + localesSource).matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map(
+      (match) => match[1],
+    )
+    assert.equal(values.length, 8, `all eight dictionaries give ${key} a value`)
+    assert.ok(
+      values.every((value) => value.trim().length > 0),
+      `no dictionary leaves ${key} blank`,
+    )
+  }
 })
 
 console.log(`\n${passed} token identity checks passed`)

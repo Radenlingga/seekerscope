@@ -125,10 +125,12 @@ const en = {
   'swap.insufficientSol':
     'Not enough SOL in your wallet for this swap plus the network fee. Lower the amount or add SOL, then try again.',
   'swap.minimumReceived': 'Minimum received',
+  'swap.mintUnreadable': 'That mint could not be read on this cluster.',
   'swap.neverCustody': 'SeekerScope never takes custody of your funds.',
   'swap.noRoute': 'No route found',
   'swap.priceImpact': 'Price impact',
   'swap.rate': 'Rate',
+  'swap.readingMintDecimals': 'Reading token decimals from the mint account...',
   'swap.route': 'Route',
   'swap.sameToken': 'Same token on both sides',
   'swap.sameTokenHint': 'A token cannot be swapped for itself. Pick a different token on one side to see a quote.',
@@ -308,10 +310,12 @@ const id: Record<TranslationKey, string> = {
   'swap.insufficientSol':
     'SOL di wallet kamu tidak cukup untuk swap ini ditambah biaya jaringan. Kurangi jumlahnya atau isi SOL dulu, lalu coba lagi.',
   'swap.minimumReceived': 'Minimum diterima',
+  'swap.mintUnreadable': 'Mint itu tidak dapat dibaca di cluster ini.',
   'swap.neverCustody': 'SeekerScope tidak pernah memegang dana kamu.',
   'swap.noRoute': 'Rute tidak ditemukan',
   'swap.priceImpact': 'Dampak harga',
   'swap.rate': 'Kurs',
+  'swap.readingMintDecimals': 'Membaca desimal token dari akun mint...',
   'swap.route': 'Rute',
   'swap.sameToken': 'Token yang sama di kedua sisi',
   'swap.sameTokenHint':
