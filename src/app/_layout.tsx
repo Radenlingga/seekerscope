@@ -56,8 +56,8 @@ function TabLabel({ children, color, focused }: { children: string; color?: stri
           <Svg height="100%" width="100%">
             <Defs>
               <LinearGradient id="tabDotGradient" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor="#9945FF" />
-                <Stop offset="1" stopColor="#14F195" />
+                <Stop offset="0" stopColor="#12B5C9" />
+                <Stop offset="1" stopColor="#34E3C0" />
               </LinearGradient>
             </Defs>
             <Rect fill="url(#tabDotGradient)" height="100%" width="100%" x="0" y="0" />
@@ -93,7 +93,7 @@ function AppTabs() {
         name="(wallet)"
         options={{
           tabBarIcon: ({ focused, size }) => (
-            <Ionicons color={focused ? '#14F195' : isDark ? '#6D6D77' : '#9CA3AF'} name="wallet-outline" size={size} />
+            <Ionicons color={focused ? '#34E3C0' : isDark ? '#6D6D77' : '#9CA3AF'} name="wallet-outline" size={size} />
           ),
           tabBarLabel: ({ children, color, focused }) => (
             <TabLabel color={color ? String(color) : undefined} focused={focused}>
@@ -108,7 +108,7 @@ function AppTabs() {
         options={{
           tabBarIcon: ({ focused, size }) => (
             <Ionicons
-              color={focused ? '#14F195' : isDark ? '#6D6D77' : '#9CA3AF'}
+              color={focused ? '#34E3C0' : isDark ? '#6D6D77' : '#9CA3AF'}
               name="stats-chart-outline"
               size={size}
             />
@@ -126,7 +126,7 @@ function AppTabs() {
         options={{
           tabBarIcon: ({ focused, size }) => (
             <Ionicons
-              color={focused ? '#14F195' : isDark ? '#6D6D77' : '#9CA3AF'}
+              color={focused ? '#34E3C0' : isDark ? '#6D6D77' : '#9CA3AF'}
               name="swap-horizontal-outline"
               size={size}
             />

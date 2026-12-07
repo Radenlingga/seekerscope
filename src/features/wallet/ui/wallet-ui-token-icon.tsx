@@ -22,7 +22,7 @@ export function WalletUiTokenIcon({
   }
   return (
     <View
-      className="items-center justify-center rounded-full bg-[#9945FF]"
+      className="items-center justify-center rounded-full bg-[#12B5C9]"
       style={{ height: size, width: size }}
     >
       <Text className="font-bold text-white" style={{ fontSize: size * 0.36 }}>

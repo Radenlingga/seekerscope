@@ -56,9 +56,9 @@ function WalletOptionRow({
         ) : (
           <View
             className="h-11 w-11 items-center justify-center rounded-[13px]"
-            style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}
+            style={{ backgroundColor: 'rgba(52,227,192,0.12)' }}
           >
-            <Ionicons color="#14F195" name={icon ?? 'wallet-outline'} size={22} />
+            <Ionicons color="#34E3C0" name={icon ?? 'wallet-outline'} size={22} />
           </View>
         )}
         <View className="flex-1">

@@ -20,8 +20,8 @@ import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert
 
 const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
 
-export const CARD_CLASS = 'w-full rounded-[26px] border border-neutral-200 bg-white dark:border-[#232329] dark:bg-[#17171D]'
-export const CHANGE_GREEN = '#14F195'
+export const CARD_CLASS = 'w-full rounded-[26px] border border-neutral-200 bg-white dark:border-[#212D30] dark:bg-[#101D20]'
+export const CHANGE_GREEN = '#34E3C0'
 export const CHANGE_RED = '#FF7A7A'
 
 export function changeTextColor(change: number | undefined): string | undefined {
@@ -148,14 +148,14 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
         </Text>
       ) : null}
       <View className="mt-3 flex-row gap-2">
-        <View className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-[14px] bg-neutral-100 px-3 dark:bg-[#1E1E26]">
-          <View className="h-2 w-2 rounded-full bg-[#14F195]" />
+        <View className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-[14px] bg-neutral-100 px-3 dark:bg-[#16262A]">
+          <View className="h-2 w-2 rounded-full bg-[#34E3C0]" />
           <Text className="text-[13px] text-neutral-700 dark:text-[#D8D8DE]">{ellipsify(String(account.address), 4)}</Text>
           <Text className="text-[13px] text-neutral-400 dark:text-[#6D6D77]">· {walletName}</Text>
         </View>
         <Pressable
           accessibilityRole="button"
-          className="min-h-[44px] flex-row items-center gap-1.5 rounded-[14px] border border-neutral-200 bg-neutral-100 px-3.5 dark:border-[#232329] dark:bg-[#1E1E26]"
+          className="min-h-[44px] flex-row items-center gap-1.5 rounded-[14px] border border-neutral-200 bg-neutral-100 px-3.5 dark:border-[#212D30] dark:bg-[#16262A]"
           onPress={() => void handleCopy()}
         >
           <Ionicons color="#A1A1AB" name="copy-outline" size={14} />
@@ -189,7 +189,7 @@ function TokenRow({
   const color = changeTextColor(change)
   return (
     <View
-      className={`flex-row items-center gap-3 px-4 py-3.5 ${isLast ? '' : 'border-b border-neutral-100 dark:border-[#232329]'}`}
+      className={`flex-row items-center gap-3 px-4 py-3.5 ${isLast ? '' : 'border-b border-neutral-100 dark:border-[#212D30]'}`}
     >
       <WalletUiTokenIcon imageUrl={imageUrl} label={symbol} size={42} />
       <View className="flex-1">

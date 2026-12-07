@@ -44,7 +44,7 @@ export function ReceiveFeatureEntry() {
           {t('receive.hint')}
         </Text>
         <View className="rounded-[20px] bg-white p-4">
-          <QRCode backgroundColor="#FFFFFF" color="#0B0B0F" size={208} value={addressText} />
+          <QRCode backgroundColor="#FFFFFF" color="#071113" size={208} value={addressText} />
         </View>
         <View className="w-full gap-1">
           <Text className="text-center text-[11.5px] font-semibold text-neutral-400 dark:text-[#6D6D77]">
@@ -58,10 +58,10 @@ export function ReceiveFeatureEntry() {
           accessibilityRole="button"
           className="min-h-[46px] flex-row items-center gap-2 rounded-[14px] px-5"
           onPress={() => void handleCopy()}
-          style={{ backgroundColor: copied ? 'rgba(20,241,149,0.14)' : 'rgba(153,69,255,0.14)', borderColor: copied ? 'rgba(20,241,149,0.5)' : 'rgba(153,69,255,0.5)', borderWidth: 1 }}
+          style={{ backgroundColor: copied ? 'rgba(52,227,192,0.14)' : 'rgba(18,181,201,0.14)', borderColor: copied ? 'rgba(52,227,192,0.5)' : 'rgba(18,181,201,0.5)', borderWidth: 1 }}
         >
-          <Ionicons color={copied ? '#14F195' : '#E2CCFF'} name={copied ? 'checkmark' : 'copy-outline'} size={16} />
-          <Text className="text-sm font-extrabold" style={{ color: copied ? '#14F195' : '#E2CCFF' }}>
+          <Ionicons color={copied ? '#34E3C0' : '#A8ECF5'} name={copied ? 'checkmark' : 'copy-outline'} size={16} />
+          <Text className="text-sm font-extrabold" style={{ color: copied ? '#34E3C0' : '#A8ECF5' }}>
             {copied ? t('wallet.copied') : t('receive.copyAddress')}
           </Text>
         </Pressable>

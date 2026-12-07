@@ -159,15 +159,15 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
   const sparkline = chartMint ? catalogMarkets.data?.[chartMint]?.sparkline7d : undefined
   const chartCoinId = chartMint ? catalogByMint(chartMint)?.coingeckoId : undefined
   return (
-    <View className="gap-3.5 rounded-[20px] bg-neutral-100 p-4 dark:bg-[#1E1E26]">
+    <View className="gap-3.5 rounded-[20px] bg-neutral-100 p-4 dark:bg-[#16262A]">
       <View className="flex-row items-center gap-3">
         <WalletUiTokenIcon imageUrl={data.imageUrl} label={data.symbol} size={42} />
         <View className="flex-1">
           <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{data.symbol}</Text>
           <Text className={`text-[11.5px] ${FAINT}`}>{ellipsify(data.address, 6)}</Text>
         </View>
-        <View className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}>
-          <Text className="text-[11px] font-extrabold text-[#14F195]">{verdict.label}</Text>
+        <View className="rounded-full px-2.5 py-1.5" style={{ backgroundColor: 'rgba(52,227,192,0.12)' }}>
+          <Text className="text-[11px] font-extrabold text-[#34E3C0]">{verdict.label}</Text>
         </View>
       </View>
       {sparkline ? (
@@ -197,7 +197,7 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
           </Text>
         </View>
       </View>
-      <View className="gap-2 border-t border-neutral-200 pt-3 dark:border-[#232329]">
+      <View className="gap-2 border-t border-neutral-200 pt-3 dark:border-[#212D30]">
         {checksMint ? (
           checks.data ? (
             <>
@@ -279,9 +279,9 @@ function GradientCheckButton({ disabled, label, onPress }: { disabled: boolean; 
         <Svg height="100%" width="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <Defs>
             <LinearGradient id="checkGradient" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#9945FF" />
-              <Stop offset="0.42" stopColor="#7B5CFF" />
-              <Stop offset="1" stopColor="#14F195" />
+              <Stop offset="0" stopColor="#12B5C9" />
+              <Stop offset="0.42" stopColor="#12B5C9" />
+              <Stop offset="1" stopColor="#34E3C0" />
             </LinearGradient>
           </Defs>
           <Rect fill="url(#checkGradient)" height="100%" width="100%" x="0" y="0" />
@@ -324,7 +324,7 @@ function ChangePill({ change }: { change?: number }) {
   return (
     <View
       className="w-[82px] items-center rounded-[9px] py-[9px]"
-      style={{ backgroundColor: positive ? '#0EA89B' : '#E91E63' }}
+      style={{ backgroundColor: positive ? '#34E3C0' : '#FF6B6B' }}
     >
       <Text className="text-[13px] font-extrabold text-white">{formatChange(change)}</Text>
     </View>
@@ -392,7 +392,7 @@ function MarketRow({
       <ChangePill change={change} />
     </>
   )
-  const className = `flex-row items-center gap-2.5 px-0.5 py-[13px] ${isLast ? '' : 'border-b border-neutral-100 dark:border-[#232329]'}`
+  const className = `flex-row items-center gap-2.5 px-0.5 py-[13px] ${isLast ? '' : 'border-b border-neutral-100 dark:border-[#212D30]'}`
   if (onPress) {
     return (
       <Pressable accessibilityRole="button" className={className} onPress={onPress}>
@@ -428,7 +428,7 @@ function AssetTab({ filter }: { filter: MarketFilter }) {
         <View className={`${CARD_CLASS} gap-1 p-5`}>
           <Text className={`text-[13px] font-semibold ${MUTED}`}>{t('markets.totalAsset')}</Text>
           <Text className="text-[32px] font-extrabold leading-[38px] text-neutral-900 dark:text-white">—</Text>
-          <View className="mt-3.5 gap-1.5 border-t border-neutral-100 pt-3 dark:border-[#232329]">
+          <View className="mt-3.5 gap-1.5 border-t border-neutral-100 pt-3 dark:border-[#212D30]">
             {categories.map((label) => (
               <View className="flex-row items-center justify-between" key={label}>
                 <Text className={`text-[13px] ${MUTED}`}>{label}</Text>
@@ -611,7 +611,7 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
             <Text className={`font-semibold ${MUTED}`}>{t('wallet.today')}</Text>
           </Text>
         ) : null}
-        <View className="mt-3.5 gap-1.5 border-t border-neutral-100 pt-3 dark:border-[#232329]">
+        <View className="mt-3.5 gap-1.5 border-t border-neutral-100 pt-3 dark:border-[#212D30]">
           {categoryRows.map((row) => (
             <View className="flex-row items-center justify-between" key={row.label}>
               <Text className={`text-[13px] ${MUTED}`}>{row.label}</Text>
@@ -786,7 +786,7 @@ export function MarketsFeatureEntry() {
             return (
               <Pressable
                 accessibilityRole="button"
-                className={`min-h-[38px] items-center justify-center rounded-[10px] px-[15px] ${active ? 'bg-neutral-200 dark:bg-[#26262F]' : ''}`}
+                className={`min-h-[38px] items-center justify-center rounded-[10px] px-[15px] ${active ? 'bg-neutral-200 dark:bg-[#1B2E33]' : ''}`}
                 key={item.key}
                 onPress={() => setFilter(item.key)}
               >
@@ -813,7 +813,7 @@ export function MarketsFeatureEntry() {
               <TextInput
                 autoCapitalize="none"
                 autoCorrect={false}
-                className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2E2E38] dark:bg-[#1E1E26] dark:text-white"
+                className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2C393D] dark:bg-[#16262A] dark:text-white"
                 onChangeText={setDraft}
                 placeholder="Token address, e.g. So11111111111111111111111111111111111111112"
                 placeholderTextColor="#6D6D77"

@@ -19,7 +19,7 @@ export function ShellUiPage({ centered, contentClassName, contentContainerClassN
   const insets = useSafeAreaInsets()
   return (
     <ScrollView
-      className="flex-1 bg-white dark:bg-[#0B0B0F]"
+      className="flex-1 bg-white dark:bg-[#071113]"
       contentContainerStyle={{ flexGrow: 1, paddingTop: safeTop ? insets.top + 6 : undefined }}
       contentContainerClassName={cn(
         'gap-4 px-[18px] py-2',

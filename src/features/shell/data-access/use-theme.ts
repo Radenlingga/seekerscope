@@ -5,8 +5,8 @@ import { Uniwind, useUniwind } from 'uniwind'
 export type Theme = 'dark' | 'light' | 'system'
 export type ThemeOption = { label: string; name: Theme }
 
-const ACTIVE_TINT = '#9945FF'
-const BG_DARK = '#0B0B0F'
+const ACTIVE_TINT = '#12B5C9'
+const BG_DARK = '#071113'
 const BG_LIGHT = '#FFFFFF'
 const FG_DARK = '#F5F5F7'
 const FG_LIGHT = '#111827'
@@ -61,7 +61,7 @@ export function useTheme(): UseThemeResult {
     backgroundColor,
     foregroundColor,
     iconColor: { default: mutedColor, selected: ACTIVE_TINT },
-    indicatorColor: isLight ? '#EFE9FB' : '#2A1650',
+    indicatorColor: isLight ? '#D8F3EF' : '#0A3A44',
     isDark,
     isLight,
     mutedColor,

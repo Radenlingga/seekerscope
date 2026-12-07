@@ -49,7 +49,7 @@ const SLIPPAGE_OPTIONS = [
 
 // Inner box inside the single swap card, demo style: a step lighter than
 // the card itself, 20px radius.
-const BOX_CLASS = 'gap-2.5 rounded-[20px] bg-neutral-100 p-[15px] dark:bg-[#1E1E26]'
+const BOX_CLASS = 'gap-2.5 rounded-[20px] bg-neutral-100 p-[15px] dark:bg-[#16262A]'
 
 // Placeholder address so the balance hooks can run before a wallet is
 // connected; their results are only shown once an account exists.
@@ -67,7 +67,7 @@ function TokenPill({
   return (
     <Pressable
       accessibilityRole="button"
-      className="flex-row items-center gap-2 self-start rounded-full bg-neutral-200 py-[5px] pl-[5px] pr-[13px] dark:bg-[#23232D]"
+      className="flex-row items-center gap-2 self-start rounded-full bg-neutral-200 py-[5px] pl-[5px] pr-[13px] dark:bg-[#1B2E33]"
       onPress={onPress}
     >
       <WalletUiTokenIcon imageUrl={imageUrl} label={token.symbol} size={34} />
@@ -84,9 +84,9 @@ function GradientChip({ label, onPress }: { label: string; onPress: () => void }
         <Svg height="100%" width="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
           <Defs>
             <LinearGradient id="slippageGradient" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#9945FF" />
-              <Stop offset="0.42" stopColor="#7B5CFF" />
-              <Stop offset="1" stopColor="#14F195" />
+              <Stop offset="0" stopColor="#12B5C9" />
+              <Stop offset="0.42" stopColor="#12B5C9" />
+              <Stop offset="1" stopColor="#34E3C0" />
             </LinearGradient>
           </Defs>
           <Rect fill="url(#slippageGradient)" height="100%" width="100%" x="0" y="0" />
@@ -458,7 +458,7 @@ export function SwapFeatureEntry() {
                   <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{token.symbol}</Text>
                   <Text className="text-sm text-neutral-500 dark:text-[#A1A1AB]">{token.name}</Text>
                 </View>
-                {isSelected ? <Ionicons color="#14F195" name="checkmark-circle" size={22} /> : null}
+                {isSelected ? <Ionicons color="#34E3C0" name="checkmark-circle" size={22} /> : null}
               </Pressable>
             )
           })}
@@ -476,7 +476,7 @@ export function SwapFeatureEntry() {
                 </Text>
                 {account ? (
                   <Pressable accessibilityRole="button" onPress={onMax}>
-                    <Text className="text-xs font-extrabold text-[#9945FF]">{t('swap.max')}</Text>
+                    <Text className="text-xs font-extrabold text-[#12B5C9]">{t('swap.max')}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -563,11 +563,11 @@ export function SwapFeatureEntry() {
           >
             <Pressable
               accessibilityRole="button"
-              className="h-11 w-11 items-center justify-center rounded-[15px] border border-neutral-300 bg-neutral-100 dark:border-[#2E2E38] dark:bg-[#23232D]"
+              className="h-11 w-11 items-center justify-center rounded-[15px] border border-neutral-300 bg-neutral-100 dark:border-[#2C393D] dark:bg-[#1B2E33]"
               onPress={flip}
               style={{ elevation: 5 }}
             >
-              <Ionicons color="#14F195" name="swap-vertical" size={19} />
+              <Ionicons color="#34E3C0" name="swap-vertical" size={19} />
             </Pressable>
           </View>
         </View>
@@ -580,7 +580,7 @@ export function SwapFeatureEntry() {
             ) : (
               <Pressable
                 accessibilityRole="button"
-                className="min-h-[42px] items-center justify-center rounded-full border border-neutral-300 bg-neutral-100 px-4 dark:border-[rgba(255,255,255,0.12)] dark:bg-[#1E1E26]"
+                className="min-h-[42px] items-center justify-center rounded-full border border-neutral-300 bg-neutral-100 px-4 dark:border-[rgba(255,255,255,0.12)] dark:bg-[#16262A]"
                 key={option.bps}
                 onPress={() => setSlippageBps(option.bps)}
               >
@@ -650,7 +650,7 @@ export function SwapFeatureEntry() {
             <DetailRow
               label={t('swap.priceImpact')}
               value={priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : 'Unknown'}
-              valueClassName="text-[13.5px] font-bold text-[#14F195]"
+              valueClassName="text-[13.5px] font-bold text-[#34E3C0]"
             />
             <DetailRow label={t('swap.route')} value={routeText} />
             <DetailRow label={t('swap.networkFee')} value="~0.000005 SOL" />

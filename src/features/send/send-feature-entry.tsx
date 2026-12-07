@@ -299,7 +299,7 @@ export function SendFeatureEntry() {
           </Text>
           <Text className={`text-[11px] ${FAINT}`}>{option.held ? t('swap.balance') : t('send.noBalance')}</Text>
         </View>
-        {isSelected ? <Ionicons color="#14F195" name="checkmark-circle" size={22} /> : null}
+        {isSelected ? <Ionicons color="#34E3C0" name="checkmark-circle" size={22} /> : null}
       </Pressable>
     )
   }
@@ -317,7 +317,7 @@ export function SendFeatureEntry() {
           <Text className={`text-xs font-bold ${MUTED}`}>{t('send.token')}</Text>
           <Pressable
             accessibilityRole="button"
-            className="flex-row items-center gap-3 rounded-[15px] bg-neutral-100 px-3.5 py-3 dark:bg-[#1E1E26]"
+            className="flex-row items-center gap-3 rounded-[15px] bg-neutral-100 px-3.5 py-3 dark:bg-[#16262A]"
             onPress={() => setPickerOpen((open) => !open)}
           >
             {selected ? (
@@ -340,7 +340,7 @@ export function SendFeatureEntry() {
             <Ionicons color="#9CA3AF" name={pickerOpen ? 'chevron-up' : 'chevron-down'} size={18} />
           </Pressable>
           {pickerOpen ? (
-            <View className="gap-1 rounded-[15px] bg-neutral-100 px-3.5 py-2 dark:bg-[#1E1E26]">
+            <View className="gap-1 rounded-[15px] bg-neutral-100 px-3.5 py-2 dark:bg-[#16262A]">
               <Text className={`pb-1 pt-2 text-[11px] font-bold uppercase ${FAINT}`}>{t('send.yourTokens')}</Text>
               {heldOptions.map(renderOption)}
               {catalogGroups.map((group) => (
@@ -359,7 +359,7 @@ export function SendFeatureEntry() {
             <TextInput
               autoCapitalize="none"
               autoCorrect={false}
-              className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2E2E38] dark:bg-[#1E1E26] dark:text-white"
+              className="min-h-[48px] flex-1 rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[13.5px] text-neutral-900 dark:border-[#2C393D] dark:bg-[#16262A] dark:text-white"
               onChangeText={setRecipient}
               placeholder={t('send.recipientPlaceholder')}
               placeholderTextColor="#6D6D77"
@@ -367,10 +367,10 @@ export function SendFeatureEntry() {
             />
             <Pressable
               accessibilityRole="button"
-              className="min-h-[48px] items-center justify-center rounded-[15px] border border-neutral-300 px-4 dark:border-[#2E2E38]"
+              className="min-h-[48px] items-center justify-center rounded-[15px] border border-neutral-300 px-4 dark:border-[#2C393D]"
               onPress={() => void handlePaste()}
             >
-              <Text className="text-[13px] font-extrabold text-[#9945FF] dark:text-[#CDA6FF]">{t('send.paste')}</Text>
+              <Text className="text-[13px] font-extrabold text-[#12B5C9] dark:text-[#8FE3F2]">{t('send.paste')}</Text>
             </Pressable>
           </View>
           {recipient.trim() !== '' && !recipientValid ? (
@@ -383,14 +383,14 @@ export function SendFeatureEntry() {
             <Text className={`text-xs font-bold ${MUTED}`}>{t('send.amount')}</Text>
             {selected ? (
               <Pressable accessibilityRole="button" onPress={handleMax}>
-                <Text className="text-xs font-extrabold text-[#9945FF] dark:text-[#CDA6FF]">{t('swap.max')}</Text>
+                <Text className="text-xs font-extrabold text-[#12B5C9] dark:text-[#8FE3F2]">{t('swap.max')}</Text>
               </Pressable>
             ) : null}
           </View>
           <TextInput
             autoCapitalize="none"
             autoCorrect={false}
-            className="min-h-[52px] rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[19px] font-extrabold text-neutral-900 dark:border-[#2E2E38] dark:bg-[#1E1E26] dark:text-white"
+            className="min-h-[52px] rounded-[15px] border border-neutral-300 bg-neutral-100 px-3.5 text-[19px] font-extrabold text-neutral-900 dark:border-[#2C393D] dark:bg-[#16262A] dark:text-white"
             keyboardType="decimal-pad"
             onChangeText={setAmountText}
             placeholder="0.0"

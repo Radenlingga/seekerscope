@@ -12,7 +12,7 @@ import {
 
 function QuickAction({
   icon,
-  iconColor = '#CDA6FF',
+  iconColor = '#8FE3F2',
   label,
   onPress,
 }: {
@@ -24,7 +24,7 @@ function QuickAction({
   return (
     <Pressable
       accessibilityRole="button"
-      className="min-h-[74px] flex-1 items-center justify-center gap-[7px] rounded-[20px] border border-neutral-200 bg-white px-1 py-[13px] dark:border-[#232329] dark:bg-[#17171D]"
+      className="min-h-[74px] flex-1 items-center justify-center gap-[7px] rounded-[20px] border border-neutral-200 bg-white px-1 py-[13px] dark:border-[#212D30] dark:bg-[#101D20]"
       onPress={onPress}
     >
       <Ionicons color={iconColor} name={icon} size={20} />
@@ -51,9 +51,9 @@ export function WalletConnectCard({
       <View className="flex-row items-center gap-[13px]">
         <View
           className="h-11 w-11 items-center justify-center rounded-[15px]"
-          style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}
+          style={{ backgroundColor: 'rgba(52,227,192,0.12)' }}
         >
-          <Ionicons color="#14F195" name="wallet" size={22} />
+          <Ionicons color="#34E3C0" name="wallet" size={22} />
         </View>
         <View className="flex-1">
           <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">
@@ -64,7 +64,7 @@ export function WalletConnectCard({
           </Text>
         </View>
       </View>
-      <View className="mt-[15px] flex-row items-center gap-3 border-t border-neutral-100 pt-3.5 dark:border-[#232329]">
+      <View className="mt-[15px] flex-row items-center gap-3 border-t border-neutral-100 pt-3.5 dark:border-[#212D30]">
         <WalletUiGradientConnectButton compact connect={connect}>
           {t('swap.connectWallet')}
         </WalletUiGradientConnectButton>
@@ -103,7 +103,7 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
           {t('wallet.connectToSeeBalance')}
         </Text>
         <View className="mt-3 flex-row gap-2">
-          <View className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-[14px] bg-neutral-100 px-3 dark:bg-[#1E1E26]">
+          <View className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-[14px] bg-neutral-100 px-3 dark:bg-[#16262A]">
             <View className="h-2 w-2 rounded-full bg-[#6D6D77]" />
             <Text className="text-[13px] text-neutral-500 dark:text-[#A1A1AB]">{t('wallet.notConnected')}</Text>
           </View>
@@ -119,7 +119,7 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
         <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={onConnect} />
         <QuickAction
           icon="swap-horizontal"
-          iconColor="#14F195"
+          iconColor="#34E3C0"
           label={t('tab.swap')}
           onPress={() => router.push('/swap')}
         />

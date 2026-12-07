@@ -77,7 +77,7 @@ export function MarketsUiPriceChart({
           return (
             <Pressable
               accessibilityRole="button"
-              className={`min-h-[30px] items-center justify-center rounded-[9px] px-3.5 ${active ? 'bg-neutral-200 dark:bg-[#26262F]' : ''}`}
+              className={`min-h-[30px] items-center justify-center rounded-[9px] px-3.5 ${active ? 'bg-neutral-200 dark:bg-[#1B2E33]' : ''}`}
               key={item}
               onPress={() => setRange(item)}
             >

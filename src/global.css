@@ -4,26 +4,27 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* Solana brand identity: purple #9945FF accent, green #14F195 success.
-   Dibs-style surfaces in dark mode: near-black background, dark rounded
-   cards, hairline borders a step lighter than the cards. */
+/* Seeker teal identity (v1.3.7 theme round, mirroring the approved
+   demo): cyan-teal #12B5C9 accent, mint #34E3C0 success. Dark surfaces
+   are greenish charcoal — background #071113, cards a step lighter,
+   hairline borders a step lighter than the cards. */
 @layer theme {
   :root {
     @variant light {
-      --accent: #9945ff;
+      --accent: #0a7d94;
       --accent-foreground: #ffffff;
       --success: #0d9d6c;
     }
     @variant dark {
-      --accent: #9945ff;
+      --accent: #12b5c9;
       --accent-foreground: #ffffff;
-      --success: #14f195;
-      --background: #0b0b0f;
-      --surface: #17171d;
-      --surface-secondary: #1e1e26;
-      --surface-tertiary: #23232d;
-      --border: #232329;
-      --separator: #232329;
+      --success: #34e3c0;
+      --background: #071113;
+      --surface: #101d20;
+      --surface-secondary: #16262a;
+      --surface-tertiary: #1b2e33;
+      --border: #212d30;
+      --separator: #212d30;
     }
   }
 }

@@ -123,9 +123,9 @@ export function WalletFeatureAccount({
       <View className="flex-row items-center gap-[13px]">
         <View
           className="h-11 w-11 items-center justify-center rounded-[15px]"
-          style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}
+          style={{ backgroundColor: 'rgba(52,227,192,0.12)' }}
         >
-          <Ionicons color="#14F195" name="wallet" size={22} />
+          <Ionicons color="#34E3C0" name="wallet" size={22} />
         </View>
         <View className="flex-1">
           <Text className="text-[15px] font-extrabold text-neutral-900 dark:text-white">
@@ -144,8 +144,8 @@ export function WalletFeatureAccount({
           ) : null}
         </View>
         <View className="items-end">
-          <View className="rounded-full px-2.5 py-[5px]" style={{ backgroundColor: 'rgba(20,241,149,0.12)' }}>
-            <Text className="text-[11px] font-extrabold text-[#14F195]">{t('wallet.connected')}</Text>
+          <View className="rounded-full px-2.5 py-[5px]" style={{ backgroundColor: 'rgba(52,227,192,0.12)' }}>
+            <Text className="text-[11px] font-extrabold text-[#34E3C0]">{t('wallet.connected')}</Text>
           </View>
           <Pressable
             accessibilityLabel={t('wallet.disconnect')}
@@ -153,24 +153,24 @@ export function WalletFeatureAccount({
             disabled={isDisconnecting}
             onPress={() => void handleDisconnect()}
           >
-            <Text className="mt-1 text-xs font-bold text-[#CDA6FF]">{t('wallet.disconnect')}</Text>
+            <Text className="mt-1 text-xs font-bold text-[#8FE3F2]">{t('wallet.disconnect')}</Text>
           </Pressable>
         </View>
       </View>
-      <View className="mt-[15px] flex-row items-center gap-3 border-t border-neutral-100 pt-3.5 dark:border-[#232329]">
+      <View className="mt-[15px] flex-row items-center gap-3 border-t border-neutral-100 pt-3.5 dark:border-[#212D30]">
         <Pressable
           accessibilityRole="button"
           className="min-h-[44px] flex-row items-center gap-1.5 rounded-[13px] px-3.5"
           disabled={isSigning}
           onPress={() => void handleSignMessage()}
-          style={{ backgroundColor: 'rgba(153,69,255,0.14)', borderColor: 'rgba(153,69,255,0.5)', borderWidth: 1 }}
+          style={{ backgroundColor: 'rgba(18,181,201,0.14)', borderColor: 'rgba(18,181,201,0.5)', borderWidth: 1 }}
         >
-          <Ionicons color="#E2CCFF" name="create-outline" size={15} />
-          <Text className="text-[13px] font-extrabold text-[#E2CCFF]">{t('wallet.signMessage')}</Text>
+          <Ionicons color="#A8ECF5" name="create-outline" size={15} />
+          <Text className="text-[13px] font-extrabold text-[#A8ECF5]">{t('wallet.signMessage')}</Text>
         </Pressable>
         <Text
           className={`flex-1 text-[11.5px] leading-relaxed ${signDone ? '' : 'text-neutral-500 dark:text-[#A1A1AB]'}`}
-          style={signDone ? { color: '#14F195' } : undefined}
+          style={signDone ? { color: '#34E3C0' } : undefined}
         >
           {signNote ?? t('wallet.signNote')}
         </Text>

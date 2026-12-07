@@ -28,7 +28,7 @@ function SeekerLogoTile() {
 
 function QuickAction({
   icon,
-  iconColor = '#CDA6FF',
+  iconColor = '#8FE3F2',
   label,
   onPress,
 }: {
@@ -40,7 +40,7 @@ function QuickAction({
   return (
     <Pressable
       accessibilityRole="button"
-      className="min-h-[74px] flex-1 items-center justify-center gap-[7px] rounded-[20px] border border-neutral-200 bg-white px-1 py-[13px] dark:border-[#232329] dark:bg-[#17171D]"
+      className="min-h-[74px] flex-1 items-center justify-center gap-[7px] rounded-[20px] border border-neutral-200 bg-white px-1 py-[13px] dark:border-[#212D30] dark:bg-[#101D20]"
       onPress={onPress}
     >
       <Ionicons color={iconColor} name={icon} size={20} />
@@ -59,9 +59,9 @@ export function DataSourceCard() {  const { t } = useLanguage()
       <View className={`${CARD_CLASS} flex-row items-start gap-[13px] p-5`}>
         <View
           className="h-10 w-10 items-center justify-center rounded-[13px]"
-          style={{ backgroundColor: 'rgba(153,69,255,0.13)' }}
+          style={{ backgroundColor: 'rgba(18,181,201,0.13)' }}
         >
-          <Ionicons color="#CDA6FF" name="settings-outline" size={20} />
+          <Ionicons color="#8FE3F2" name="settings-outline" size={20} />
         </View>
         <View className="flex-1">
           <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">{t('wallet.dataSource')}</Text>
@@ -93,7 +93,7 @@ export function WalletScreenHeader() {
         <Pressable
           accessibilityLabel={t('tab.settings')}
           accessibilityRole="button"
-          className="h-10 w-10 items-center justify-center rounded-[14px] border border-neutral-200 bg-white dark:border-[#232329] dark:bg-[#17171D]"
+          className="h-10 w-10 items-center justify-center rounded-[14px] border border-neutral-200 bg-white dark:border-[#212D30] dark:bg-[#101D20]"
           onPress={() => router.push('/settings')}
         >
           <Ionicons color="#A1A1AB" name="settings-outline" size={20} />
@@ -130,7 +130,7 @@ export function WalletFeatureConnected({
         <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={() => router.push('/receive')} />
         <QuickAction
           icon="swap-horizontal"
-          iconColor="#14F195"
+          iconColor="#34E3C0"
           label={t('tab.swap')}
           onPress={() => router.push('/swap')}
         />
