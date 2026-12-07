@@ -22,7 +22,8 @@
     },
     "icon": "./assets/images/icon.png",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.radenlingga.seekerscope"
     },
     "name": "SeekerScope",
     "orientation": "portrait",
