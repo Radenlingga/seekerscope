@@ -33,8 +33,8 @@ import { WalletConnectCard } from '@/features/wallet/wallet-feature-disconnected
 import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { WalletUiTokenIcon } from '@/features/wallet/ui/wallet-ui-token-icon'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
-import { formatError } from '@/features/wallet/util/format-error'
 import { checkSendAmount, isValidRecipient, maxSendableBaseUnits } from '@/features/wallet/util/send-validation'
+import { friendlyWalletErrorKey } from '@/features/wallet/util/wallet-error-message'
 import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
 import { LAMPORTS_PER_SOL } from '@/features/wallet/wallet-feature-balance'
 
@@ -254,12 +254,17 @@ export function SendFeatureEntry() {
         showWalletFeedback(plan)
       }
     } catch (error) {
-      setSendError(formatError(error))
+      // The shared friendly mapping (finding N39), the same shape as
+      // the swap catch: a failed send speaks a plain localized
+      // sentence on both surfaces, never the raw SDK text — a 0 SOL
+      // sender used to get the fee-payer decode instructions here.
+      const errorText = t(friendlyWalletErrorKey(error))
+      setSendError(errorText)
       const plan = settleTrackedWalletAttempt(
         attemptId,
         classifyWalletError(error) === 'canceled'
           ? { status: 'canceled' }
-          : { errorMessage: formatError(error), status: 'error' },
+          : { errorMessage: errorText, status: 'error' },
       )
       if (plan) {
         showWalletFeedback(plan)

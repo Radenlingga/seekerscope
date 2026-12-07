@@ -10,56 +10,28 @@
 // plus the network fee. The user whose phone produced it had a 0 SOL
 // balance and reasonably read the banner as a bug in the app.
 //
-// classifySwapError is the single mapping point: a swap failure is
-// either 'insufficientSol' (fee-payer-missing in any of its shapes,
-// or an insufficient-funds / insufficient-lamports message) or
-// 'generic'. The screen turns the kind into a localized plain
-// sentence through the dictionaries; raw SDK text, decode
-// instructions and URLs never reach the banner or the toast.
-// Cancellation by the user is NOT classified here — that stays with
-// classifyWalletError in wallet-feedback, unchanged.
+// classifySwapError is the swap screen's name for the shared
+// wallet/transaction mapping: a swap failure is either
+// 'insufficientSol' (fee-payer-missing in any of its shapes, or an
+// insufficient-funds / insufficient-lamports message) or 'generic'.
+// The screen turns the kind into a localized plain sentence through
+// the dictionaries; raw SDK text, decode instructions and URLs
+// never reach the banner or the toast. Cancellation by the user is
+// NOT classified here — that stays with classifyWalletError in
+// wallet-feedback, unchanged.
+//
+// The mapping itself moved to the shared wallet util in finding
+// N39, when Send, the account screen and the tools screens adopted
+// the same classification; this wrapper keeps the swap screen and
+// its suite speaking the name they already used, over the one
+// shared implementation.
 
-export type SwapErrorKind = 'generic' | 'insufficientSol'
+import { classifyWalletTxError, type WalletTxErrorKind } from '@/features/wallet/util/wallet-error-message'
 
-// SOLANA_ERROR__TRANSACTION__FAILED_TO_DECOMPILE_FEE_PAYER_MISSING.
-const FEE_PAYER_MISSING_CODE = '5663008'
-
-function errorCode(error: unknown): string {
-  if (error !== null && typeof error === 'object') {
-    if ('code' in error) {
-      return String((error as { code: unknown }).code)
-    }
-    // @solana/errors errors carry the numeric code in context.__code.
-    const context = (error as { context?: unknown }).context
-    if (context !== null && typeof context === 'object' && '__code' in context) {
-      return String((context as { __code: unknown }).__code)
-    }
-  }
-  return ''
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message
-  }
-  if (error !== null && typeof error === 'object' && 'message' in error) {
-    return String((error as { message: unknown }).message)
-  }
-  return typeof error === 'string' ? error : ''
-}
+export type SwapErrorKind = WalletTxErrorKind
 
 export function classifySwapError(error: unknown): SwapErrorKind {
-  const message = errorMessage(error)
-  const lower = message.toLowerCase()
-  if (
-    errorCode(error) === FEE_PAYER_MISSING_CODE ||
-    message.includes(FEE_PAYER_MISSING_CODE) ||
-    lower.includes('fee payer') ||
-    lower.includes('insufficient')
-  ) {
-    return 'insufficientSol'
-  }
-  return 'generic'
+  return classifyWalletTxError(error)
 }
 
 // Pre-flight decision for the swap button (finding N29): when the

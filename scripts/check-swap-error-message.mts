@@ -10,13 +10,20 @@
 // running `npx @solana/errors decode -- 5663008`" — developer
 // instructions no user can act on. Code 5663008 is the fee-payer-
 // missing error: the connected wallet held 0 SOL, so the swap could
-// not even be built. The mapping now lives in the pure helper
-// classifySwapError (src/features/swap/util/swap-error-message.ts):
-// fee-payer-missing in any shape, or an insufficient-funds /
-// insufficient-lamports message, becomes the plain localized
-// insufficient-SOL sentence; anything else becomes a plain generic
-// failure sentence. Raw SDK text never reaches the banner or the
-// toast. A pre-flight refusal joins it: when the input is native SOL
+// not even be built. The mapping lives in the pure helper
+// classifySwapError (src/features/swap/util/swap-error-message.ts),
+// which since finding N39 delegates to the shared classifier
+// classifyWalletTxError (src/features/wallet/util/
+// wallet-error-message.ts) that Send, the account screen and the
+// tools screens also use. The matching is precise (N39): the
+// fee-payer-missing family, "insufficient lamports", "insufficient
+// funds for fee", "insufficient balance" and the prior-credit
+// runtime phrase become the plain localized insufficient-SOL
+// sentence; "insufficient" alone does NOT — liquidity and
+// output-amount shortfalls and the slippage (0x1771) and token
+// balance (0x1) custom program errors stay generic, and anything
+// else becomes a plain generic failure sentence. Raw SDK text
+// never reaches the banner or the toast. A pre-flight refusal joins it: when the input is native SOL
 // and the balance the screen already knows cannot cover the typed
 // amount, the swap is refused with the same sentence instead of
 // building a transaction that can only die inside the SDK — the
@@ -74,6 +81,31 @@ check('insufficient funds and insufficient lamports messages classify as insuffi
   assert.equal(classifySwapError(new Error('insufficient lamports')), 'insufficientSol')
   assert.equal(classifySwapError(new Error('Insufficient funds for fee')), 'insufficientSol')
   assert.equal(classifySwapError('insufficient balance'), 'insufficientSol')
+})
+
+check('the prior-credit runtime message classifies as insufficient SOL (N39 precision)', () => {
+  assert.equal(
+    classifySwapError(new Error('Attempt to debit an account but found no record of a prior credit')),
+    'insufficientSol',
+  )
+  // The same phrase wrapped the way the runtime actually delivers it.
+  assert.equal(
+    classifySwapError(
+      new Error(
+        'Transaction simulation failed: Error processing Instruction 0: Attempt to debit an account but found no record of a prior credit',
+      ),
+    ),
+    'insufficientSol',
+  )
+})
+
+check('insufficient liquidity and output shortfalls do NOT classify as insufficient SOL (N39 precision)', () => {
+  assert.equal(classifySwapError(new Error('insufficient liquidity')), 'generic')
+  assert.equal(classifySwapError(new Error('insufficient output amount')), 'generic')
+  // Slippage and token-balance custom program errors are not a SOL
+  // shortage either — the user must not be told to add SOL for them.
+  assert.equal(classifySwapError(new Error('custom program error: 0x1771')), 'generic')
+  assert.equal(classifySwapError(new Error('custom program error: 0x1')), 'generic')
 })
 
 check('unknown errors classify as generic, whatever their shape, and never throw', () => {

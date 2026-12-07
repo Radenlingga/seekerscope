@@ -170,7 +170,10 @@ const en = {
   'wallet.dataSourceDesc':
     'Prices load through your own proxy base URL. The CoinGecko API key stays on the server and is never in the app.',
   'wallet.disconnect': 'Disconnect',
+  'wallet.failedGeneric': 'The wallet request failed. Please try again.',
   'wallet.footer': 'Price data by CoinGecko.',
+  'wallet.insufficientSol':
+    'Not enough SOL in your wallet for this transaction plus the network fee. Lower the amount or add SOL, then try again.',
   'wallet.mainWallet': 'Main wallet',
   'wallet.noPrice': 'No price',
   'wallet.notConnected': 'No wallet connected',
@@ -356,7 +359,10 @@ const id: Record<TranslationKey, string> = {
   'wallet.dataSourceDesc':
     'Harga dimuat lewat base URL proxy kamu sendiri. Kunci API CoinGecko tetap di server dan tidak pernah masuk aplikasi.',
   'wallet.disconnect': 'Putuskan',
+  'wallet.failedGeneric': 'Permintaan ke wallet gagal. Silakan coba lagi.',
   'wallet.footer': 'Data harga oleh CoinGecko.',
+  'wallet.insufficientSol':
+    'SOL di wallet kamu tidak cukup untuk transaksi ini ditambah biaya jaringan. Kurangi jumlahnya atau isi SOL dulu, lalu coba lagi.',
   'wallet.mainWallet': 'Wallet utama',
   'wallet.noPrice': 'Tidak ada harga',
   'wallet.notConnected': 'Wallet belum terhubung',

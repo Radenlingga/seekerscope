@@ -10,9 +10,10 @@ import {
   beginTrackedWalletAttempt,
   settleTrackedWalletAttempt,
 } from '@/features/wallet/data-access/wallet-feedback-store'
+import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useWalletSignIn } from '@/features/wallet/data-access/use-wallet-sign-in'
-import { formatError } from '@/features/wallet/util/format-error'
 import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
+import { friendlyWalletErrorKey } from '@/features/wallet/util/wallet-error-message'
 
 export function ToolsFeatureSignIn({
   account,
@@ -28,6 +29,7 @@ export function ToolsFeatureSignIn({
   // the card, a toast for the outcome, and foreground reporting when
   // the wallet app swallows the result.
   const showWalletFeedback = useWalletFeedbackToasts()
+  const { t } = useLanguage()
   const feedbackState = useStore($walletFeedbackState)
   const attemptRef = useRef<string | undefined>(undefined)
   const [interrupted, setInterrupted] = useState(false)
@@ -66,7 +68,7 @@ export function ToolsFeatureSignIn({
             attemptId,
             classifyWalletError(error) === 'canceled'
               ? { status: 'canceled' }
-              : { errorMessage: formatError(error), status: 'error' },
+              : { errorMessage: t(friendlyWalletErrorKey(error)), status: 'error' },
           )
           if (plan) {
             showWalletFeedback(plan)

@@ -18,8 +18,8 @@ import {
 } from '@/features/wallet/data-access/wallet-feedback-store'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { executeWalletSignMessage } from '@/features/wallet/util/execute-wallet-sign-message'
-import { formatError } from '@/features/wallet/util/format-error'
 import { classifyWalletError } from '@/features/wallet/util/wallet-feedback'
+import { friendlyWalletErrorKey } from '@/features/wallet/util/wallet-error-message'
 
 const WALLET_DISCONNECT_TOAST_ID = 'wallet-disconnect-error'
 const SIGN_MESSAGE_TEXT = 'SeekerScope login'
@@ -71,7 +71,7 @@ export function WalletFeatureAccount({
       await disconnect()
     } catch (error) {
       toast.show({
-        description: formatError(error),
+        description: t(friendlyWalletErrorKey(error)),
         id: WALLET_DISCONNECT_TOAST_ID,
         label: 'Could not disconnect wallet',
         placement: 'bottom',
@@ -102,13 +102,17 @@ export function WalletFeatureAccount({
         showWalletFeedback(plan)
       }
     } catch (error) {
-      setSignNote(formatError(error))
+      // The shared friendly mapping (finding N39): the inline note
+      // and the toast speak the same plain localized sentence, never
+      // the raw SDK text.
+      const errorText = t(friendlyWalletErrorKey(error))
+      setSignNote(errorText)
       setSignDone(false)
       const plan = settleTrackedWalletAttempt(
         attemptId,
         classifyWalletError(error) === 'canceled'
           ? { status: 'canceled' }
-          : { errorMessage: formatError(error), status: 'error' },
+          : { errorMessage: errorText, status: 'error' },
       )
       if (plan) {
         showWalletFeedback(plan)

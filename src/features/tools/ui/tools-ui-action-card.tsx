@@ -4,7 +4,8 @@ import { Button } from 'heroui-native/button'
 import { Card } from 'heroui-native/card'
 import { Input } from 'heroui-native/input'
 
-import { formatError } from '@/features/wallet/util/format-error'
+import { useLanguage } from '@/features/shell/data-access/i18n'
+import { friendlyWalletErrorKey } from '@/features/wallet/util/wallet-error-message'
 import { ToolsUiStatusAlert } from '@/features/tools/ui/tools-ui-status-alert'
 
 export type ToolsActionStatus = {
@@ -30,6 +31,7 @@ export function ToolsUiActionCard({
   renderExtra?: (text: string) => ReactNode
   title: string
 }) {
+  const { t } = useLanguage()
   const [status, setStatus] = useState<ToolsActionStatus | null>(null)
   const [text, setText] = useState(defaultText)
   const submitDisabled = !text.trim() || isLoading
@@ -57,8 +59,13 @@ export function ToolsUiActionCard({
               setStatus(null)
               setStatus(await onSubmit(value))
             } catch (error) {
+              // The shared friendly mapping (finding N39): the
+              // screens rethrow the original error after settling
+              // their toast, and this inline alert classifies it
+              // again — as the same plain localized sentence, never
+              // the raw SDK text.
               setStatus({
-                description: formatError(error),
+                description: t(friendlyWalletErrorKey(error)),
                 status: 'danger',
                 title: `${title} failed`,
               })
