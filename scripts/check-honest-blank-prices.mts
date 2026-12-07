@@ -28,9 +28,8 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { fetchTokenInfo, fetchTokenInfoById, fetchTrendingPools } = await import(
-  '../src/features/markets/data-access/coingecko-client.ts'
-)
+const { fetchTokenInfo, fetchTokenInfoById, fetchTrendingPools } =
+  await import('../src/features/markets/data-access/coingecko-client.ts')
 
 let passed = 0
 async function check(name: string, fn: () => Promise<void> | void) {

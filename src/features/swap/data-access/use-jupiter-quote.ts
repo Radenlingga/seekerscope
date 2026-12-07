@@ -2,12 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 
 import { fetchJupiterQuote } from '@/features/swap/data-access/jupiter-client'
 
-export function useJupiterQuote(params: {
-  amount: string
-  inputMint: string
-  outputMint: string
-  slippageBps: number
-} | undefined) {
+export function useJupiterQuote(
+  params:
+    | {
+        amount: string
+        inputMint: string
+        outputMint: string
+        slippageBps: number
+      }
+    | undefined,
+) {
   return useQuery({
     enabled: Boolean(params),
     queryFn: async () => await fetchJupiterQuote(params as NonNullable<typeof params>),

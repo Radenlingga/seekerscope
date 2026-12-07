@@ -16,15 +16,12 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { parseCatalogMarkets, parseMarketChart, parseTokenizedMarkets } = await import(
-  '../src/features/markets/data-access/coingecko-client.ts'
-)
-const { deriveChange24h, resolveChange24h, resolveChartSeries, sparklineLast24h } = await import(
-  '../src/features/markets/util/chart-range.ts'
-)
-const { isOfficialCoingeckoHost, validateCoingeckoBaseUrl } = await import(
-  '../src/features/markets/data-access/coingecko-base-url.ts'
-)
+const { parseCatalogMarkets, parseMarketChart, parseTokenizedMarkets } =
+  await import('../src/features/markets/data-access/coingecko-client.ts')
+const { deriveChange24h, resolveChange24h, resolveChartSeries, sparklineLast24h } =
+  await import('../src/features/markets/util/chart-range.ts')
+const { isOfficialCoingeckoHost, validateCoingeckoBaseUrl } =
+  await import('../src/features/markets/data-access/coingecko-base-url.ts')
 const { TOKEN_CATALOG } = await import('../src/features/catalog/token-catalog.ts')
 
 let passed = 0
@@ -235,7 +232,13 @@ check('the official change always wins over the derived one', () => {
 
 check('no sparkline (or an unusable one) derives nothing — the dash stays honest', () => {
   assert.equal(deriveChange24h(undefined, 55), undefined)
-  assert.equal(deriveChange24h(Array.from({ length: 168 }, () => 0), 55), undefined)
+  assert.equal(
+    deriveChange24h(
+      Array.from({ length: 168 }, () => 0),
+      55,
+    ),
+    undefined,
+  )
   assert.equal(resolveChange24h(undefined, undefined, 55), undefined)
 })
 
@@ -332,7 +335,9 @@ check('a failed 1M fetch falls back to the week and flags the notice; a pending 
 })
 
 check('the on-chain decimals snapshot covers every catalog mint (finding N17)', () => {
-  const snapshot = JSON.parse(readFileSync(new URL('./fixtures/catalog-onchain-decimals.json', import.meta.url), 'utf8')) as {
+  const snapshot = JSON.parse(
+    readFileSync(new URL('./fixtures/catalog-onchain-decimals.json', import.meta.url), 'utf8'),
+  ) as {
     decimals: Record<string, number>
   }
   assert.equal(Object.keys(snapshot.decimals).length, TOKEN_CATALOG.length, 'one snapshot value per catalog entry')
@@ -349,7 +354,9 @@ check('every catalog entry carries the decimals of its own mint account (finding
   // from the mint accounts via two independent mainnet RPC endpoints
   // (see the fixture's own notes); this comparison runs offline and
   // fails the suite the day any entry drifts from the chain again.
-  const snapshot = JSON.parse(readFileSync(new URL('./fixtures/catalog-onchain-decimals.json', import.meta.url), 'utf8')) as {
+  const snapshot = JSON.parse(
+    readFileSync(new URL('./fixtures/catalog-onchain-decimals.json', import.meta.url), 'utf8'),
+  ) as {
     decimals: Record<string, number>
   }
   for (const entry of TOKEN_CATALOG) {

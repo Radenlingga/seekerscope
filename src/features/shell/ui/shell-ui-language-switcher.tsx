@@ -31,7 +31,9 @@ export function ShellUiLanguageSwitcher() {
             >
               <Text
                 className={
-                  active ? 'text-base font-bold text-neutral-900 dark:text-white' : 'text-base text-neutral-500 dark:text-neutral-400'
+                  active
+                    ? 'text-base font-bold text-neutral-900 dark:text-white'
+                    : 'text-base text-neutral-500 dark:text-neutral-400'
                 }
               >
                 {option.label}

@@ -37,9 +37,8 @@ const {
   wrapFetchWithCleartextGuard,
   wrapWebSocketWithCleartextGuard,
 } = await import('../src/features/core/util/cleartext-guard.ts')
-const { isLocalOrPrivateHost: validatorHostTest, validateCoingeckoBaseUrl } = await import(
-  '../src/features/markets/data-access/coingecko-base-url.ts'
-)
+const { isLocalOrPrivateHost: validatorHostTest, validateCoingeckoBaseUrl } =
+  await import('../src/features/markets/data-access/coingecko-base-url.ts')
 
 let passed = 0
 function check(name: string, fn: () => void | Promise<void>) {
@@ -52,13 +51,33 @@ function check(name: string, fn: () => void | Promise<void>) {
 }
 
 await check('local/private host definition: loopback and private ranges pass', () => {
-  for (const host of ['localhost', 'LOCALHOST', '127.0.0.1', '127.1.2.3', '::1', '[::1]', '10.0.0.5', '192.168.1.10', '172.16.0.1', '172.31.255.255']) {
+  for (const host of [
+    'localhost',
+    'LOCALHOST',
+    '127.0.0.1',
+    '127.1.2.3',
+    '::1',
+    '[::1]',
+    '10.0.0.5',
+    '192.168.1.10',
+    '172.16.0.1',
+    '172.31.255.255',
+  ]) {
     assert.equal(isLocalOrPrivateHost(host), true, host)
   }
 })
 
 await check('local/private host definition: public hosts and range edges fail', () => {
-  for (const host of ['8.8.8.8', '172.15.0.1', '172.32.0.1', '192.167.1.1', '11.0.0.1', 'api.coingecko.com', 'example.com', 'localhost.evil.com']) {
+  for (const host of [
+    '8.8.8.8',
+    '172.15.0.1',
+    '172.32.0.1',
+    '192.167.1.1',
+    '11.0.0.1',
+    'api.coingecko.com',
+    'example.com',
+    'localhost.evil.com',
+  ]) {
     assert.equal(isLocalOrPrivateHost(host), false, host)
   }
 })

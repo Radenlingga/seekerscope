@@ -19,9 +19,7 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { resolveTokenIdentity, shortMintLabel } = await import(
-  '../src/features/swap/util/resolve-token-identity.ts'
-)
+const { resolveTokenIdentity, shortMintLabel } = await import('../src/features/swap/util/resolve-token-identity.ts')
 const { TOKEN_CATALOG } = await import('../src/features/catalog/token-catalog.ts')
 
 let passed = 0
@@ -38,7 +36,10 @@ const SOL_MINT = 'So11111111111111111111111111111111111111112'
 const FOREIGN_MINT = 'EvilMintFake1111111111111111111111111111111'
 
 check('the foreign mint used by the checks is really unknown to the app', () => {
-  assert.equal(TOKEN_CATALOG.find((entry) => entry.mint === FOREIGN_MINT), undefined)
+  assert.equal(
+    TOKEN_CATALOG.find((entry) => entry.mint === FOREIGN_MINT),
+    undefined,
+  )
 })
 
 check('a catalog mint resolves to the catalog identity even when the URL claims another symbol', () => {
@@ -89,10 +90,7 @@ check('the neutral label is the first 4 and last 4 characters of the mint', () =
 // the URL again, so pin the WIRING itself — the deep-link params of
 // the swap entry must not carry a symbol at all.
 check('the swap screen wiring never reads a symbol from the deep link', () => {
-  const entrySource = readFileSync(
-    new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url),
-    'utf8',
-  )
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
   assert.ok(!entrySource.includes('params.symbol'), 'params.symbol must not be read anywhere in the swap entry')
   const paramsType = entrySource.match(/useLocalSearchParams<\{[^}]*\}>/)
   assert.ok(paramsType, 'the deep-link params type is present')
@@ -100,7 +98,10 @@ check('the swap screen wiring never reads a symbol from the deep link', () => {
   const pendingType = entrySource.match(/\[pendingMint, setPendingMint\] = useState<\{([^}]*)\}/)
   assert.ok(pendingType, 'the pending mint state type is present')
   assert.ok(!pendingType[1].includes('symbol'), 'the pending mint state must not carry a symbol field')
-  assert.ok(entrySource.includes('resolveTokenIdentity(pendingMint.mint)'), 'the display identity comes from the resolver')
+  assert.ok(
+    entrySource.includes('resolveTokenIdentity(pendingMint.mint)'),
+    'the display identity comes from the resolver',
+  )
 })
 
 console.log(`\n${passed} token identity checks passed`)

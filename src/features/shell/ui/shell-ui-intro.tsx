@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Animated, Easing, StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg'
@@ -15,11 +15,15 @@ import { markIntroDone } from '@/features/shell/data-access/intro-store'
 // opening visual moved. Pure JS animation, no extra native modules.
 export function ShellUiIntro() {
   const [gone, setGone] = useState(false)
-  const overlayOpacity = useRef(new Animated.Value(1)).current
-  const tileIn = useRef(new Animated.Value(0)).current
-  const chevronIn = useRef([new Animated.Value(0), new Animated.Value(0), new Animated.Value(0)]).current
-  const glowIn = useRef(new Animated.Value(0)).current
-  const nameIn = useRef(new Animated.Value(0)).current
+  // The animated values are created once and never reassigned, so
+  // they live in lazily-initialised state rather than refs: state may
+  // be read while rendering (the styles below interpolate them), refs
+  // may not (finding N46).
+  const [overlayOpacity] = useState(() => new Animated.Value(1))
+  const [tileIn] = useState(() => new Animated.Value(0))
+  const [chevronIn] = useState(() => [new Animated.Value(0), new Animated.Value(0), new Animated.Value(0)])
+  const [glowIn] = useState(() => new Animated.Value(0))
+  const [nameIn] = useState(() => new Animated.Value(0))
 
   useEffect(() => {
     const easeOut = Easing.bezier(0.2, 0.8, 0.25, 1)
@@ -41,7 +45,12 @@ export function ShellUiIntro() {
       // Hold the composed mark, then fade the overlay out on the
       // demo's timing (hide at ~1.85s, gone at ~2.3s).
       Animated.delay(400),
-      Animated.timing(overlayOpacity, { duration: 450, easing: Easing.in(Easing.cubic), toValue: 0, useNativeDriver: true }),
+      Animated.timing(overlayOpacity, {
+        duration: 450,
+        easing: Easing.in(Easing.cubic),
+        toValue: 0,
+        useNativeDriver: true,
+      }),
     ])
     intro.start(({ finished }) => {
       if (finished) {
@@ -130,7 +139,10 @@ export function ShellUiIntro() {
       <Animated.Text
         style={[
           styles.name,
-          { opacity: nameIn, transform: [{ translateY: nameIn.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
+          {
+            opacity: nameIn,
+            transform: [{ translateY: nameIn.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+          },
         ]}
       >
         SeekerScope

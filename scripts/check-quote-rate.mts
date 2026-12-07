@@ -142,7 +142,9 @@ check('the panel wires the rate, the fiat, and both receive rows to the raw amou
     'the receive figure and the estimated row render through the honest formatter',
   )
   assert.ok(
-    swapSource.includes('formatQuoteAmount(enforcedMinimumOut(quote.data, slippageBps).toString(), effectiveOutput.decimals)'),
+    swapSource.includes(
+      'formatQuoteAmount(enforcedMinimumOut(quote.data, slippageBps).toString(), effectiveOutput.decimals)',
+    ),
     'the minimum received row renders through the honest formatter',
   )
 })

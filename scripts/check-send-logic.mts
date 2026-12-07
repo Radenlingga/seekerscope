@@ -11,12 +11,10 @@ import { register } from 'node:module'
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
 const { formatBaseUnits, parseAmountToBaseUnits } = await import('../src/features/swap/util/amount.ts')
-const { checkSendAmount, isValidRecipient, maxSendableBaseUnits } = await import(
-  '../src/features/wallet/util/send-validation.ts'
-)
-const { buildTokenTransferInstructions, selectTransferSources } = await import(
-  '../src/features/wallet/util/plan-token-transfer.ts'
-)
+const { checkSendAmount, isValidRecipient, maxSendableBaseUnits } =
+  await import('../src/features/wallet/util/send-validation.ts')
+const { buildTokenTransferInstructions, selectTransferSources } =
+  await import('../src/features/wallet/util/plan-token-transfer.ts')
 const { address, generateKeyPairSigner } = await import('@solana/kit')
 const { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } = await import('@solana-program/token')
 
@@ -71,33 +69,75 @@ check('formats base units back', () => {
 const SOL_BALANCE = 2_000_000_000n // 2 SOL
 const FEE = 5_000n
 check('SOL send within balance passes', () => {
-  const result = checkSendAmount({ amountText: '1.25', balanceBaseUnits: SOL_BALANCE, decimals: 9, feeReserveLamports: FEE, isSol: true })
+  const result = checkSendAmount({
+    amountText: '1.25',
+    balanceBaseUnits: SOL_BALANCE,
+    decimals: 9,
+    feeReserveLamports: FEE,
+    isSol: true,
+  })
   assert.equal(result.ok, true)
   assert.equal(result.ok && result.baseUnits, 1_250_000_000n)
 })
 check('SOL send that would eat the fee reserve is refused', () => {
-  const result = checkSendAmount({ amountText: '2', balanceBaseUnits: SOL_BALANCE, decimals: 9, feeReserveLamports: FEE, isSol: true })
+  const result = checkSendAmount({
+    amountText: '2',
+    balanceBaseUnits: SOL_BALANCE,
+    decimals: 9,
+    feeReserveLamports: FEE,
+    isSol: true,
+  })
   assert.equal(result.ok, false)
   assert.equal(!result.ok && result.reason, 'exceeds-spendable')
 })
 check('SPL send may use the full token balance', () => {
-  const result = checkSendAmount({ amountText: '10', balanceBaseUnits: 10_000_000n, decimals: 6, feeReserveLamports: FEE, isSol: false })
+  const result = checkSendAmount({
+    amountText: '10',
+    balanceBaseUnits: 10_000_000n,
+    decimals: 6,
+    feeReserveLamports: FEE,
+    isSol: false,
+  })
   assert.equal(result.ok, true)
 })
 check('SPL send above balance is refused', () => {
-  const result = checkSendAmount({ amountText: '10.000001', balanceBaseUnits: 10_000_000n, decimals: 6, feeReserveLamports: FEE, isSol: false })
+  const result = checkSendAmount({
+    amountText: '10.000001',
+    balanceBaseUnits: 10_000_000n,
+    decimals: 6,
+    feeReserveLamports: FEE,
+    isSol: false,
+  })
   assert.equal(result.ok, false)
   assert.equal(!result.ok && result.reason, 'exceeds-balance')
 })
 check('zero and empty amounts are refused with reasons', () => {
-  const zero = checkSendAmount({ amountText: '0', balanceBaseUnits: SOL_BALANCE, decimals: 9, feeReserveLamports: FEE, isSol: true })
+  const zero = checkSendAmount({
+    amountText: '0',
+    balanceBaseUnits: SOL_BALANCE,
+    decimals: 9,
+    feeReserveLamports: FEE,
+    isSol: true,
+  })
   assert.equal(!zero.ok && zero.reason, 'zero')
-  const empty = checkSendAmount({ amountText: '', balanceBaseUnits: SOL_BALANCE, decimals: 9, feeReserveLamports: FEE, isSol: true })
+  const empty = checkSendAmount({
+    amountText: '',
+    balanceBaseUnits: SOL_BALANCE,
+    decimals: 9,
+    feeReserveLamports: FEE,
+    isSol: true,
+  })
   assert.equal(!empty.ok && empty.reason, 'empty')
 })
 check('MAX leaves the fee reserve behind for SOL only', () => {
-  assert.equal(maxSendableBaseUnits({ balanceBaseUnits: SOL_BALANCE, feeReserveLamports: FEE, isSol: true }), SOL_BALANCE - FEE)
-  assert.equal(maxSendableBaseUnits({ balanceBaseUnits: 10_000_000n, feeReserveLamports: FEE, isSol: false }), 10_000_000n)
+  assert.equal(
+    maxSendableBaseUnits({ balanceBaseUnits: SOL_BALANCE, feeReserveLamports: FEE, isSol: true }),
+    SOL_BALANCE - FEE,
+  )
+  assert.equal(
+    maxSendableBaseUnits({ balanceBaseUnits: 10_000_000n, feeReserveLamports: FEE, isSol: false }),
+    10_000_000n,
+  )
   assert.equal(maxSendableBaseUnits({ balanceBaseUnits: 1_000n, feeReserveLamports: FEE, isSol: true }), 0n)
 })
 

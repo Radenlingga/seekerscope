@@ -49,42 +49,105 @@ const solData = { usd: 150, usd24hChange: 1.2 }
 const tokenData = { Mint111: { usd: 2, usd24hChange: 0 } }
 
 check('no errors anywhere shows no banner', () => {
-  assert.equal(visiblePriceError([{ data: solData, error: null }, { data: tokenData, error: null }]), null)
-  assert.equal(visiblePriceError([{ data: undefined, error: null }, { data: undefined, error: null }]), null)
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: null },
+      { data: tokenData, error: null },
+    ]),
+    null,
+  )
+  assert.equal(
+    visiblePriceError([
+      { data: undefined, error: null },
+      { data: undefined, error: null },
+    ]),
+    null,
+  )
 })
 
 check('a first-load failure with no data shows the error (the banner still earns its place)', () => {
-  assert.equal(visiblePriceError([{ data: undefined, error: failed }, { data: tokenData, error: null }]), failed)
-  assert.equal(visiblePriceError([{ data: solData, error: null }, { data: undefined, error: failed }]), failed)
+  assert.equal(
+    visiblePriceError([
+      { data: undefined, error: failed },
+      { data: tokenData, error: null },
+    ]),
+    failed,
+  )
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: null },
+      { data: undefined, error: failed },
+    ]),
+    failed,
+  )
 })
 
 check('a failed refetch over kept data shows no banner (the N28 case)', () => {
-  assert.equal(visiblePriceError([{ data: solData, error: failed }, { data: tokenData, error: null }]), null)
-  assert.equal(visiblePriceError([{ data: solData, error: null }, { data: tokenData, error: failed }]), null)
-  assert.equal(visiblePriceError([{ data: solData, error: failed }, { data: tokenData, error: failed }]), null)
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: failed },
+      { data: tokenData, error: null },
+    ]),
+    null,
+  )
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: null },
+      { data: tokenData, error: failed },
+    ]),
+    null,
+  )
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: failed },
+      { data: tokenData, error: failed },
+    ]),
+    null,
+  )
 })
 
 check('a hidden first error does not mask a visible second one', () => {
   const second = new Error('token prices failed')
-  assert.equal(visiblePriceError([{ data: solData, error: failed }, { data: undefined, error: second }]), second)
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: failed },
+      { data: undefined, error: second },
+    ]),
+    second,
+  )
 })
 
 check('precedence is unchanged when both errors are visible: the first query wins', () => {
   const second = new Error('token prices failed')
-  assert.equal(visiblePriceError([{ data: undefined, error: failed }, { data: undefined, error: second }]), failed)
+  assert.equal(
+    visiblePriceError([
+      { data: undefined, error: failed },
+      { data: undefined, error: second },
+    ]),
+    failed,
+  )
 })
 
 check('empty-but-successful data still counts as data', () => {
   // A token-price success can legitimately be an empty record; only
   // `undefined` means the query never produced anything.
-  assert.equal(visiblePriceError([{ data: solData, error: null }, { data: {}, error: failed }]), null)
+  assert.equal(
+    visiblePriceError([
+      { data: solData, error: null },
+      { data: {}, error: failed },
+    ]),
+    null,
+  )
 })
 
 const portfolioSource = readFileSync(
   new URL('../src/features/wallet/wallet-feature-portfolio.tsx', import.meta.url),
   'utf8',
 )
-const marketsSource = readFileSync(new URL('../src/features/markets/markets-feature-entry.tsx', import.meta.url), 'utf8')
+const marketsSource = readFileSync(
+  new URL('../src/features/markets/markets-feature-entry.tsx', import.meta.url),
+  'utf8',
+)
 
 check('the Wallet portfolio routes its banner through the helper, not the raw error chain', () => {
   assert.ok(

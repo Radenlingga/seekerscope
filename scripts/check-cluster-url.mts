@@ -22,9 +22,8 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { resolveStoredClusterUrl, validateClusterUrl } = await import(
-  '../src/features/cluster/data-access/cluster-url.ts'
-)
+const { resolveStoredClusterUrl, validateClusterUrl } =
+  await import('../src/features/cluster/data-access/cluster-url.ts')
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -77,20 +76,33 @@ check('stored URLs resolve through the same validation at load', () => {
 })
 
 check('the cluster store enforces validation on update AND on load', () => {
-  const storeSource = readFileSync(new URL('../src/features/cluster/data-access/cluster-store.ts', import.meta.url), 'utf8')
+  const storeSource = readFileSync(
+    new URL('../src/features/cluster/data-access/cluster-store.ts', import.meta.url),
+    'utf8',
+  )
   assert.ok(storeSource.includes('validateClusterUrl(url)'), 'updateClusterUrl validates before applying')
-  assert.ok(storeSource.includes('resolveStoredClusterUrl(storedCluster?.url, cluster.url)'), 'normalizeState re-validates stored URLs')
+  assert.ok(
+    storeSource.includes('resolveStoredClusterUrl(storedCluster?.url, cluster.url)'),
+    'normalizeState re-validates stored URLs',
+  )
   assert.ok(storeSource.includes('if (validated === undefined)'), 'updateClusterUrl rejects without touching state')
 })
 
 check('the settings screen surfaces the rejection with the shared i18n key', () => {
-  const screenSource = readFileSync(new URL('../src/features/settings/settings-feature-cluster.tsx', import.meta.url), 'utf8')
+  const screenSource = readFileSync(
+    new URL('../src/features/settings/settings-feature-cluster.tsx', import.meta.url),
+    'utf8',
+  )
   assert.ok(screenSource.includes("t('settings.clusterUrlRejected')"), 'rejection message comes from the dictionaries')
   assert.ok(screenSource.includes('if (!accepted)'), 'screen branches on the store result')
   const i18n = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
   const locales = readFileSync(new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url), 'utf8')
   assert.equal((i18n.match(/settings\.clusterUrlRejected/g) ?? []).length, 2, 'en + id dictionaries carry the key')
-  assert.equal((locales.match(/settings\.clusterUrlRejected/g) ?? []).length, 6, 'the other six dictionaries carry the key')
+  assert.equal(
+    (locales.match(/settings\.clusterUrlRejected/g) ?? []).length,
+    6,
+    'the other six dictionaries carry the key',
+  )
 })
 
 console.log(`\n${passed} cluster URL checks passed`)

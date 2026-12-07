@@ -123,15 +123,17 @@ export function SettingsFeatureCoingecko() {
         </View>
         {rejected ? (
           <Text className="text-sm font-semibold text-[#FF7A7A]">
-            That URL was not accepted, so your previous data source is still in use. Custom proxy URLs must use
-            HTTPS, except local or private-network addresses.
+            That URL was not accepted, so your previous data source is still in use. Custom proxy URLs must use HTTPS,
+            except local or private-network addresses.
           </Text>
         ) : null}
         {tokenSaveFailed ? (
           <Text className="text-sm font-semibold text-[#FF7A7A]">{t('settings.proxyTokenSaveFailed')}</Text>
         ) : null}
         {saved ? (
-          <Text className="text-sm text-neutral-500 dark:text-neutral-400">Saved. Prices will reload from the new source.</Text>
+          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+            Saved. Prices will reload from the new source.
+          </Text>
         ) : null}
       </Card>
     </ShellUiPage>

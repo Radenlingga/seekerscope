@@ -5,10 +5,7 @@ import { Pressable, Text, View } from 'react-native'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { DataSourceCard, SettingsEntryRow, WalletScreenHeader } from '@/features/wallet/wallet-feature-connected'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
-import {
-  useConnectHandler,
-  WalletUiGradientConnectButton,
-} from '@/features/wallet/ui/wallet-ui-connect-button'
+import { useConnectHandler, WalletUiGradientConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 
 function QuickAction({
   icon,
@@ -135,7 +132,9 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
             {t('wallet.connectToSeeTokens')}
           </Text>
         </View>
-        <Text className="px-0.5 text-xs leading-relaxed text-neutral-400 dark:text-[#6D6D77]">{t('wallet.footer')}</Text>
+        <Text className="px-0.5 text-xs leading-relaxed text-neutral-400 dark:text-[#6D6D77]">
+          {t('wallet.footer')}
+        </Text>
       </View>
     </View>
   )

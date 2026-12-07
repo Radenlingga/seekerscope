@@ -240,10 +240,13 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   // commodities bucket. Only catalog mints can be stocks or
   // commodities; every other mint is crypto, as the comment above
   // the symbol pass always promised.
-  const categoryOf = (mint: string): 'crypto' | 'stocks' | 'commodities' =>
-    catalogByMint(mint)?.category ?? 'crypto'
+  const categoryOf = (mint: string): 'crypto' | 'stocks' | 'commodities' => catalogByMint(mint)?.category ?? 'crypto'
   const categoryLabel = (category: 'crypto' | 'stocks' | 'commodities'): string =>
-    category === 'stocks' ? t('markets.stocks') : category === 'commodities' ? t('markets.commodities') : t('markets.crypto')
+    category === 'stocks'
+      ? t('markets.stocks')
+      : category === 'commodities'
+        ? t('markets.commodities')
+        : t('markets.crypto')
 
   let cryptoValue = solValue ?? 0
   let stocksValue = 0
@@ -316,7 +319,10 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
       volume24hUsd: catalogMarkets.data?.[holding.mint]?.volume24hUsd,
     })
   }
-  const totalValue = solValue !== undefined ? solValue + rows.reduce((sum, row) => sum + (row.key === 'sol' ? 0 : (row.value ?? 0)), 0) : undefined
+  const totalValue =
+    solValue !== undefined
+      ? solValue + rows.reduce((sum, row) => sum + (row.key === 'sol' ? 0 : (row.value ?? 0)), 0)
+      : undefined
   const changePct =
     hasChange && totalValue !== undefined && totalValue - changeValue !== 0
       ? (changeValue / (totalValue - changeValue)) * 100
@@ -390,7 +396,11 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
         {priceError ? (
           // Same rule as the Wallet banner (finding N44): friendly
           // localized keys only — the raw error text never renders.
-          <WalletUiStatusAlert description={t('wallet.priceErrorHint')} status="danger" title={t('wallet.pricesUnavailable')} />
+          <WalletUiStatusAlert
+            description={t('wallet.priceErrorHint')}
+            status="danger"
+            title={t('wallet.pricesUnavailable')}
+          />
         ) : null}
       </View>
     </View>
@@ -550,7 +560,9 @@ export function MarketsFeatureEntry() {
         <View className="w-full gap-4">
           <View>
             <View className="flex-row items-baseline justify-between px-0.5">
-              <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('markets.catalogTitle')}</Text>
+              <Text className="text-base font-extrabold text-neutral-900 dark:text-white">
+                {t('markets.catalogTitle')}
+              </Text>
             </View>
             <Text className={`px-0.5 pt-1 text-[13px] leading-relaxed ${MUTED}`}>{t('markets.catalogNote')}</Text>
             {catalogMarkets.isPending ? (
@@ -584,7 +596,9 @@ export function MarketsFeatureEntry() {
 
           <View>
             <View className="flex-row items-baseline justify-between px-0.5">
-              <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('markets.trendingTitle')}</Text>
+              <Text className="text-base font-extrabold text-neutral-900 dark:text-white">
+                {t('markets.trendingTitle')}
+              </Text>
               <Text className={`text-xs ${MUTED}`}>{t('markets.tapPool')}</Text>
             </View>
             {trending.isPending ? (

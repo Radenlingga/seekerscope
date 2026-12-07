@@ -86,10 +86,7 @@ check('the screen wires the category and the symbols to the catalog alone', () =
   )
   assert.ok(!marketsSource.includes('stockSymbols'), 'the provider stock symbol set is gone')
   assert.ok(!marketsSource.includes('commoditySymbols'), 'the provider commodity symbol set is gone')
-  assert.ok(
-    marketsSource.includes('resolveTokenSymbol(mint)'),
-    'row symbols resolve through the catalog-only helper',
-  )
+  assert.ok(marketsSource.includes('resolveTokenSymbol(mint)'), 'row symbols resolve through the catalog-only helper')
   assert.ok(!marketsSource.includes('useTokenSymbols'), 'the fetched-symbol pass is gone from the screen')
   assert.ok(!marketsSource.includes('for (const mint of unknownMints)'), 'the sequential per-mint loop is gone')
   assert.ok(!marketsSource.includes('await fetchTokenInfo'), 'no single-token info call remains in the screen')

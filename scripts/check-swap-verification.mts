@@ -29,14 +29,12 @@ const {
   verifySwapTransactionStructure,
 } = await import('../src/features/swap/util/verify-swap-transaction.ts')
 const { verifySwapBySimulation } = await import('../src/features/swap/util/verify-swap-simulation.ts')
-const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } = await import(
-  '../src/features/swap/util/swap-expectation.ts'
-)
+const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } =
+  await import('../src/features/swap/util/swap-expectation.ts')
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
 const { hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
-const { compareQuoteToReferencePrices, QUOTE_VALUE_WARNING_DEVIATION } = await import(
-  '../src/features/swap/util/quote-value-check.ts'
-)
+const { compareQuoteToReferencePrices, QUOTE_VALUE_WARNING_DEVIATION } =
+  await import('../src/features/swap/util/quote-value-check.ts')
 const { isHighPriceImpact, priceImpactPercent } = await import('../src/features/swap/util/price-impact.ts')
 const { assertJupiterQuoteShape } = await import('../src/features/swap/data-access/jupiter-client.ts')
 
@@ -1064,10 +1062,7 @@ await check('the decimals mismatch message names both values and the stop (findi
   const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
   const payTemplate = i18nSource.match(/'swap\.decimalsMismatchPay':\s*'([^']+)'/)?.[1]
   assert.ok(payTemplate, 'the pay-side mismatch template exists in the dictionaries')
-  const message = payTemplate
-    .replace('{used}', '18')
-    .replace('{symbol}', 'AMDX')
-    .replace('{onChain}', '8')
+  const message = payTemplate.replace('{used}', '18').replace('{symbol}', 'AMDX').replace('{onChain}', '8')
   assert.equal(
     message,
     'Swap stopped: this app carries 18 decimals for AMDX, but the mint on-chain has 8. ' +
@@ -1187,28 +1182,37 @@ await check('quote value witness (N22): a missing reference price disables the c
   assert.equal(compareQuoteToReferencePrices({ ...base, inputPriceUsd: 0, outputPriceUsd: 200 }), undefined)
 })
 
-await check('quote value witness (N22): the panel renders the warning from the dictionaries and never gates the swap on it', () => {
-  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
-  assert.ok(entrySource.includes('compareQuoteToReferencePrices({'), 'the panel runs the reference comparison')
-  assert.ok(entrySource.includes("title={t('swap.quoteValueWarningTitle')}"), 'the warning title comes from the dictionaries')
-  assert.ok(entrySource.includes("t('swap.quoteValueWarning')"), 'the warning text comes from the dictionaries')
-  assert.ok(entrySource.includes('quoteValueCheck?.warns'), 'the alert renders only when the comparison warns')
-  // Warning only: the swap button's disabled state must not consult it.
-  const buttonLine = entrySource.match(/<ShellUiGradientButton[^>]*>/)?.[0] ?? ''
-  assert.ok(!buttonLine.includes('quoteValueCheck'), 'the swap button is not gated by the value witness')
-  const combined =
-    readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8') +
-    readFileSync(new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url), 'utf8')
-  for (const key of ['swap.quoteValueWarningTitle', 'swap.quoteValueWarning']) {
-    const uses = combined.match(new RegExp(`'${key}':`, 'g')) ?? []
-    assert.equal(uses.length, 8, `${key} is defined in every one of the 8 dictionaries`)
-  }
-  const values = [...combined.matchAll(/'swap\.quoteValueWarning':\s*'([^']+)'/g)].map((m) => m[1])
-  assert.equal(values.length, 8)
-  for (const value of values) {
-    assert.ok(value.includes('{quoteValue}') && value.includes('{referenceValue}'), 'both value placeholders survive in every language')
-  }
-})
+await check(
+  'quote value witness (N22): the panel renders the warning from the dictionaries and never gates the swap on it',
+  () => {
+    const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+    assert.ok(entrySource.includes('compareQuoteToReferencePrices({'), 'the panel runs the reference comparison')
+    assert.ok(
+      entrySource.includes("title={t('swap.quoteValueWarningTitle')}"),
+      'the warning title comes from the dictionaries',
+    )
+    assert.ok(entrySource.includes("t('swap.quoteValueWarning')"), 'the warning text comes from the dictionaries')
+    assert.ok(entrySource.includes('quoteValueCheck?.warns'), 'the alert renders only when the comparison warns')
+    // Warning only: the swap button's disabled state must not consult it.
+    const buttonLine = entrySource.match(/<ShellUiGradientButton[^>]*>/)?.[0] ?? ''
+    assert.ok(!buttonLine.includes('quoteValueCheck'), 'the swap button is not gated by the value witness')
+    const combined =
+      readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8') +
+      readFileSync(new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url), 'utf8')
+    for (const key of ['swap.quoteValueWarningTitle', 'swap.quoteValueWarning']) {
+      const uses = combined.match(new RegExp(`'${key}':`, 'g')) ?? []
+      assert.equal(uses.length, 8, `${key} is defined in every one of the 8 dictionaries`)
+    }
+    const values = [...combined.matchAll(/'swap\.quoteValueWarning':\s*'([^']+)'/g)].map((m) => m[1])
+    assert.equal(values.length, 8)
+    for (const value of values) {
+      assert.ok(
+        value.includes('{quoteValue}') && value.includes('{referenceValue}'),
+        'both value placeholders survive in every language',
+      )
+    }
+  },
+)
 
 await check('price impact (N23): the Jupiter fraction converts to a real percent', () => {
   // The live-proven value: 0.7010568 is the fraction for a 70.1% impact.
@@ -1241,18 +1245,30 @@ await check('quote shape guard (N23 rider): malformed quote bodies fail through 
   assert.throws(() => assertJupiterQuoteShape('a string'), /malformed quote/)
 })
 
-await check('price impact wiring (N23): the panel converts for text and threshold alike, no raw fraction remains', () => {
-  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
-  assert.ok(entrySource.includes('priceImpactPercent(quote.data.priceImpactPct)'), 'the panel converts through the pure helper')
-  assert.ok(!entrySource.includes('Number(quote.data.priceImpactPct)'), 'the raw fraction conversion is gone')
-  assert.ok(entrySource.includes('isHighPriceImpact(priceImpact)'), 'the warning and the row color share the converted threshold')
-  assert.ok(!entrySource.includes('priceImpact > 3'), 'the dead > 3 comparison on the fraction is gone')
-  const clientSource = readFileSync(
-    new URL('../src/features/swap/data-access/jupiter-client.ts', import.meta.url),
-    'utf8',
-  )
-  assert.ok(clientSource.includes('return assertJupiterQuoteShape(response.data)'), 'fetchJupiterQuote validates the body shape')
-})
+await check(
+  'price impact wiring (N23): the panel converts for text and threshold alike, no raw fraction remains',
+  () => {
+    const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+    assert.ok(
+      entrySource.includes('priceImpactPercent(quote.data.priceImpactPct)'),
+      'the panel converts through the pure helper',
+    )
+    assert.ok(!entrySource.includes('Number(quote.data.priceImpactPct)'), 'the raw fraction conversion is gone')
+    assert.ok(
+      entrySource.includes('isHighPriceImpact(priceImpact)'),
+      'the warning and the row color share the converted threshold',
+    )
+    assert.ok(!entrySource.includes('priceImpact > 3'), 'the dead > 3 comparison on the fraction is gone')
+    const clientSource = readFileSync(
+      new URL('../src/features/swap/data-access/jupiter-client.ts', import.meta.url),
+      'utf8',
+    )
+    assert.ok(
+      clientSource.includes('return assertJupiterQuoteShape(response.data)'),
+      'fetchJupiterQuote validates the body shape',
+    )
+  },
+)
 
 await check('the enforced minimum is the stricter of the server threshold and the user bound', () => {
   // Fixture: outAmount 250,000 at 50 bps slippage -> user bound 248,750.
@@ -1271,7 +1287,10 @@ await check('the expectation stores exactly the enforced minimum the panel print
       slippageBps: 50,
       userAddress: user.address,
     })
-    assert.equal(anchored.otherAmountThreshold, enforcedMinimumOut(quoteFixture({ otherAmountThreshold: threshold }) as never, 50))
+    assert.equal(
+      anchored.otherAmountThreshold,
+      enforcedMinimumOut(quoteFixture({ otherAmountThreshold: threshold }) as never, 50),
+    )
   }
 })
 

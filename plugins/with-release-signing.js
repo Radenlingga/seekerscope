@@ -146,10 +146,7 @@ function isReleasePackagingTaskName(taskName) {
   if (RELEASE_PACKAGING_EXCLUSIONS.some((fragment) => lower.includes(fragment))) {
     return false
   }
-  return (
-    RELEASE_PACKAGING_TASK_PREFIXES.some((prefix) => lower.startsWith(prefix)) &&
-    lower.includes('release')
-  )
+  return RELEASE_PACKAGING_TASK_PREFIXES.some((prefix) => lower.startsWith(prefix)) && lower.includes('release')
 }
 
 const RELEASE_SIGNING_CONFIG = `

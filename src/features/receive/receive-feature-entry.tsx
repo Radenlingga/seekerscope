@@ -50,7 +50,10 @@ export function ReceiveFeatureEntry() {
           <Text className="text-center text-[11.5px] font-semibold text-neutral-400 dark:text-[#6D6D77]">
             {account.label ?? t('wallet.mainWallet')} · {ellipsify(addressText, 6)}
           </Text>
-          <Text className="text-center text-[13px] font-semibold leading-relaxed text-neutral-900 dark:text-white" selectable>
+          <Text
+            className="text-center text-[13px] font-semibold leading-relaxed text-neutral-900 dark:text-white"
+            selectable
+          >
             {addressText}
           </Text>
         </View>
@@ -58,7 +61,11 @@ export function ReceiveFeatureEntry() {
           accessibilityRole="button"
           className="min-h-[46px] flex-row items-center gap-2 rounded-[14px] px-5"
           onPress={() => void handleCopy()}
-          style={{ backgroundColor: copied ? 'rgba(52,227,192,0.14)' : 'rgba(18,181,201,0.14)', borderColor: copied ? 'rgba(52,227,192,0.5)' : 'rgba(18,181,201,0.5)', borderWidth: 1 }}
+          style={{
+            backgroundColor: copied ? 'rgba(52,227,192,0.14)' : 'rgba(18,181,201,0.14)',
+            borderColor: copied ? 'rgba(52,227,192,0.5)' : 'rgba(18,181,201,0.5)',
+            borderWidth: 1,
+          }}
         >
           <Ionicons color={copied ? '#34E3C0' : '#A8ECF5'} name={copied ? 'checkmark' : 'copy-outline'} size={16} />
           <Text className="text-sm font-extrabold" style={{ color: copied ? '#34E3C0' : '#A8ECF5' }}>
@@ -66,7 +73,9 @@ export function ReceiveFeatureEntry() {
           </Text>
         </Pressable>
       </View>
-      <Text className="px-0.5 text-xs leading-relaxed text-neutral-400 dark:text-[#6D6D77]">{t('receive.warning')}</Text>
+      <Text className="px-0.5 text-xs leading-relaxed text-neutral-400 dark:text-[#6D6D77]">
+        {t('receive.warning')}
+      </Text>
     </ShellUiPage>
   )
 }

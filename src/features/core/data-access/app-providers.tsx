@@ -31,11 +31,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <HeroUINativeProvider config={{ devInfo: { stylingPrinciples: false } }}>
-        <QueryClientProvider client={queryClient}>
-          <ClusterProvider store={clusterConfig.store}>
-            <AppWalletProviders>{children}</AppWalletProviders>
-          </ClusterProvider>
-        </QueryClientProvider>
+          <QueryClientProvider client={queryClient}>
+            <ClusterProvider store={clusterConfig.store}>
+              <AppWalletProviders>{children}</AppWalletProviders>
+            </ClusterProvider>
+          </QueryClientProvider>
         </HeroUINativeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

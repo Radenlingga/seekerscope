@@ -25,7 +25,8 @@ const en = {
   'feedback.signFailed': 'Signing failed',
   'feedback.signInSuccess': 'Signed in',
   'feedback.signInterrupted': 'Signing interrupted',
-  'feedback.signInterruptedDesc': 'The wallet app returned without reporting a result. Check your wallet before trying again — the request may still complete there.',
+  'feedback.signInterruptedDesc':
+    'The wallet app returned without reporting a result. Check your wallet before trying again — the request may still complete there.',
   'feedback.signSuccess': 'Message signed',
   'feedback.signSuccessDesc': 'Signature {sig}',
   'feedback.tryAgain': 'Try again',
@@ -71,7 +72,8 @@ const en = {
   'markets.yourAssets': 'Your assets',
   'receive.copyAddress': 'Copy address',
   'receive.hint': 'Show this QR code, or share the address below, to receive SOL and tokens on Solana.',
-  'receive.warning': 'Only send Solana (SPL) assets to this address. Assets sent on other networks cannot be recovered here.',
+  'receive.warning':
+    'Only send Solana (SPL) assets to this address. Assets sent on other networks cannot be recovered here.',
   'send.amount': 'Amount',
   'send.errorExceeds': 'Amount exceeds your balance.',
   'send.errorInvalidAddress': 'That is not a valid Solana address.',
@@ -94,8 +96,10 @@ const en = {
   'settings.activity': 'Activity',
   'settings.activityDesc': 'Recent transaction signatures for the connected wallet.',
   'settings.clusterDesc': 'RPC and wallet authorization target.',
-  'settings.clusterUrlRejected': 'That RPC URL was not accepted, so the previous URL is still in use. RPC URLs must use HTTPS, except local or private-network addresses.',
-  'settings.proxyTokenSaveFailed': 'The proxy token could not be saved to secure storage, so it will only apply until the app restarts. Nothing was stored.',
+  'settings.clusterUrlRejected':
+    'That RPC URL was not accepted, so the previous URL is still in use. RPC URLs must use HTTPS, except local or private-network addresses.',
+  'settings.proxyTokenSaveFailed':
+    'The proxy token could not be saved to secure storage, so it will only apply until the app restarts. Nothing was stored.',
   'settings.coingeckoDesc': 'Market data source. The API key never lives in the app.',
   'settings.language': 'Language',
   'settings.languageDesc': 'App display language.',
@@ -115,7 +119,8 @@ const en = {
   'swap.estimatedReceived': 'Estimated received',
   'swap.failedGeneric': 'The swap failed. Please try again.',
   'swap.fetchingRoute': 'Fetching the best route...',
-  'swap.insufficientSol': 'Not enough SOL in your wallet for this swap plus the network fee. Lower the amount or add SOL, then try again.',
+  'swap.insufficientSol':
+    'Not enough SOL in your wallet for this swap plus the network fee. Lower the amount or add SOL, then try again.',
   'swap.minimumReceived': 'Minimum received',
   'swap.neverCustody': 'SeekerScope never takes custody of your funds.',
   'swap.noRoute': 'No route found',
@@ -171,7 +176,8 @@ const en = {
 export type TranslationKey = keyof typeof en
 
 const id: Record<TranslationKey, string> = {
-  'amount.thousandsWarning': 'Nilai ini akan dieksekusi sebagai {exec}. Bila maksudmu {plain}, tulis jumlahnya tanpa pemisah.',
+  'amount.thousandsWarning':
+    'Nilai ini akan dieksekusi sebagai {exec}. Bila maksudmu {plain}, tulis jumlahnya tanpa pemisah.',
   'connect.backpackDesc': 'Wallet dan exchange dalam satu aplikasi',
   'connect.button': 'Hubungkan wallet',
   'connect.glowDesc': 'Wallet Solana yang sederhana',
@@ -179,7 +185,8 @@ const id: Record<TranslationKey, string> = {
   'connect.seedVaultDesc': 'Bawaan Seeker, dibuat bersama Solflare',
   'connect.solflareDesc': 'Wallet Solana non-kustodian',
   'connect.supported': 'Wallet yang didukung',
-  'connect.subtitle': 'Pilih wallet Solana yang sudah ada di HP kamu untuk melanjutkan — tanpa import, tanpa buat wallet baru.',
+  'connect.subtitle':
+    'Pilih wallet Solana yang sudah ada di HP kamu untuk melanjutkan — tanpa import, tanpa buat wallet baru.',
   'connect.title': 'Hubungkan wallet lain',
   'feedback.connectCanceled': 'Koneksi wallet dibatalkan',
   'feedback.connectCanceledDesc': 'Permintaan koneksi wallet ditutup sebelum otorisasi selesai.',
@@ -192,7 +199,8 @@ const id: Record<TranslationKey, string> = {
   'feedback.signFailed': 'Tanda tangan gagal',
   'feedback.signInSuccess': 'Berhasil masuk',
   'feedback.signInterrupted': 'Tanda tangan terputus',
-  'feedback.signInterruptedDesc': 'Aplikasi wallet kembali tanpa memberi hasil. Periksa wallet kamu sebelum mencoba lagi — permintaan mungkin masih selesai di sana.',
+  'feedback.signInterruptedDesc':
+    'Aplikasi wallet kembali tanpa memberi hasil. Periksa wallet kamu sebelum mencoba lagi — permintaan mungkin masih selesai di sana.',
   'feedback.signSuccess': 'Pesan ditandatangani',
   'feedback.signSuccessDesc': 'Tanda tangan {sig}',
   'feedback.tryAgain': 'Coba lagi',
@@ -228,7 +236,8 @@ const id: Record<TranslationKey, string> = {
   'markets.popular': 'Populer',
   'markets.price': 'Harga',
   'markets.stocks': 'Saham',
-  'markets.stocksDesc': 'Aset dunia nyata yang diperdagangkan sebagai token, harganya langsung dari CoinGecko. Ekor panjang di luar crypto.',
+  'markets.stocksDesc':
+    'Aset dunia nyata yang diperdagangkan sebagai token, harganya langsung dari CoinGecko. Ekor panjang di luar crypto.',
   'markets.stocksLoadFailed': 'Tidak dapat memuat saham tokenisasi',
   'markets.subtitle': 'Cek token, pantau pool-nya',
   'markets.tapPool': 'Ketuk pool untuk swap',
@@ -238,7 +247,8 @@ const id: Record<TranslationKey, string> = {
   'markets.yourAssets': 'Aset kamu',
   'receive.copyAddress': 'Salin alamat',
   'receive.hint': 'Tunjukkan kode QR ini, atau bagikan alamat di bawah, untuk menerima SOL dan token di Solana.',
-  'receive.warning': 'Hanya kirim aset Solana (SPL) ke alamat ini. Aset yang dikirim lewat jaringan lain tidak bisa dikembalikan di sini.',
+  'receive.warning':
+    'Hanya kirim aset Solana (SPL) ke alamat ini. Aset yang dikirim lewat jaringan lain tidak bisa dikembalikan di sini.',
   'send.amount': 'Jumlah',
   'send.errorExceeds': 'Jumlah melebihi saldo kamu.',
   'send.errorInvalidAddress': 'Alamat Solana tidak valid.',
@@ -261,8 +271,10 @@ const id: Record<TranslationKey, string> = {
   'settings.activity': 'Aktivitas',
   'settings.activityDesc': 'Tanda tangan transaksi terakhir untuk wallet yang terhubung.',
   'settings.clusterDesc': 'Target RPC dan otorisasi wallet.',
-  'settings.clusterUrlRejected': 'URL RPC itu tidak diterima, jadi URL sebelumnya tetap dipakai. URL RPC harus memakai HTTPS, kecuali alamat lokal atau jaringan pribadi.',
-  'settings.proxyTokenSaveFailed': 'Token proxy tidak dapat disimpan ke penyimpanan aman, jadi token hanya berlaku sampai aplikasi dimulai ulang. Tidak ada yang tersimpan.',
+  'settings.clusterUrlRejected':
+    'URL RPC itu tidak diterima, jadi URL sebelumnya tetap dipakai. URL RPC harus memakai HTTPS, kecuali alamat lokal atau jaringan pribadi.',
+  'settings.proxyTokenSaveFailed':
+    'Token proxy tidak dapat disimpan ke penyimpanan aman, jadi token hanya berlaku sampai aplikasi dimulai ulang. Tidak ada yang tersimpan.',
   'settings.coingeckoDesc': 'Sumber data pasar. Kunci API tidak pernah ada di aplikasi.',
   'settings.language': 'Bahasa',
   'settings.languageDesc': 'Bahasa tampilan aplikasi.',
@@ -282,7 +294,8 @@ const id: Record<TranslationKey, string> = {
   'swap.estimatedReceived': 'Perkiraan diterima',
   'swap.failedGeneric': 'Swap gagal. Silakan coba lagi.',
   'swap.fetchingRoute': 'Mencari rute terbaik...',
-  'swap.insufficientSol': 'SOL di wallet kamu tidak cukup untuk swap ini ditambah biaya jaringan. Kurangi jumlahnya atau isi SOL dulu, lalu coba lagi.',
+  'swap.insufficientSol':
+    'SOL di wallet kamu tidak cukup untuk swap ini ditambah biaya jaringan. Kurangi jumlahnya atau isi SOL dulu, lalu coba lagi.',
   'swap.minimumReceived': 'Minimum diterima',
   'swap.neverCustody': 'SeekerScope tidak pernah memegang dana kamu.',
   'swap.noRoute': 'Rute tidak ditemukan',
@@ -323,7 +336,8 @@ const id: Record<TranslationKey, string> = {
   'wallet.noPrice': 'Tidak ada harga',
   'wallet.notConnected': 'Wallet belum terhubung',
   'wallet.noTokens': 'Tidak ada akun token di wallet ini.',
-  'wallet.priceErrorHint': 'Harga tidak dapat dimuat. Saldo ditampilkan tanpa nilai — tarik untuk memuat ulang dan mencoba lagi.',
+  'wallet.priceErrorHint':
+    'Harga tidak dapat dimuat. Saldo ditampilkan tanpa nilai — tarik untuk memuat ulang dan mencoba lagi.',
   'wallet.pricesUnavailable': 'Harga tidak tersedia',
   'wallet.receive': 'Terima',
   'wallet.seekerVerified': 'Terverifikasi Seeker',

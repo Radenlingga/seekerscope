@@ -49,9 +49,7 @@ export function useGetTokenAccounts(owner: Address) {
   return useQuery({
     queryFn: async () => {
       const [classic, token2022] = await Promise.all([
-        client.rpc
-          .getTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed' })
-          .send(),
+        client.rpc.getTokenAccountsByOwner(owner, { programId: TOKEN_PROGRAM_ID }, { encoding: 'jsonParsed' }).send(),
         client.rpc
           .getTokenAccountsByOwner(owner, { programId: TOKEN_2022_PROGRAM_ID }, { encoding: 'jsonParsed' })
           .send(),

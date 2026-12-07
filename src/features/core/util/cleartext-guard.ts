@@ -142,10 +142,7 @@ export function wrapFetchWithCleartextGuard<F extends FetchLike>(fetchImpl: F): 
 }
 
 export function isFetchGuarded(fetchImpl: unknown): boolean {
-  return (
-    typeof fetchImpl === 'function' &&
-    (fetchImpl as unknown as Record<string, unknown>)[GUARDED_MARKER] === true
-  )
+  return typeof fetchImpl === 'function' && (fetchImpl as unknown as Record<string, unknown>)[GUARDED_MARKER] === true
 }
 
 type WebSocketConstructorLike = new (...args: never[]) => object
@@ -173,10 +170,7 @@ export function wrapWebSocketWithCleartextGuard<W extends WebSocketConstructorLi
 }
 
 export function isWebSocketGuarded(ctor: unknown): boolean {
-  return (
-    typeof ctor === 'function' &&
-    (ctor as unknown as Record<string, unknown>)[WEBSOCKET_GUARDED_MARKER] === true
-  )
+  return typeof ctor === 'function' && (ctor as unknown as Record<string, unknown>)[WEBSOCKET_GUARDED_MARKER] === true
 }
 
 // Install the guard on the global fetch and the global WebSocket

@@ -11,9 +11,7 @@ export function useMintDecimals(client: SolanaClient, mint: string | undefined) 
   return useQuery({
     enabled: Boolean(mint),
     queryFn: async () => {
-      const response = await client.rpc
-        .getAccountInfo(address(mint as string), { encoding: 'jsonParsed' })
-        .send()
+      const response = await client.rpc.getAccountInfo(address(mint as string), { encoding: 'jsonParsed' }).send()
       const data = (
         response as unknown as {
           value?: { data?: { parsed?: { info?: { decimals?: unknown } } } }

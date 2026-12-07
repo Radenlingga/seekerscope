@@ -119,6 +119,13 @@ export function SendFeatureEntry() {
     getTransactionSigner: wallet.getTransactionSigner,
   })
 
+  // Hoisted out of the memo (finding N46): the memo reads the
+  // catalog prices through dynamic mint keys, for which the React
+  // Compiler infers the whole query object as the dependency — a
+  // manual `catalogMarkets.data` entry could not be preserved.
+  // Closing over this plain value makes the inferred and declared
+  // dependencies the same thing.
+  const catalogData = catalogMarkets.data
   const options = useMemo<SendTokenOption[]>(() => {
     if (!account) {
       return []
@@ -133,7 +140,7 @@ export function SendFeatureEntry() {
       held: true,
       mint: null,
       name: 'Solana',
-      priceUsd: catalogMarkets.data?.[SOL_MINT]?.priceUsd,
+      priceUsd: catalogData?.[SOL_MINT]?.priceUsd,
       symbol: 'SOL',
     })
     const heldMints = new Set<string>([SOL_MINT])
@@ -148,7 +155,7 @@ export function SendFeatureEntry() {
         held: true,
         mint: holding.mint,
         name: entry?.name ?? ellipsify(holding.mint, 6),
-        priceUsd: catalogMarkets.data?.[holding.mint]?.priceUsd,
+        priceUsd: catalogData?.[holding.mint]?.priceUsd,
         symbol: entry?.symbol ?? ellipsify(holding.mint, 4),
       })
     }
@@ -160,11 +167,11 @@ export function SendFeatureEntry() {
       held: false,
       mint: entry.mint,
       name: entry.name,
-      priceUsd: catalogMarkets.data?.[entry.mint]?.priceUsd,
+      priceUsd: catalogData?.[entry.mint]?.priceUsd,
       symbol: entry.symbol,
     }))
     return [...held, ...catalogOnly]
-  }, [account, balance.data, tokenAccounts.data, catalogMarkets.data])
+  }, [account, balance.data, tokenAccounts.data, catalogData])
 
   if (!account) {
     return (
@@ -206,9 +213,7 @@ export function SendFeatureEntry() {
   const parsedAmount = selected ? parseAmountInputToBaseUnits(amountText, selected.decimals) : undefined
   const thousandsRisk = parsedAmount !== undefined ? thousandsSeparatorRisk(amountText) : undefined
   const parsedAmountIdId =
-    parsedAmount !== undefined && selected
-      ? formatBaseUnitsIdId(BigInt(parsedAmount), selected.decimals)
-      : undefined
+    parsedAmount !== undefined && selected ? formatBaseUnitsIdId(BigInt(parsedAmount), selected.decimals) : undefined
 
   function handleMax() {
     if (!selected) {
@@ -350,7 +355,9 @@ export function SendFeatureEntry() {
               {heldOptions.map(renderOption)}
               {catalogGroups.map((group) => (
                 <View key={group.category}>
-                  <Text className={`pb-1 pt-3 text-[11px] font-bold uppercase ${FAINT}`}>{t(CATEGORY_LABELS[group.category])}</Text>
+                  <Text className={`pb-1 pt-3 text-[11px] font-bold uppercase ${FAINT}`}>
+                    {t(CATEGORY_LABELS[group.category])}
+                  </Text>
                   {group.rows.map(renderOption)}
                 </View>
               ))}
@@ -417,7 +424,10 @@ export function SendFeatureEntry() {
           ) : null}
           {selected && selected.priceUsd !== undefined && amountCheck.ok ? (
             <Text className={`text-xs ${FAINT}`}>
-              ≈ {formatUsd(Number(formatBaseUnits(amountCheck.baseUnits.toString(), selected.decimals)) * selected.priceUsd)}
+              ≈{' '}
+              {formatUsd(
+                Number(formatBaseUnits(amountCheck.baseUnits.toString(), selected.decimals)) * selected.priceUsd,
+              )}
             </Text>
           ) : null}
         </View>

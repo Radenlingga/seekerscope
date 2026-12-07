@@ -20,7 +20,8 @@ import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert
 
 const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112'
 
-export const CARD_CLASS = 'w-full rounded-[26px] border border-neutral-200 bg-white dark:border-[#212D30] dark:bg-[#101D20]'
+export const CARD_CLASS =
+  'w-full rounded-[26px] border border-neutral-200 bg-white dark:border-[#212D30] dark:bg-[#101D20]'
 export const CHANGE_GREEN = '#34E3C0'
 export const CHANGE_RED = '#FF7A7A'
 
@@ -145,13 +146,19 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
   return (
     <View className={`${CARD_CLASS} gap-1 p-5`}>
       <View className="flex-row items-center justify-between">
-        <Text className="text-[13px] font-semibold text-neutral-500 dark:text-[#A1A1AB]">{t('wallet.totalBalance')}</Text>
+        <Text className="text-[13px] font-semibold text-neutral-500 dark:text-[#A1A1AB]">
+          {t('wallet.totalBalance')}
+        </Text>
         <Pressable accessibilityLabel="Refresh portfolio" disabled={data.isFetching} onPress={data.handleRefresh}>
           <Ionicons color={tintColor} name={data.isFetching ? 'sync-outline' : 'refresh-outline'} size={18} />
         </Pressable>
       </View>
       <Text className="text-[34px] font-extrabold leading-[40px] text-neutral-900 dark:text-white">
-        {data.totalValue !== undefined ? formatUsd(data.totalValue) : data.priceError ? t('wallet.pricesUnavailable') : 'Loading...'}
+        {data.totalValue !== undefined
+          ? formatUsd(data.totalValue)
+          : data.priceError
+            ? t('wallet.pricesUnavailable')
+            : 'Loading...'}
       </Text>
       {data.changePct !== undefined && data.changeValue !== undefined ? (
         <Text className="text-sm font-bold" style={{ color: data.changeValue >= 0 ? CHANGE_GREEN : CHANGE_RED }}>
@@ -162,7 +169,9 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
       <View className="mt-3 flex-row gap-2">
         <View className="min-h-[44px] flex-1 flex-row items-center gap-2 rounded-[14px] bg-neutral-100 px-3 dark:bg-[#16262A]">
           <View className="h-2 w-2 rounded-full bg-[#34E3C0]" />
-          <Text className="text-[13px] text-neutral-700 dark:text-[#D8D8DE]">{ellipsify(String(account.address), 4)}</Text>
+          <Text className="text-[13px] text-neutral-700 dark:text-[#D8D8DE]">
+            {ellipsify(String(account.address), 4)}
+          </Text>
           <Text className="text-[13px] text-neutral-400 dark:text-[#6D6D77]">· {walletName}</Text>
         </View>
         <Pressable
@@ -171,7 +180,9 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
           onPress={() => void handleCopy()}
         >
           <Ionicons color="#A1A1AB" name="copy-outline" size={14} />
-          <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">{copied ? t('wallet.copied') : t('wallet.copy')}</Text>
+          <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">
+            {copied ? t('wallet.copied') : t('wallet.copy')}
+          </Text>
         </Pressable>
       </View>
       {data.priceError ? (
@@ -179,7 +190,11 @@ export function WalletPortfolioTotal({ account }: { account: Account }) {
         // error's (finding N44): the underlying message can be a
         // developer sentence carrying a raw mint address, so it stays
         // in the data layer and only the friendly keys render here.
-        <WalletUiStatusAlert description={t('wallet.priceErrorHint')} status="danger" title={t('wallet.pricesUnavailable')} />
+        <WalletUiStatusAlert
+          description={t('wallet.priceErrorHint')}
+          status="danger"
+          title={t('wallet.pricesUnavailable')}
+        />
       ) : null}
     </View>
   )
@@ -223,7 +238,9 @@ function TokenRow({
               {formatChange(change)}
             </Text>
           ) : (
-            <Text className="mt-0.5 text-xs font-bold text-neutral-500 dark:text-[#A1A1AB]">{formatChange(change)}</Text>
+            <Text className="mt-0.5 text-xs font-bold text-neutral-500 dark:text-[#A1A1AB]">
+              {formatChange(change)}
+            </Text>
           )
         ) : null}
       </View>

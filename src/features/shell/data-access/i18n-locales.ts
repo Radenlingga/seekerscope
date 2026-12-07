@@ -8,7 +8,8 @@ import type { TranslationKey } from '@/features/shell/data-access/i18n'
 type Dict = Record<TranslationKey, string>
 
 export const vi: Dict = {
-  'amount.thousandsWarning': 'Số tiền này sẽ được thực thi là {exec}. Nếu bạn muốn nhập {plain}, hãy nhập mà không dùng dấu phân cách.',
+  'amount.thousandsWarning':
+    'Số tiền này sẽ được thực thi là {exec}. Nếu bạn muốn nhập {plain}, hãy nhập mà không dùng dấu phân cách.',
   'connect.backpackDesc': 'Ví và sàn giao dịch trong một ứng dụng',
   'connect.button': 'Kết nối ví',
   'connect.glowDesc': 'Ví Solana đơn giản, thân thiện',
@@ -29,7 +30,8 @@ export const vi: Dict = {
   'feedback.signFailed': 'Ký thất bại',
   'feedback.signInSuccess': 'Đã đăng nhập',
   'feedback.signInterrupted': 'Quá trình ký bị gián đoạn',
-  'feedback.signInterruptedDesc': 'Ứng dụng ví đã quay lại mà không báo kết quả. Hãy kiểm tra ví trước khi thử lại — yêu cầu có thể vẫn hoàn tất ở đó.',
+  'feedback.signInterruptedDesc':
+    'Ứng dụng ví đã quay lại mà không báo kết quả. Hãy kiểm tra ví trước khi thử lại — yêu cầu có thể vẫn hoàn tất ở đó.',
   'feedback.signSuccess': 'Đã ký tin nhắn',
   'feedback.signSuccessDesc': 'Chữ ký {sig}',
   'feedback.tryAgain': 'Thử lại',
@@ -46,7 +48,8 @@ export const vi: Dict = {
   'markets.commodities': 'Hàng hóa',
   'markets.commoditiesDesc': 'Vàng và bạc được giao dịch dưới dạng token, giá trực tiếp từ CoinGecko.',
   'markets.commoditiesLoadFailed': 'Không tải được hàng hóa token hóa',
-  'markets.connectHint': 'Kết nối ví ở tab Ví để xem tổng giá trị mọi thứ bạn nắm giữ: crypto, cổ phiếu token hóa và hàng hóa, trong một con số.',
+  'markets.connectHint':
+    'Kết nối ví ở tab Ví để xem tổng giá trị mọi thứ bạn nắm giữ: crypto, cổ phiếu token hóa và hàng hóa, trong một con số.',
   'markets.crypto': 'Crypto',
   'markets.dataBy': 'Dữ liệu giá từ CoinGecko · Dữ liệu pool từ GeckoTerminal.',
   'markets.gainer': 'Gainer',
@@ -64,7 +67,8 @@ export const vi: Dict = {
   'markets.popular': 'Phổ biến',
   'markets.price': 'Giá',
   'markets.stocks': 'Cổ phiếu',
-  'markets.stocksDesc': 'Tài sản thực được giao dịch dưới dạng token, giá trực tiếp từ CoinGecko. Đuôi dài vượt ra ngoài crypto.',
+  'markets.stocksDesc':
+    'Tài sản thực được giao dịch dưới dạng token, giá trực tiếp từ CoinGecko. Đuôi dài vượt ra ngoài crypto.',
   'markets.stocksLoadFailed': 'Không tải được cổ phiếu token hóa',
   'markets.subtitle': 'Kiểm tra token, theo dõi các pool',
   'markets.tapPool': 'Chạm vào pool để hoán đổi',
@@ -74,14 +78,16 @@ export const vi: Dict = {
   'markets.yourAssets': 'Tài sản của bạn',
   'receive.copyAddress': 'Sao chép địa chỉ',
   'receive.hint': 'Đưa mã QR này hoặc chia sẻ địa chỉ bên dưới để nhận SOL và token trên Solana.',
-  'receive.warning': 'Chỉ gửi tài sản Solana (SPL) tới địa chỉ này. Tài sản gửi qua mạng khác sẽ không thể khôi phục tại đây.',
+  'receive.warning':
+    'Chỉ gửi tài sản Solana (SPL) tới địa chỉ này. Tài sản gửi qua mạng khác sẽ không thể khôi phục tại đây.',
   'send.amount': 'Số lượng',
   'send.errorExceeds': 'Số lượng vượt quá số dư của bạn.',
   'send.errorInvalidAddress': 'Đó không phải là địa chỉ Solana hợp lệ.',
   'send.errorInvalidAmount': 'Nhập số lượng hợp lệ.',
   'send.errorZero': 'Số lượng phải lớn hơn 0.',
   'send.failed': 'Gửi thất bại',
-  'send.feeNote': 'Phí mạng (khoảng 0.000005 SOL) được trả từ số dư SOL của bạn. Nếu người nhận chưa có tài khoản cho token này, phí thuê tài khoản token một lần khoảng 0.002 SOL cũng do bạn trả. Gửi SOL luôn giữ lại phí này.',
+  'send.feeNote':
+    'Phí mạng (khoảng 0.000005 SOL) được trả từ số dư SOL của bạn. Nếu người nhận chưa có tài khoản cho token này, phí thuê tài khoản token một lần khoảng 0.002 SOL cũng do bạn trả. Gửi SOL luôn giữ lại phí này.',
   'send.loadingBalances': 'Đang tải số dư...',
   'send.noBalance': 'Không có số dư',
   'send.paste': 'Dán',
@@ -96,8 +102,10 @@ export const vi: Dict = {
   'settings.activity': 'Hoạt động',
   'settings.activityDesc': 'Các chữ ký giao dịch gần đây của ví đã kết nối.',
   'settings.clusterDesc': 'Đích RPC và ủy quyền ví.',
-  'settings.clusterUrlRejected': 'URL RPC đó không được chấp nhận, nên URL trước vẫn được sử dụng. URL RPC phải dùng HTTPS, ngoại trừ địa chỉ cục bộ hoặc mạng riêng.',
-  'settings.proxyTokenSaveFailed': 'Không thể lưu mã thông báo proxy vào bộ nhớ an toàn, vì vậy mã chỉ có hiệu lực cho đến khi ứng dụng khởi động lại. Không có gì được lưu.',
+  'settings.clusterUrlRejected':
+    'URL RPC đó không được chấp nhận, nên URL trước vẫn được sử dụng. URL RPC phải dùng HTTPS, ngoại trừ địa chỉ cục bộ hoặc mạng riêng.',
+  'settings.proxyTokenSaveFailed':
+    'Không thể lưu mã thông báo proxy vào bộ nhớ an toàn, vì vậy mã chỉ có hiệu lực cho đến khi ứng dụng khởi động lại. Không có gì được lưu.',
   'settings.coingeckoDesc': 'Nguồn dữ liệu thị trường. Khóa API không bao giờ nằm trong ứng dụng.',
   'settings.language': 'Ngôn ngữ',
   'settings.languageDesc': 'Ngôn ngữ hiển thị của ứng dụng.',
@@ -117,7 +125,8 @@ export const vi: Dict = {
   'swap.estimatedReceived': 'Ước tính nhận được',
   'swap.failedGeneric': 'Hoán đổi thất bại. Vui lòng thử lại.',
   'swap.fetchingRoute': 'Đang tìm tuyến tốt nhất...',
-  'swap.insufficientSol': 'Ví của bạn không đủ SOL cho lần hoán đổi này cộng với phí mạng. Hãy giảm số lượng hoặc nạp thêm SOL rồi thử lại.',
+  'swap.insufficientSol':
+    'Ví của bạn không đủ SOL cho lần hoán đổi này cộng với phí mạng. Hãy giảm số lượng hoặc nạp thêm SOL rồi thử lại.',
   'swap.minimumReceived': 'Tối thiểu nhận được',
   'swap.neverCustody': 'SeekerScope không bao giờ giữ tiền của bạn.',
   'swap.noRoute': 'Không tìm thấy tuyến',
@@ -147,7 +156,8 @@ export const vi: Dict = {
   'wallet.copied': 'Đã sao chép',
   'wallet.copy': 'Sao chép',
   'wallet.dataSource': 'Nguồn dữ liệu',
-  'wallet.dataSourceDesc': 'Giá được tải qua URL cơ sở proxy của riêng bạn. Khóa API CoinGecko nằm trên máy chủ và không bao giờ có trong ứng dụng.',
+  'wallet.dataSourceDesc':
+    'Giá được tải qua URL cơ sở proxy của riêng bạn. Khóa API CoinGecko nằm trên máy chủ và không bao giờ có trong ứng dụng.',
   'wallet.disconnect': 'Ngắt kết nối',
   'wallet.failedGeneric': 'Yêu cầu ví thất bại. Vui lòng thử lại.',
   'wallet.footer': 'Dữ liệu giá từ CoinGecko.',
@@ -191,7 +201,8 @@ export const zhHK: Dict = {
   'feedback.signFailed': '簽署失敗',
   'feedback.signInSuccess': '已登入',
   'feedback.signInterrupted': '簽署中斷',
-  'feedback.signInterruptedDesc': '錢包應用程式已返回，但未有報告結果。請先檢查你的錢包再重試 — 要求可能仍會在那邊完成。',
+  'feedback.signInterruptedDesc':
+    '錢包應用程式已返回，但未有報告結果。請先檢查你的錢包再重試 — 要求可能仍會在那邊完成。',
   'feedback.signSuccess': '訊息已簽署',
   'feedback.signSuccessDesc': '簽署 {sig}',
   'feedback.tryAgain': '再試一次',
@@ -243,7 +254,8 @@ export const zhHK: Dict = {
   'send.errorInvalidAmount': '請輸入有效金額。',
   'send.errorZero': '金額必須大於零。',
   'send.failed': '發送失敗',
-  'send.feeNote': '網絡費用（約 0.000005 SOL）從你的 SOL 餘額扣除。如果收款人尚沒有此代幣的賬戶，一次性的代幣賬戶租金約 0.002 SOL 也由你支付。發送 SOL 時總會預留這筆費用。',
+  'send.feeNote':
+    '網絡費用（約 0.000005 SOL）從你的 SOL 餘額扣除。如果收款人尚沒有此代幣的賬戶，一次性的代幣賬戶租金約 0.002 SOL 也由你支付。發送 SOL 時總會預留這筆費用。',
   'send.loadingBalances': '正在載入餘額...',
   'send.noBalance': '沒有餘額',
   'send.paste': '貼上',
@@ -258,8 +270,10 @@ export const zhHK: Dict = {
   'settings.activity': '活動',
   'settings.activityDesc': '已連接錢包的最近交易簽名。',
   'settings.clusterDesc': 'RPC 和錢包授權目標。',
-  'settings.clusterUrlRejected': '該 RPC 網址不獲接受，因此仍會使用之前的網址。RPC 網址必須使用 HTTPS，本機或私人網絡地址除外。',
-  'settings.proxyTokenSaveFailed': '無法將代理令牌儲存至安全儲存空間，因此它只會在應用程式重新啟動前有效。未儲存任何內容。',
+  'settings.clusterUrlRejected':
+    '該 RPC 網址不獲接受，因此仍會使用之前的網址。RPC 網址必須使用 HTTPS，本機或私人網絡地址除外。',
+  'settings.proxyTokenSaveFailed':
+    '無法將代理令牌儲存至安全儲存空間，因此它只會在應用程式重新啟動前有效。未儲存任何內容。',
   'settings.coingeckoDesc': '市場資料來源。API 金鑰永遠不會放在應用程式內。',
   'settings.language': '語言',
   'settings.languageDesc': '應用程式顯示語言。',
@@ -309,7 +323,8 @@ export const zhHK: Dict = {
   'wallet.copied': '已複製',
   'wallet.copy': '複製',
   'wallet.dataSource': '資料來源',
-  'wallet.dataSourceDesc': '價格透過你自己的代理基底 URL 載入。CoinGecko API 金鑰保留在伺服器上，永遠不會放進應用程式。',
+  'wallet.dataSourceDesc':
+    '價格透過你自己的代理基底 URL 載入。CoinGecko API 金鑰保留在伺服器上，永遠不會放進應用程式。',
   'wallet.disconnect': '中斷連接',
   'wallet.failedGeneric': '錢包請求失敗，請再試一次。',
   'wallet.footer': '價格資料由 CoinGecko 提供。',
@@ -404,7 +419,8 @@ export const zhCN: Dict = {
   'send.errorInvalidAmount': '请输入有效金额。',
   'send.errorZero': '金额必须大于零。',
   'send.failed': '发送失败',
-  'send.feeNote': '网络费用（约 0.000005 SOL）从你的 SOL 余额扣除。如果收款人尚没有此代币的账户，一次性的代币账户租金约 0.002 SOL 也由你支付。发送 SOL 时总会预留这笔费用。',
+  'send.feeNote':
+    '网络费用（约 0.000005 SOL）从你的 SOL 余额扣除。如果收款人尚没有此代币的账户，一次性的代币账户租金约 0.002 SOL 也由你支付。发送 SOL 时总会预留这笔费用。',
   'send.loadingBalances': '正在加载余额...',
   'send.noBalance': '没有余额',
   'send.paste': '粘贴',
@@ -419,7 +435,8 @@ export const zhCN: Dict = {
   'settings.activity': '活动',
   'settings.activityDesc': '已连接钱包的最近交易签名。',
   'settings.clusterDesc': 'RPC 和钱包授权目标。',
-  'settings.clusterUrlRejected': '该 RPC 网址未被接受，因此仍使用之前的网址。RPC 网址必须使用 HTTPS，本地或专用网络地址除外。',
+  'settings.clusterUrlRejected':
+    '该 RPC 网址未被接受，因此仍使用之前的网址。RPC 网址必须使用 HTTPS，本地或专用网络地址除外。',
   'settings.proxyTokenSaveFailed': '无法将代理令牌保存到安全存储，因此它只会在应用重启前有效。未保存任何内容。',
   'settings.coingeckoDesc': '市场数据来源。API 密钥永远不会放在应用内。',
   'settings.language': '语言',
@@ -492,7 +509,8 @@ export const zhCN: Dict = {
 }
 
 export const hi: Dict = {
-  'amount.thousandsWarning': 'यह राशि {exec} के रूप में निष्पादित होगी। यदि आपका मतलब {plain} है, तो राशि को बिना विभाजक के लिखें।',
+  'amount.thousandsWarning':
+    'यह राशि {exec} के रूप में निष्पादित होगी। यदि आपका मतलब {plain} है, तो राशि को बिना विभाजक के लिखें।',
   'connect.backpackDesc': 'एक ऐप में वॉलेट और एक्सचेंज',
   'connect.button': 'वॉलेट कनेक्ट करें',
   'connect.glowDesc': 'सरल, आसान Solana वॉलेट',
@@ -513,7 +531,8 @@ export const hi: Dict = {
   'feedback.signFailed': 'हस्ताक्षर विफल',
   'feedback.signInSuccess': 'साइन इन हो गया',
   'feedback.signInterrupted': 'हस्ताक्षर बाधित हुआ',
-  'feedback.signInterruptedDesc': 'वॉलेट ऐप बिना परिणाम बताए वापस आ गया। फिर से कोशिश करने से पहले अपना वॉलेट जांचें — अनुरोध वहां अभी भी पूरा हो सकता है।',
+  'feedback.signInterruptedDesc':
+    'वॉलेट ऐप बिना परिणाम बताए वापस आ गया। फिर से कोशिश करने से पहले अपना वॉलेट जांचें — अनुरोध वहां अभी भी पूरा हो सकता है।',
   'feedback.signSuccess': 'संदेश पर हस्ताक्षर हो गया',
   'feedback.signSuccessDesc': 'हस्ताक्षर {sig}',
   'feedback.tryAgain': 'फिर कोशिश करें',
@@ -530,7 +549,8 @@ export const hi: Dict = {
   'markets.commodities': 'कमोडिटी',
   'markets.commoditiesDesc': 'सोना और चाँदी जो टोकन के रूप में ट्रेड होते हैं, कीमतें CoinGecko से लाइव।',
   'markets.commoditiesLoadFailed': 'टोकनकृत वस्तुएँ लोड नहीं हो सकीं',
-  'markets.connectHint': 'वॉलेट टैब पर अपना वॉलेट कनेक्ट करें और अपनी हर होल्डिंग का संयुक्त मूल्य एक ही कुल में देखें: क्रिप्टो, टोकनकृत स्टॉक और वस्तुएँ।',
+  'markets.connectHint':
+    'वॉलेट टैब पर अपना वॉलेट कनेक्ट करें और अपनी हर होल्डिंग का संयुक्त मूल्य एक ही कुल में देखें: क्रिप्टो, टोकनकृत स्टॉक और वस्तुएँ।',
   'markets.crypto': 'क्रिप्टो',
   'markets.dataBy': 'कीमत डेटा CoinGecko द्वारा · पूल डेटा GeckoTerminal द्वारा।',
   'markets.gainer': 'गेनर',
@@ -548,7 +568,8 @@ export const hi: Dict = {
   'markets.popular': 'लोकप्रिय',
   'markets.price': 'कीमत',
   'markets.stocks': 'शेयर',
-  'markets.stocksDesc': 'वास्तविक दुनिया की संपत्तियाँ जो टोकन के रूप में ट्रेड होती हैं, कीमतें CoinGecko से लाइव। क्रिप्टो से आगे की लंबी पूंछ।',
+  'markets.stocksDesc':
+    'वास्तविक दुनिया की संपत्तियाँ जो टोकन के रूप में ट्रेड होती हैं, कीमतें CoinGecko से लाइव। क्रिप्टो से आगे की लंबी पूंछ।',
   'markets.stocksLoadFailed': 'टोकनकृत स्टॉक लोड नहीं हो सके',
   'markets.subtitle': 'टोकन जांचें, पूल देखें',
   'markets.tapPool': 'स्वैप के लिए पूल पर टैप करें',
@@ -565,7 +586,8 @@ export const hi: Dict = {
   'send.errorInvalidAmount': 'मान्य राशि दर्ज करें।',
   'send.errorZero': 'राशि शून्य से अधिक होनी चाहिए।',
   'send.failed': 'भेजना विफल',
-  'send.feeNote': 'नेटवर्क शुल्क (लगभग 0.000005 SOL) आपके SOL बैलेंस से चुकाया जाता है। यदि प्राप्तकर्ता के पास इस टोकन का खाता नहीं है, तो लगभग 0.002 SOL का एकमुश्त टोकन खाता किराया भी आप ही चुकाते हैं। SOL भेजते समय यह शुल्क हमेशा बचा रखा जाता है।',
+  'send.feeNote':
+    'नेटवर्क शुल्क (लगभग 0.000005 SOL) आपके SOL बैलेंस से चुकाया जाता है। यदि प्राप्तकर्ता के पास इस टोकन का खाता नहीं है, तो लगभग 0.002 SOL का एकमुश्त टोकन खाता किराया भी आप ही चुकाते हैं। SOL भेजते समय यह शुल्क हमेशा बचा रखा जाता है।',
   'send.loadingBalances': 'बैलेंस लोड हो रहे हैं...',
   'send.noBalance': 'कोई बैलेंस नहीं',
   'send.paste': 'चिपकाएँ',
@@ -580,8 +602,10 @@ export const hi: Dict = {
   'settings.activity': 'गतिविधि',
   'settings.activityDesc': 'कनेक्ट किए गए वॉलेट के हाल के लेनदेन हस्ताक्षर।',
   'settings.clusterDesc': 'RPC और वॉलेट प्राधिकरण लक्ष्य।',
-  'settings.clusterUrlRejected': 'वह RPC URL स्वीकार नहीं किया गया, इसलिए पिछला URL ही उपयोग में रहेगा। RPC URL के लिए HTTPS आवश्यक है, स्थानीय या निजी नेटवर्क पतों को छोड़कर।',
-  'settings.proxyTokenSaveFailed': 'प्रॉक्सी टोकन सुरक्षित संग्रहण में सहेजा नहीं जा सका, इसलिए यह केवल तब तक लागू रहेगा जब तक ऐप पुनरारंभ नहीं होता। कुछ भी सहेजा नहीं गया।',
+  'settings.clusterUrlRejected':
+    'वह RPC URL स्वीकार नहीं किया गया, इसलिए पिछला URL ही उपयोग में रहेगा। RPC URL के लिए HTTPS आवश्यक है, स्थानीय या निजी नेटवर्क पतों को छोड़कर।',
+  'settings.proxyTokenSaveFailed':
+    'प्रॉक्सी टोकन सुरक्षित संग्रहण में सहेजा नहीं जा सका, इसलिए यह केवल तब तक लागू रहेगा जब तक ऐप पुनरारंभ नहीं होता। कुछ भी सहेजा नहीं गया।',
   'settings.coingeckoDesc': 'बाज़ार डेटा स्रोत। API कुंजी कभी ऐप में नहीं रहती।',
   'settings.language': 'भाषा',
   'settings.languageDesc': 'ऐप की प्रदर्शन भाषा।',
@@ -601,7 +625,8 @@ export const hi: Dict = {
   'swap.estimatedReceived': 'अनुमानित प्राप्ति',
   'swap.failedGeneric': 'स्वैप विफल हो गया। कृपया फिर से कोशिश करें।',
   'swap.fetchingRoute': 'सर्वोत्तम रूट खोजा जा रहा है...',
-  'swap.insufficientSol': 'आपके वॉलेट में इस स्वैप और नेटवर्क शुल्क के लिए पर्याप्त SOL नहीं है। राशि कम करें या SOL जोड़ें, फिर फिर से कोशिश करें।',
+  'swap.insufficientSol':
+    'आपके वॉलेट में इस स्वैप और नेटवर्क शुल्क के लिए पर्याप्त SOL नहीं है। राशि कम करें या SOL जोड़ें, फिर फिर से कोशिश करें।',
   'swap.minimumReceived': 'न्यूनतम प्राप्ति',
   'swap.neverCustody': 'SeekerScope आपके फंड को कभी अपनी हिरासत में नहीं लेता।',
   'swap.noRoute': 'कोई रूट नहीं मिला',
@@ -631,7 +656,8 @@ export const hi: Dict = {
   'wallet.copied': 'कॉपी हो गया',
   'wallet.copy': 'कॉपी करें',
   'wallet.dataSource': 'डेटा स्रोत',
-  'wallet.dataSourceDesc': 'कीमतें आपके अपने प्रॉक्सी बेस URL से लोड होती हैं। CoinGecko API कुंजी सर्वर पर ही रहती है और कभी ऐप में नहीं जाती।',
+  'wallet.dataSourceDesc':
+    'कीमतें आपके अपने प्रॉक्सी बेस URL से लोड होती हैं। CoinGecko API कुंजी सर्वर पर ही रहती है और कभी ऐप में नहीं जाती।',
   'wallet.disconnect': 'डिस्कनेक्ट करें',
   'wallet.failedGeneric': 'वॉलेट अनुरोध विफल हो गया। कृपया फिर से कोशिश करें।',
   'wallet.footer': 'कीमत डेटा CoinGecko द्वारा।',
@@ -675,7 +701,8 @@ export const th: Dict = {
   'feedback.signFailed': 'การลงนามล้มเหลว',
   'feedback.signInSuccess': 'ลงชื่อเข้าใช้แล้ว',
   'feedback.signInterrupted': 'การลงนามถูกขัดจังหวะ',
-  'feedback.signInterruptedDesc': 'แอปวอลเล็ตกลับมาโดยไม่ได้รายงานผล โปรดตรวจสอบวอลเล็ตของคุณก่อนลองอีกครั้ง — คำขออาจยังดำเนินการต่อที่นั่น',
+  'feedback.signInterruptedDesc':
+    'แอปวอลเล็ตกลับมาโดยไม่ได้รายงานผล โปรดตรวจสอบวอลเล็ตของคุณก่อนลองอีกครั้ง — คำขออาจยังดำเนินการต่อที่นั่น',
   'feedback.signSuccess': 'ลงนามข้อความแล้ว',
   'feedback.signSuccessDesc': 'ลายเซ็น {sig}',
   'feedback.tryAgain': 'ลองอีกครั้ง',
@@ -727,7 +754,8 @@ export const th: Dict = {
   'send.errorInvalidAmount': 'กรอกจำนวนที่ถูกต้อง',
   'send.errorZero': 'จำนวนต้องมากกว่าศูนย์',
   'send.failed': 'ส่งไม่สำเร็จ',
-  'send.feeNote': 'ค่าธรรมเนียมเครือข่าย (ประมาณ 0.000005 SOL) จ่ายจากยอด SOL ของคุณ หากผู้รับยังไม่มีบัญชีสำหรับโทเคนนี้ ค่าเช่าบัญชีโทเคนครั้งเดียวประมาณ 0.002 SOL ก็จ่ายโดยคุณเช่นกัน การส่ง SOL จะกันค่าธรรมเนียมนี้ไว้เสมอ',
+  'send.feeNote':
+    'ค่าธรรมเนียมเครือข่าย (ประมาณ 0.000005 SOL) จ่ายจากยอด SOL ของคุณ หากผู้รับยังไม่มีบัญชีสำหรับโทเคนนี้ ค่าเช่าบัญชีโทเคนครั้งเดียวประมาณ 0.002 SOL ก็จ่ายโดยคุณเช่นกัน การส่ง SOL จะกันค่าธรรมเนียมนี้ไว้เสมอ',
   'send.loadingBalances': 'กำลังโหลดยอดคงเหลือ...',
   'send.noBalance': 'ไม่มียอดคงเหลือ',
   'send.paste': 'วาง',
@@ -742,8 +770,10 @@ export const th: Dict = {
   'settings.activity': 'กิจกรรม',
   'settings.activityDesc': 'ลายเซ็นธุรกรรมล่าสุดของกระเป๋าที่เชื่อมต่อ',
   'settings.clusterDesc': 'เป้าหมาย RPC และการอนุญาตกระเป๋า',
-  'settings.clusterUrlRejected': 'URL RPC นั้นไม่ได้รับการยอมรับ ดังนั้น URL เดิมยังคงถูกใช้งานอยู่ URL RPC ต้องใช้ HTTPS ยกเว้นที่อยู่ภายในเครื่องหรือเครือข่ายส่วนตัว',
-  'settings.proxyTokenSaveFailed': 'ไม่สามารถบันทึกโทเค็นพร็อกซีลงในที่เก็บข้อมูลที่ปลอดภัยได้ ดังนั้นโทเค็นจะมีผลจนกว่าแอปจะรีสตาร์ทเท่านั้น ไม่มีการบันทึกใด ๆ',
+  'settings.clusterUrlRejected':
+    'URL RPC นั้นไม่ได้รับการยอมรับ ดังนั้น URL เดิมยังคงถูกใช้งานอยู่ URL RPC ต้องใช้ HTTPS ยกเว้นที่อยู่ภายในเครื่องหรือเครือข่ายส่วนตัว',
+  'settings.proxyTokenSaveFailed':
+    'ไม่สามารถบันทึกโทเค็นพร็อกซีลงในที่เก็บข้อมูลที่ปลอดภัยได้ ดังนั้นโทเค็นจะมีผลจนกว่าแอปจะรีสตาร์ทเท่านั้น ไม่มีการบันทึกใด ๆ',
   'settings.coingeckoDesc': 'แหล่งข้อมูลตลาด คีย์ API ไม่เคยอยู่ในแอป',
   'settings.language': 'ภาษา',
   'settings.languageDesc': 'ภาษาที่แสดงในแอป',
@@ -797,8 +827,7 @@ export const th: Dict = {
   'wallet.disconnect': 'ยกเลิกการเชื่อมต่อ',
   'wallet.failedGeneric': 'คำขอวอลเล็ตล้มเหลว โปรดลองอีกครั้ง',
   'wallet.footer': 'ข้อมูลราคาโดย CoinGecko',
-  'wallet.insufficientSol':
-    'SOL ในวอลเล็ตของคุณไม่พอสำหรับธุรกรรมนี้รวมค่าธรรมเนียมเครือข่าย โปรดลดจำนวนหรือเติม SOL แล้วลองอีกครั้ง',
+  'wallet.insufficientSol': 'SOL ในวอลเล็ตของคุณไม่พอสำหรับธุรกรรมนี้รวมค่าธรรมเนียมเครือข่าย โปรดลดจำนวนหรือเติม SOL แล้วลองอีกครั้ง',
   'wallet.mainWallet': 'กระเป๋าหลัก',
   'wallet.noPrice': 'ไม่มีราคา',
   'wallet.notConnected': 'ยังไม่ได้เชื่อมต่อกระเป๋าเงิน',
@@ -816,7 +845,8 @@ export const th: Dict = {
 }
 
 export const ja: Dict = {
-  'amount.thousandsWarning': 'この金額は {exec} として実行されます。{plain} のつもりであれば、区切り文字を使わずに入力してください。',
+  'amount.thousandsWarning':
+    'この金額は {exec} として実行されます。{plain} のつもりであれば、区切り文字を使わずに入力してください。',
   'connect.backpackDesc': 'ウォレットと取引所がひとつのアプリに',
   'connect.button': 'ウォレットを接続',
   'connect.glowDesc': 'シンプルで使いやすいSolanaウォレット',
@@ -824,7 +854,8 @@ export const ja: Dict = {
   'connect.seedVaultDesc': 'Seekerに内蔵、Solflareと共同開発',
   'connect.solflareDesc': 'ノンカストディアルSolanaウォレット',
   'connect.supported': '対応ウォレット',
-  'connect.subtitle': '続行するには、スマートフォンにすでにある Solana ウォレットを選んでください — インポートも新規作成も不要です。',
+  'connect.subtitle':
+    '続行するには、スマートフォンにすでにある Solana ウォレットを選んでください — インポートも新規作成も不要です。',
   'connect.title': '他のウォレットを接続',
   'feedback.connectCanceled': 'ウォレット接続がキャンセルされました',
   'feedback.connectCanceledDesc': '承認が完了する前にウォレット接続リクエストが閉じられました。',
@@ -837,7 +868,8 @@ export const ja: Dict = {
   'feedback.signFailed': '署名に失敗しました',
   'feedback.signInSuccess': 'サインインしました',
   'feedback.signInterrupted': '署名が中断されました',
-  'feedback.signInterruptedDesc': 'ウォレットアプリが結果を報告せずに戻りました。再試行する前にウォレットを確認してください — リクエストがそちらで完了する可能性があります。',
+  'feedback.signInterruptedDesc':
+    'ウォレットアプリが結果を報告せずに戻りました。再試行する前にウォレットを確認してください — リクエストがそちらで完了する可能性があります。',
   'feedback.signSuccess': 'メッセージに署名しました',
   'feedback.signSuccessDesc': '署名 {sig}',
   'feedback.tryAgain': 'もう一度試す',
@@ -854,7 +886,8 @@ export const ja: Dict = {
   'markets.commodities': 'コモディティ',
   'markets.commoditiesDesc': 'トークンとして取引される金と銀。価格はCoinGeckoのライブ価格です。',
   'markets.commoditiesLoadFailed': 'トークン化コモディティを読み込めませんでした',
-  'markets.connectHint': 'ウォレットタブでウォレットを接続すると、保有する暗号資産、トークン化株式、コモディティの合計額をひとつにまとめて確認できます。',
+  'markets.connectHint':
+    'ウォレットタブでウォレットを接続すると、保有する暗号資産、トークン化株式、コモディティの合計額をひとつにまとめて確認できます。',
   'markets.crypto': '暗号資産',
   'markets.dataBy': '価格データはCoinGecko、プールデータはGeckoTerminal提供。',
   'markets.gainer': '値上がり',
@@ -872,7 +905,8 @@ export const ja: Dict = {
   'markets.popular': '人気',
   'markets.price': '価格',
   'markets.stocks': '株式',
-  'markets.stocksDesc': 'トークンとして取引される実物資産。価格はCoinGeckoのライブ価格。暗号資産の先にあるロングテール。',
+  'markets.stocksDesc':
+    'トークンとして取引される実物資産。価格はCoinGeckoのライブ価格。暗号資産の先にあるロングテール。',
   'markets.stocksLoadFailed': 'トークン化株式を読み込めませんでした',
   'markets.subtitle': 'トークンをチェックし、プールを監視',
   'markets.tapPool': 'プールをタップしてスワップ',
@@ -882,14 +916,16 @@ export const ja: Dict = {
   'markets.yourAssets': 'あなたの資産',
   'receive.copyAddress': 'アドレスをコピー',
   'receive.hint': 'このQRコードを見せるか、下のアドレスを共有して、SolanaでSOLとトークンを受け取ります。',
-  'receive.warning': 'このアドレスにはSolana（SPL）資産のみ送信してください。他のネットワークから送られた資産はここでは取り戻せません。',
+  'receive.warning':
+    'このアドレスにはSolana（SPL）資産のみ送信してください。他のネットワークから送られた資産はここでは取り戻せません。',
   'send.amount': '数量',
   'send.errorExceeds': '金額が残高を超えています。',
   'send.errorInvalidAddress': '有効なSolanaアドレスではありません。',
   'send.errorInvalidAmount': '有効な金額を入力してください。',
   'send.errorZero': '金額は0より大きくなければなりません。',
   'send.failed': '送信に失敗しました',
-  'send.feeNote': 'ネットワーク手数料（約0.000005 SOL）はあなたのSOL残高から支払われます。受取人がこのトークンのアカウントをまだ持っていない場合、約0.002 SOLの一度きりのトークンアカウント料金もあなたが支払います。SOLの送信では常にこの手数料分が残されます。',
+  'send.feeNote':
+    'ネットワーク手数料（約0.000005 SOL）はあなたのSOL残高から支払われます。受取人がこのトークンのアカウントをまだ持っていない場合、約0.002 SOLの一度きりのトークンアカウント料金もあなたが支払います。SOLの送信では常にこの手数料分が残されます。',
   'send.loadingBalances': '残高を読み込み中...',
   'send.noBalance': '残高なし',
   'send.paste': '貼り付け',
@@ -904,8 +940,10 @@ export const ja: Dict = {
   'settings.activity': 'アクティビティ',
   'settings.activityDesc': '接続中のウォレットの最近のトランザクション署名。',
   'settings.clusterDesc': 'RPCとウォレット承認の対象。',
-  'settings.clusterUrlRejected': 'そのRPC URLは受け付けられなかったため、以前のURLが引き続き使用されます。RPC URLはHTTPSを使用する必要があります（ローカルまたはプライベートネットワークのアドレスを除く）。',
-  'settings.proxyTokenSaveFailed': 'プロキシトークンを安全なストレージに保存できなかったため、このトークンはアプリを再起動するまでのみ有効です。何も保存されていません。',
+  'settings.clusterUrlRejected':
+    'そのRPC URLは受け付けられなかったため、以前のURLが引き続き使用されます。RPC URLはHTTPSを使用する必要があります（ローカルまたはプライベートネットワークのアドレスを除く）。',
+  'settings.proxyTokenSaveFailed':
+    'プロキシトークンを安全なストレージに保存できなかったため、このトークンはアプリを再起動するまでのみ有効です。何も保存されていません。',
   'settings.coingeckoDesc': '市場データのソース。APIキーがアプリ内に置かれることはありません。',
   'settings.language': '言語',
   'settings.languageDesc': 'アプリの表示言語。',
@@ -925,7 +963,8 @@ export const ja: Dict = {
   'swap.estimatedReceived': '受取見込み',
   'swap.failedGeneric': 'スワップに失敗しました。もう一度お試しください。',
   'swap.fetchingRoute': '最適なルートを取得中...',
-  'swap.insufficientSol': 'このスワップとネットワーク手数料をまかなう SOL がウォレットに不足しています。金額を減らすか、SOL を追加してからもう一度お試しください。',
+  'swap.insufficientSol':
+    'このスワップとネットワーク手数料をまかなう SOL がウォレットに不足しています。金額を減らすか、SOL を追加してからもう一度お試しください。',
   'swap.minimumReceived': '最低受取額',
   'swap.neverCustody': 'SeekerScopeがあなたの資金を預かることは決してありません。',
   'swap.noRoute': 'ルートが見つかりません',
@@ -955,7 +994,8 @@ export const ja: Dict = {
   'wallet.copied': 'コピーしました',
   'wallet.copy': 'コピー',
   'wallet.dataSource': 'データソース',
-  'wallet.dataSourceDesc': '価格はあなた自身のプロキシのベースURL経由で読み込まれます。CoinGeckoのAPIキーはサーバー上にあり、アプリには決して入りません。',
+  'wallet.dataSourceDesc':
+    '価格はあなた自身のプロキシのベースURL経由で読み込まれます。CoinGeckoのAPIキーはサーバー上にあり、アプリには決して入りません。',
   'wallet.disconnect': '切断',
   'wallet.failedGeneric': 'ウォレットへのリクエストに失敗しました。もう一度お試しください。',
   'wallet.footer': '価格データはCoinGecko提供。',
@@ -965,7 +1005,8 @@ export const ja: Dict = {
   'wallet.noPrice': '価格なし',
   'wallet.notConnected': 'ウォレットが接続されていません',
   'wallet.noTokens': 'このウォレットのトークンアカウントが見つかりません。',
-  'wallet.priceErrorHint': '価格を読み込めませんでした。残高は金額なしで表示されています — 引っ張って更新し、もう一度お試しください。',
+  'wallet.priceErrorHint':
+    '価格を読み込めませんでした。残高は金額なしで表示されています — 引っ張って更新し、もう一度お試しください。',
   'wallet.pricesUnavailable': '価格を取得できません',
   'wallet.receive': '受信',
   'wallet.seekerVerified': 'Seeker認証済み',

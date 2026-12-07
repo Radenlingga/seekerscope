@@ -200,7 +200,11 @@ try {
     // One rejected batch of 5, then 5 single-address retries.
     assert.equal(priceCalls().length, 6)
     assert.equal(addressesOf(priceCalls()[0]).length, 5)
-    assert.ok(priceCalls().slice(1).every((call) => addressesOf(call).length === 1))
+    assert.ok(
+      priceCalls()
+        .slice(1)
+        .every((call) => addressesOf(call).length === 1),
+    )
     assert.equal(Object.keys(prices).length, 5)
     assert.equal(prices[mints[4]].usd, 2.5)
   })
@@ -239,7 +243,6 @@ try {
     assert.equal(partial[mints[35]], undefined)
     failMultiOnCalls = new Set()
   })
-
 } finally {
   globalThis.fetch = originalFetch
 }

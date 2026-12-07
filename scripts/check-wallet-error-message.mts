@@ -38,9 +38,8 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { classifyWalletTxError, friendlyWalletErrorKey } = await import(
-  '../src/features/wallet/util/wallet-error-message.ts'
-)
+const { classifyWalletTxError, friendlyWalletErrorKey } =
+  await import('../src/features/wallet/util/wallet-error-message.ts')
 const { classifySwapError } = await import('../src/features/swap/util/swap-error-message.ts')
 const { classifyWalletError } = await import('../src/features/wallet/util/wallet-feedback.ts')
 
@@ -52,7 +51,9 @@ function check(name: string, fn: () => void) {
 }
 
 check('the fee-payer-missing family classifies as insufficient SOL in every carrier shape', () => {
-  const phoneText = new Error('Solana error #5663008; Decode this error by running `npx @solana/errors decode -- 5663008`')
+  const phoneText = new Error(
+    'Solana error #5663008; Decode this error by running `npx @solana/errors decode -- 5663008`',
+  )
   assert.equal(classifyWalletTxError(phoneText), 'insufficientSol')
   assert.equal(classifyWalletTxError({ code: 5663008, message: 'failed' }), 'insufficientSol')
   assert.equal(classifyWalletTxError({ code: '5663008', message: 'failed' }), 'insufficientSol')
@@ -173,11 +174,11 @@ check('Send speaks the friendly sentence on the banner and the toast, never the 
 })
 
 check('the account screen speaks the friendly sentence on every wallet error surface', () => {
+  assert.ok(accountSource.includes('description: t(friendlyWalletErrorKey(error))'), 'the disconnect toast classifies')
   assert.ok(
-    accountSource.includes('description: t(friendlyWalletErrorKey(error))'),
-    'the disconnect toast classifies',
+    accountSource.includes('const errorText = t(friendlyWalletErrorKey(error))'),
+    'the sign catch classifies once',
   )
-  assert.ok(accountSource.includes('const errorText = t(friendlyWalletErrorKey(error))'), 'the sign catch classifies once')
   assert.ok(accountSource.includes('setSignNote(errorText)'), 'the inline note speaks the mapped sentence')
   assert.ok(accountSource.includes('errorMessage: errorText'), 'the toast speaks the same mapped sentence')
   assert.ok(!accountSource.includes('formatError'), 'formatError is gone from the account screen')

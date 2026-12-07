@@ -329,10 +329,7 @@ export function priceAddressBatchSize(baseUrl: string): number {
   }
 }
 
-export function chunkAddresses(
-  addresses: readonly string[],
-  size: number = PRICE_ADDRESS_BATCH_SIZE,
-): string[][] {
+export function chunkAddresses(addresses: readonly string[], size: number = PRICE_ADDRESS_BATCH_SIZE): string[][] {
   const unique = [...new Set(addresses)]
   const chunks: string[][] = []
   for (let i = 0; i < unique.length; i += size) {
@@ -341,10 +338,7 @@ export function chunkAddresses(
   return chunks
 }
 
-export async function fetchTokenPrices(
-  baseUrl: string,
-  mints: string[],
-): Promise<Record<string, SimplePrice>> {
+export async function fetchTokenPrices(baseUrl: string, mints: string[]): Promise<Record<string, SimplePrice>> {
   if (mints.length === 0) {
     return {}
   }
@@ -513,7 +507,9 @@ function parseTrendingPools(json: Record<string, unknown>): TrendingPool[] {
     const relationships = asRecord(record.relationships)
     const baseTokenId = asRecord(asRecord(relationships.base_token).data).id
     const baseMint =
-      typeof baseTokenId === 'string' && baseTokenId.startsWith('solana_') ? baseTokenId.slice('solana_'.length) : undefined
+      typeof baseTokenId === 'string' && baseTokenId.startsWith('solana_')
+        ? baseTokenId.slice('solana_'.length)
+        : undefined
     const name = typeof attributes.name === 'string' ? attributes.name : 'Unknown pool'
     pools.push({
       baseMint,
@@ -541,9 +537,12 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
     }
     throw new Error('No pools returned')
   } catch {
-    const response = await fetchJsonWithTimeout('https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1', {
-      headers: { accept: 'application/json' },
-    })
+    const response = await fetchJsonWithTimeout(
+      'https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1',
+      {
+        headers: { accept: 'application/json' },
+      },
+    )
     if (!response.ok) {
       throw new Error(`Trending pools request failed with status ${response.status}`)
     }
@@ -551,10 +550,7 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
   }
 }
 
-export async function fetchTokenImages(
-  baseUrl: string,
-  mints: string[],
-): Promise<Record<string, string>> {
+export async function fetchTokenImages(baseUrl: string, mints: string[]): Promise<Record<string, string>> {
   if (mints.length === 0) {
     return {}
   }
@@ -591,9 +587,12 @@ export async function fetchTokenImages(
       // Fall through to the keyless fallback for this batch.
     }
     try {
-      const response = await fetchJsonWithTimeout(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
-        headers: { accept: 'application/json' },
-      })
+      const response = await fetchJsonWithTimeout(
+        `https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`,
+        {
+          headers: { accept: 'application/json' },
+        },
+      )
       if (response.ok) {
         Object.assign(result, parse(asRecord(response.data)))
       }
@@ -772,10 +771,7 @@ export function parseMarketChart(json: unknown): number[] | undefined {
 // so it uses the configured base URL (public API or the user's proxy,
 // proxy token header included).
 export async function fetchMarketChart(baseUrl: string, coinId: string): Promise<number[]> {
-  const json = await getJson(
-    baseUrl,
-    `/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=30`,
-  )
+  const json = await getJson(baseUrl, `/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=30`)
   const series = parseMarketChart(json)
   if (!series) {
     throw new Error(`CoinGecko market_chart returned no usable series for ${coinId}`)

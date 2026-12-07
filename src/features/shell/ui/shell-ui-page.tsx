@@ -15,7 +15,13 @@ type ShellUiPageProps = PropsWithChildren<{
   safeTop?: boolean
 }>
 
-export function ShellUiPage({ centered, contentClassName, contentContainerClassName, safeTop, children }: ShellUiPageProps) {
+export function ShellUiPage({
+  centered,
+  contentClassName,
+  contentContainerClassName,
+  safeTop,
+  children,
+}: ShellUiPageProps) {
   const insets = useSafeAreaInsets()
   return (
     <ScrollView

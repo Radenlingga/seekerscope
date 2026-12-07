@@ -76,9 +76,7 @@ check('a caller maximum below the sub-cent minimum is lifted, not thrown', () =>
 })
 
 check('no magnitude in the sweep throws', () => {
-  const magnitudes = [
-    0, 1e-8, 0.000001, 0.0001, 0.001, 0.009999, 0.01, 0.1, 0.99, 1, 9.99, 100, 123456.78, 1e6, 1e9,
-  ]
+  const magnitudes = [0, 1e-8, 0.000001, 0.0001, 0.001, 0.009999, 0.01, 0.1, 0.99, 1, 9.99, 100, 123456.78, 1e6, 1e9]
   for (const value of [...magnitudes, ...magnitudes.map((v) => -v)]) {
     const text = formatUsd(value)
     assert.ok(text.includes('$'), `renders a currency string for ${value}: ${text}`)

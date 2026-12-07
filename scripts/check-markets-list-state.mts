@@ -57,15 +57,15 @@ check('an empty-but-successful list still counts as data', () => {
   assert.equal(listLoadState({ data: [], isError: false }), 'ready')
 })
 
-const marketsSource = readFileSync(new URL('../src/features/markets/markets-feature-entry.tsx', import.meta.url), 'utf8')
+const marketsSource = readFileSync(
+  new URL('../src/features/markets/markets-feature-entry.tsx', import.meta.url),
+  'utf8',
+)
 
 check('all three sections take their branch from the helper', () => {
   assert.ok(marketsSource.includes('listLoadState(trending)'), 'trending routes through listLoadState')
   assert.ok(marketsSource.includes('listLoadState(tokenizedStocks)'), 'stocks route through listLoadState')
-  assert.ok(
-    marketsSource.includes('listLoadState(tokenizedCommodities)'),
-    'commodities route through listLoadState',
-  )
+  assert.ok(marketsSource.includes('listLoadState(tokenizedCommodities)'), 'commodities route through listLoadState')
 })
 
 check('the raw isError ternaries are gone from all three sections', () => {

@@ -109,10 +109,7 @@ export async function persistProxyToken(
   }
 }
 
-export async function persistProxyTokenClear(
-  secure: SecureTokenStorage,
-  legacy: LegacyTokenStorage,
-): Promise<boolean> {
+export async function persistProxyTokenClear(secure: SecureTokenStorage, legacy: LegacyTokenStorage): Promise<boolean> {
   try {
     await clearProxyToken(secure, legacy)
     return true

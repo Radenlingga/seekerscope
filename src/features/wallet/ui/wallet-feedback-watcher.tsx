@@ -20,11 +20,23 @@ export function WalletFeedbackWatcher() {
   const { account } = useMobileWallet()
   const showWalletFeedback = useWalletFeedbackToasts()
   const accountRef = useRef(account)
-  accountRef.current = account
   const showRef = useRef(showWalletFeedback)
-  showRef.current = showWalletFeedback
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reconcileRef = useRef<() => void>(() => {})
+
+  // The refs mirror the latest render's values for the reconcile
+  // closure below, and they are synced in effects, never during
+  // render (finding N46): a render React discards must not publish
+  // an account the session never committed, or the planner could
+  // report an attempt from state that never happened. Effects run
+  // in declaration order, so both mirrors are current before the
+  // account effect further down can trigger a reconcile.
+  useEffect(() => {
+    accountRef.current = account
+  }, [account])
+  useEffect(() => {
+    showRef.current = showWalletFeedback
+  }, [showWalletFeedback])
 
   useEffect(() => {
     function reconcile() {

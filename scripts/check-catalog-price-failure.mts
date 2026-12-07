@@ -72,9 +72,8 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { CoingeckoRequestError, fetchTokenPrices } = await import(
-  '../src/features/markets/data-access/coingecko-client.ts'
-)
+const { CoingeckoRequestError, fetchTokenPrices } =
+  await import('../src/features/markets/data-access/coingecko-client.ts')
 
 let passed = 0
 async function check(name: string, fn: () => Promise<void> | void) {
@@ -222,14 +221,17 @@ try {
     assert.equal(prices[USDC_MINT].usd24hChange, 0.01)
   })
 
-  await check('catalog failure with non-catalog mints present still rejects, after attempting their batches', async () => {
-    resetStub()
-    catalogFails = true
-    await assert.rejects(fetchTokenPrices(BASE, [USDC_MINT, STRAY_MINT]), CoingeckoRequestError)
-    // The stray mint's batch was still attempted this round — the
-    // rethrow happens after the non-catalog pass, not instead of it.
-    assert.equal(priceCalls().length, 1)
-  })
+  await check(
+    'catalog failure with non-catalog mints present still rejects, after attempting their batches',
+    async () => {
+      resetStub()
+      catalogFails = true
+      await assert.rejects(fetchTokenPrices(BASE, [USDC_MINT, STRAY_MINT]), CoingeckoRequestError)
+      // The stray mint's batch was still attempted this round — the
+      // rethrow happens after the non-catalog pass, not instead of it.
+      assert.equal(priceCalls().length, 1)
+    },
+  )
 
   await check('catalog and non-catalog prices resolve side by side when everything succeeds', async () => {
     resetStub()

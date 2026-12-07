@@ -61,8 +61,9 @@
 // Then set the app base URL to http://<this-machine-ip>:8787 on the same
 // network, or expose it behind your own HTTPS tunnel for wider use.
 
-import { createServer } from 'node:http'
+import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
+import { createServer } from 'node:http'
 
 const API_KEY = process.env.COINGECKO_API_KEY ?? ''
 const ACCESS_TOKEN = process.env.PROXY_ACCESS_TOKEN ?? ''
@@ -241,12 +242,16 @@ const server = createServer(async (req, res) => {
     res.end(body)
   } catch (error) {
     res.writeHead(502, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ error: `Proxy upstream failed: ${error instanceof Error ? error.message : String(error)}` }))
+    res.end(
+      JSON.stringify({ error: `Proxy upstream failed: ${error instanceof Error ? error.message : String(error)}` }),
+    )
   }
 })
 
 server.listen(PORT, () => {
-  console.log(`SeekerScope CoinGecko proxy listening on port ${PORT} (key ${API_KEY ? 'configured' : 'not set, public API mode'})`)
+  console.log(
+    `SeekerScope CoinGecko proxy listening on port ${PORT} (key ${API_KEY ? 'configured' : 'not set, public API mode'})`,
+  )
   if (ACCESS_TOKEN) {
     console.log(
       `Proxy access token required (x-proxy-token header); rate limit is counted per token; failed authentication attempts are limited to ${FAILED_AUTH_LIMIT_PER_MINUTE}/min per client.`,

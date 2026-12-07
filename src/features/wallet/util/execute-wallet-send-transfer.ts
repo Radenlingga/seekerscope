@@ -185,10 +185,13 @@ export async function executeWalletSendTransfer({
   // the sufficiency check was wrapped in `if (fee !== null)` and was
   // silently skipped in exactly the case where the fee was unknown.
   if (fee === null) {
-    throw new Error('The network fee could not be estimated for this transfer, so the send was cancelled. Please try again.')
+    throw new Error(
+      'The network fee could not be estimated for this transfer, so the send was cancelled. Please try again.',
+    )
   }
   assertCanPayTransactionFee({ balance, fee })
-  const totalSolNeeded = fee + (needsAtaCreate ? ataRentLamports : 0n) + (params.mint === null ? params.amountBaseUnits : 0n)
+  const totalSolNeeded =
+    fee + (needsAtaCreate ? ataRentLamports : 0n) + (params.mint === null ? params.amountBaseUnits : 0n)
   if (balance < totalSolNeeded) {
     throw new Error(
       params.mint === null

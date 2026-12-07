@@ -54,7 +54,8 @@ function QuickAction({
 // Data source card from the demo: a gear tile, the title, and the note
 // that prices load through the user's own proxy while the CoinGecko key
 // stays on the server. Tapping it opens the CoinGecko settings.
-export function DataSourceCard() {  const { t } = useLanguage()
+export function DataSourceCard() {
+  const { t } = useLanguage()
   const router = useRouter()
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push('/settings/coingecko')}>
@@ -66,7 +67,9 @@ export function DataSourceCard() {  const { t } = useLanguage()
           <Ionicons color="#8FE3F2" name="settings-outline" size={20} />
         </View>
         <View className="flex-1">
-          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">{t('wallet.dataSource')}</Text>
+          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
+            {t('wallet.dataSource')}
+          </Text>
           <Text className="mt-0.5 text-xs leading-relaxed text-neutral-500 dark:text-[#A1A1AB]">
             {t('wallet.dataSourceDesc')}
           </Text>
@@ -95,7 +98,9 @@ export function SettingsEntryRow() {
         >
           <Ionicons color="#8FE3F2" name="settings-outline" size={20} />
         </View>
-        <Text className="flex-1 text-[14.5px] font-extrabold text-neutral-900 dark:text-white">{t('tab.settings')}</Text>
+        <Text className="flex-1 text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
+          {t('tab.settings')}
+        </Text>
         <Ionicons color="#9CA3AF" name="chevron-forward" size={18} />
       </View>
     </Pressable>

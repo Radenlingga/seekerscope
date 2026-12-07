@@ -20,8 +20,14 @@ import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { PROXY_TOKEN_SECURE_KEY, clearProxyToken, loadProxyToken, persistProxyToken, persistProxyTokenClear, saveProxyToken } =
-  await import('../src/features/markets/data-access/coingecko-proxy-token-storage.ts')
+const {
+  PROXY_TOKEN_SECURE_KEY,
+  clearProxyToken,
+  loadProxyToken,
+  persistProxyToken,
+  persistProxyTokenClear,
+  saveProxyToken,
+} = await import('../src/features/markets/data-access/coingecko-proxy-token-storage.ts')
 
 let passed = 0
 async function check(name: string, fn: () => Promise<void>) {
@@ -129,15 +135,18 @@ await check('the Settings save path reports success when the token persists', as
   assert.equal(legacy.state.removed, true)
 })
 
-await check('the Settings save path reports failure when the secure write fails, without a plaintext fallback', async () => {
-  const secure = fakeSecure(undefined, { failSet: true })
-  const legacy = fakeLegacy(undefined)
-  // Must resolve false, not throw — the Settings screen awaits this
-  // result to decide whether it may show "Saved" (finding N14).
-  assert.equal(await persistProxyToken(secure, legacy, 'token-new'), false)
-  assert.equal(secure.state.value, null, 'nothing reached secure storage')
-  assert.equal(legacy.state.value, undefined, 'the token is never written to plaintext as a fallback')
-})
+await check(
+  'the Settings save path reports failure when the secure write fails, without a plaintext fallback',
+  async () => {
+    const secure = fakeSecure(undefined, { failSet: true })
+    const legacy = fakeLegacy(undefined)
+    // Must resolve false, not throw — the Settings screen awaits this
+    // result to decide whether it may show "Saved" (finding N14).
+    assert.equal(await persistProxyToken(secure, legacy, 'token-new'), false)
+    assert.equal(secure.state.value, null, 'nothing reached secure storage')
+    assert.equal(legacy.state.value, undefined, 'the token is never written to plaintext as a fallback')
+  },
+)
 
 await check('the Settings save path reports an empty-token clear truthfully on success and failure', async () => {
   const okSecure = fakeSecure('token-secure')

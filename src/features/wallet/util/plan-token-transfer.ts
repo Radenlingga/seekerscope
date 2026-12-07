@@ -1,8 +1,5 @@
 import type { Address, Instruction, TransactionSigner } from '@solana/kit'
-import {
-  getCreateAssociatedTokenIdempotentInstruction,
-  getTransferCheckedInstruction,
-} from '@solana-program/token'
+import { getCreateAssociatedTokenIdempotentInstruction, getTransferCheckedInstruction } from '@solana-program/token'
 
 // Pure planning half of a token send, split out of
 // execute-wallet-send-transfer so the offline send checks can pin the

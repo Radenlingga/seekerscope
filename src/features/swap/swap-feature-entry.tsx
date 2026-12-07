@@ -59,15 +59,7 @@ const BOX_CLASS = 'gap-2.5 rounded-[20px] bg-neutral-100 p-[15px] dark:bg-[#1626
 // connected; their results are only shown once an account exists.
 const NO_ACCOUNT_ADDRESS = address('11111111111111111111111111111111')
 
-function TokenPill({
-  imageUrl,
-  onPress,
-  token,
-}: {
-  imageUrl?: string
-  onPress: () => void
-  token: SwapToken
-}) {
+function TokenPill({ imageUrl, onPress, token }: { imageUrl?: string; onPress: () => void; token: SwapToken }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -101,15 +93,7 @@ function GradientChip({ label, onPress }: { label: string; onPress: () => void }
   )
 }
 
-function DetailRow({
-  label,
-  value,
-  valueClassName,
-}: {
-  label: string
-  value: string
-  valueClassName?: string
-}) {
+function DetailRow({ label, value, valueClassName }: { label: string; value: string; valueClassName?: string }) {
   return (
     <View className="flex-row items-center justify-between py-[5px]">
       <Text className="text-[13.5px] text-neutral-500 dark:text-[#A1A1AB]">{label}</Text>
@@ -254,35 +238,45 @@ export function SwapFeatureEntry() {
       .replace('{used}', String(token.decimals))
       .replace('{symbol}', token.symbol)
       .replace('{onChain}', String(onChainDecimals))
-  useEffect(() => {
+  // The deep-link params become a pending mint by adjusting state
+  // during render — the React pattern for state that follows props —
+  // not in an effect (finding N46): the effect copy ran only after
+  // commit, so the screen painted one frame with the previous pair,
+  // and setState in an effect is a cascading-render hazard besides.
+  // The previous params are remembered in state so the same link
+  // does not re-arm the pending mint on every render.
+  const [seenLink, setSeenLink] = useState<{ mint?: string; side?: string }>({ mint: undefined, side: undefined })
+  if (params.mint !== seenLink.mint || params.side !== seenLink.side) {
+    setSeenLink({ mint: params.mint, side: params.side })
     if (params.mint) {
       setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out' })
     }
-  }, [params.mint, params.side])
-  useEffect(() => {
-    if (pendingMint && mintDecimals.data !== undefined) {
-      // The name and symbol come from the resolved identity (catalog
-      // entry, or the neutral truncated-address label for an unknown
-      // mint) — never from the link that brought the mint here. The
-      // quote below is requested by mint, so the identity the user
-      // reads and the asset the quote is about cannot diverge.
-      const identity = resolveTokenIdentity(pendingMint.mint)
-      const token: SwapToken = {
-        decimals: mintDecimals.data,
-        mint: pendingMint.mint,
-        name: identity.name,
-        symbol: identity.symbol,
-      }
-      if (pendingMint.side === 'in') {
-        setInputToken(token)
-        setCustomToken(undefined)
-        setOutputToken(token.mint === SWAP_TOKENS[1].mint ? SOL_TOKEN : SWAP_TOKENS[1])
-      } else {
-        setCustomToken(token)
-      }
-      setPendingMint(undefined)
+  }
+  // Once the pending mint's decimals land, the token is applied by
+  // the same render-phase adjustment: the pending mint clears in
+  // the same pass, so the adjustment runs exactly once per mint.
+  if (pendingMint && mintDecimals.data !== undefined) {
+    // The name and symbol come from the resolved identity (catalog
+    // entry, or the neutral truncated-address label for an unknown
+    // mint) — never from the link that brought the mint here. The
+    // quote below is requested by mint, so the identity the user
+    // reads and the asset the quote is about cannot diverge.
+    const identity = resolveTokenIdentity(pendingMint.mint)
+    const token: SwapToken = {
+      decimals: mintDecimals.data,
+      mint: pendingMint.mint,
+      name: identity.name,
+      symbol: identity.symbol,
     }
-  }, [pendingMint, mintDecimals.data])
+    if (pendingMint.side === 'in') {
+      setInputToken(token)
+      setCustomToken(undefined)
+      setOutputToken(token.mint === SWAP_TOKENS[1].mint ? SOL_TOKEN : SWAP_TOKENS[1])
+    } else {
+      setCustomToken(token)
+    }
+    setPendingMint(undefined)
+  }
 
   const amount = useMemo(() => parseAmountToBaseUnits(amountText, inputToken.decimals), [amountText, inputToken])
   // Confirmation-layer mitigation (Accio re-review of v1.3.7), same as
@@ -442,7 +436,9 @@ export function SwapFeatureEntry() {
       // sentence (finding N29): the raw SDK error text — error codes,
       // npx decode instructions — never reaches the user. Whether the
       // user canceled stays with classifyWalletError, unchanged.
-      const errorText = t(classifySwapError(error) === 'insufficientSol' ? 'swap.insufficientSol' : 'swap.failedGeneric')
+      const errorText = t(
+        classifySwapError(error) === 'insufficientSol' ? 'swap.insufficientSol' : 'swap.failedGeneric',
+      )
       setSwapError(errorText)
       const plan = settleTrackedWalletAttempt(
         attemptId,
@@ -502,7 +498,9 @@ export function SwapFeatureEntry() {
       })
     : undefined
   const rateText =
-    rateValue !== undefined ? `1 ${inputToken.symbol} = ${formatQuoteRate(rateValue)} ${effectiveOutput.symbol}` : undefined
+    rateValue !== undefined
+      ? `1 ${inputToken.symbol} = ${formatQuoteRate(rateValue)} ${effectiveOutput.symbol}`
+      : undefined
 
   const balanceText = (balance: number | undefined, token: SwapToken) =>
     `${t('swap.balance')} ${balance !== undefined ? `${formatTokenAmount(balance)} ${token.symbol}` : '—'}`
@@ -597,7 +595,9 @@ export function SwapFeatureEntry() {
 
           <View className={`mt-3.5 w-full ${BOX_CLASS}`}>
             <View className="flex-row items-center justify-between">
-              <Text className="text-xs font-bold text-neutral-500 dark:text-[#A1A1AB]">{t('swap.youReceiveEstimated')}</Text>
+              <Text className="text-xs font-bold text-neutral-500 dark:text-[#A1A1AB]">
+                {t('swap.youReceiveEstimated')}
+              </Text>
               <Text className="text-xs text-neutral-500 dark:text-[#A1A1AB]">
                 {balanceText(outputBalance, effectiveOutput)}
               </Text>
@@ -624,7 +624,9 @@ export function SwapFeatureEntry() {
             ) : null}
             {pendingMint ? (
               <Text className="text-sm text-neutral-500 dark:text-[#A1A1AB]">
-                {mintDecimals.isError ? 'That mint could not be read on this cluster.' : 'Reading token decimals from the mint account...'}
+                {mintDecimals.isError
+                  ? 'That mint could not be read on this cluster.'
+                  : 'Reading token decimals from the mint account...'}
               </Text>
             ) : null}
             {outputPrice !== undefined ? (
@@ -743,9 +745,7 @@ export function SwapFeatureEntry() {
             <DetailRow
               label={t('swap.priceImpact')}
               value={priceImpact !== undefined ? `${priceImpact.toFixed(3)}%` : 'Unknown'}
-              valueClassName={
-                isHighPriceImpact(priceImpact) ? 'text-[13.5px] font-bold text-[#F59E0B]' : undefined
-              }
+              valueClassName={isHighPriceImpact(priceImpact) ? 'text-[13.5px] font-bold text-[#F59E0B]' : undefined}
             />
             <DetailRow label={t('swap.route')} value={routeText} />
             <DetailRow label={t('swap.networkFee')} value="~0.000005 SOL" />

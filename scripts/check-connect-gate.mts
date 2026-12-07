@@ -86,10 +86,7 @@ check('the supported wallets still render, as information rows without a press h
 
 check('the gate button renders disabled while a connect is in flight (finding N47)', () => {
   assert.ok(gateSource.includes('useConnectInFlight()'), 'the gate reads the in-flight state')
-  assert.ok(
-    gateSource.includes('disabled={connectInFlight}'),
-    'the connect button is disabled while an attempt runs',
-  )
+  assert.ok(gateSource.includes('disabled={connectInFlight}'), 'the connect button is disabled while an attempt runs')
 })
 
 check('the shared handler refuses a second session while a connect attempt is pending (finding N47)', () => {
