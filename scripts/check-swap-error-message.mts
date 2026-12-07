@@ -34,6 +34,15 @@
 // Every change path now goes through the shared clearSwapOutcome
 // helper; the last checks below pin that no token-change or
 // amount-change path leaves a stale outcome behind.
+//
+// Finding N34 (Low, Accio): the no-route banner had the mirror-image
+// problem — the quote query refreshes every 20 seconds, and one
+// failed refresh left quote.data in place with quote.isError set, so
+// the banner rendered "no route" directly above the still-rendered
+// route panel and the still-active swap button executing that very
+// quote. The banner is now gated on there being no usable quote;
+// with data, the screen shows the stale idiom's small muted note
+// instead. The banner's own content is unchanged when it does show.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -111,10 +120,23 @@ check('the pre-flight refusal is wired before the transaction is built', () => {
   )
 })
 
-check('the quote alert keeps its own behaviour (out of scope, unchanged)', () => {
+check('the no-route banner only shows with no usable quote; a failed refresh over data reads stale (N34)', () => {
+  assert.ok(
+    swapSource.includes('quoteParams && quote.isError && !quote.data'),
+    'the banner is gated on the quote having no data',
+  )
+  assert.ok(
+    !swapSource.includes('quoteParams && quote.isError ?'),
+    'the banner no longer renders on the error flag alone',
+  )
+  assert.ok(
+    swapSource.includes('quoteParams && quote.isError && quote.data'),
+    'a failed refresh over a kept quote takes the stale branch',
+  )
+  assert.ok(swapSource.includes('Last known quote; refresh failed'), 'the stale branch shows the muted note')
   assert.ok(
     swapSource.includes('formatError(quote.error)'),
-    'the no-route alert still renders the quote error as before',
+    'when the banner does show, it still renders the quote error as before',
   )
 })
 

@@ -660,10 +660,25 @@ export function SwapFeatureEntry() {
         {quoteParams && quote.isPending ? (
           <Text className="mt-3.5 w-full text-sm text-neutral-500 dark:text-[#A1A1AB]">{t('swap.fetchingRoute')}</Text>
         ) : null}
-        {quoteParams && quote.isError ? (
+        {/* The no-route banner only earns its place when there is no
+            usable quote at all (finding N34). The quote query refreshes
+            every 20 seconds; one failed refresh leaves quote.data in
+            place with the error set, and this banner used to render
+            anyway — "no route" directly above the route panel and an
+            active swap button executing that very quote. With data,
+            the screen follows the stale idiom instead: the panel and
+            the button keep working on the last quote (its minOut stays
+            the floor, by design) and a small muted note says the
+            refresh failed. */}
+        {quoteParams && quote.isError && !quote.data ? (
           <View className="mt-3.5">
             <WalletUiStatusAlert description={formatError(quote.error)} status="danger" title={t('swap.noRoute')} />
           </View>
+        ) : null}
+        {quoteParams && quote.isError && quote.data ? (
+          <Text className="mt-3.5 w-full text-sm text-neutral-500 dark:text-[#A1A1AB]">
+            Last known quote; refresh failed
+          </Text>
         ) : null}
         {inputDecimalsMismatch && inputMintDecimals.data !== undefined ? (
           <View className="mt-3.5">
