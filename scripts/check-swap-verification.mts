@@ -1349,7 +1349,7 @@ await check('price impact (N23): invalid input is unknown, never a NaN percent',
 })
 
 await check('quote shape guard (N23 rider): malformed quote bodies fail through the error path', () => {
-  const good = { inAmount: '100', outAmount: '250', routePlan: [] }
+  const good = { inAmount: '100', otherAmountThreshold: '249', outAmount: '250', routePlan: [] }
   assert.equal(assertJupiterQuoteShape(good), good as never)
   assert.throws(() => assertJupiterQuoteShape({ outAmount: '250', routePlan: [] }), /malformed quote/)
   assert.throws(() => assertJupiterQuoteShape({ inAmount: 100, outAmount: '250', routePlan: [] }), /malformed quote/)
@@ -1360,7 +1360,12 @@ await check('quote shape guard (N23 rider): malformed quote bodies fail through 
   // non-object step, a missing swapInfo, or a non-string label (the
   // fixture that used to render as [object Object]) all fail the
   // quote, while a well-formed step passes.
-  const withStep = (step: unknown) => ({ inAmount: '100', outAmount: '250', routePlan: [step] })
+  const withStep = (step: unknown) => ({
+    inAmount: '100',
+    otherAmountThreshold: '249',
+    outAmount: '250',
+    routePlan: [step],
+  })
   assert.equal(assertJupiterQuoteShape(withStep({ swapInfo: { label: 'Orca' } })).routePlan.length, 1)
   assert.equal(assertJupiterQuoteShape(withStep({ swapInfo: {} })).routePlan.length, 1)
   assert.throws(() => assertJupiterQuoteShape(withStep({ swapInfo: { label: { evil: true } } })), /malformed quote/)
@@ -1368,6 +1373,34 @@ await check('quote shape guard (N23 rider): malformed quote bodies fail through 
   assert.throws(() => assertJupiterQuoteShape(withStep({})), /malformed quote/)
   assert.throws(() => assertJupiterQuoteShape(withStep('Orca')), /malformed quote/)
   assert.throws(() => assertJupiterQuoteShape(withStep(null)), /malformed quote/)
+})
+
+await check('quote shape guard (N61): the amount fields must be integer strings, threshold included', () => {
+  const good = { inAmount: '100', otherAmountThreshold: '249', outAmount: '250', routePlan: [] }
+  assert.equal(assertJupiterQuoteShape(good), good as never)
+  // The three cases the N23/N59 fixtures never pinned. Each of
+  // these bodies used to pass the guard — the threshold was not
+  // required at all, and no amount field was checked for numeric
+  // content — and then threw inside the render path's unguarded
+  // BigInt conversions (enforcedMinimumOut on the threshold,
+  // formatQuoteAmount on outAmount), taking the swap screen down
+  // with no error boundary to catch it.
+  assert.throws(() => assertJupiterQuoteShape({ inAmount: '100', outAmount: '250', routePlan: [] }), /malformed quote/)
+  assert.throws(
+    () =>
+      assertJupiterQuoteShape({
+        inAmount: '100',
+        otherAmountThreshold: 'not-a-number',
+        outAmount: '250',
+        routePlan: [],
+      }),
+    /malformed quote/,
+  )
+  assert.throws(
+    () =>
+      assertJupiterQuoteShape({ inAmount: '100', otherAmountThreshold: '249', outAmount: 'abcdefghij', routePlan: [] }),
+    /malformed quote/,
+  )
 })
 
 await check('server route labels never reach the confirmation panel (finding N59)', () => {

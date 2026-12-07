@@ -88,13 +88,32 @@ export async function fetchJupiterQuote(params: {
 // rider): the payload used to be cast straight to JupiterQuote with
 // no validation, so a malformed body surfaced later as a throw in
 // the middle of rendering or inside a BigInt conversion at swap
-// time. The fields the flow actually depends on — inAmount and
-// outAmount as strings, routePlan as an array — are checked here,
-// and a bad shape fails through the quote's normal error path (the
-// hook's error state, the panel's "no route" alert) instead.
+// time. The fields the flow actually depends on — the three amount
+// fields as integer strings, routePlan as an array — are checked
+// here, and a bad shape fails through the quote's normal error path
+// (the hook's error state, the panel's "no route" alert) instead.
+// The amount check covers otherAmountThreshold and the numeric
+// content of all three fields since v1.3.8 (finding N61): the
+// guard's first version only asked that inAmount and outAmount be
+// strings, so a quote with the threshold missing, or any amount
+// spelled "not-a-number", passed the guard and then threw inside
+// the render path's unguarded BigInt conversions — with no error
+// boundary in the app, the whole swap screen went down instead of
+// showing the quote error state.
+const INTEGER_STRING = /^\d+$/
+
+function isAmountString(value: unknown): value is string {
+  return typeof value === 'string' && INTEGER_STRING.test(value)
+}
+
 export function assertJupiterQuoteShape(data: unknown): JupiterQuote {
   const record = typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
-  if (typeof record.inAmount !== 'string' || typeof record.outAmount !== 'string' || !Array.isArray(record.routePlan)) {
+  if (
+    !isAmountString(record.inAmount) ||
+    !isAmountString(record.outAmount) ||
+    !isAmountString(record.otherAmountThreshold) ||
+    !Array.isArray(record.routePlan)
+  ) {
     throw new Error('The swap service returned a malformed quote. Request a fresh quote and try again.')
   }
   // The route plan's elements are checked against the declared
