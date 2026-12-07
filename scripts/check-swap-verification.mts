@@ -1,5 +1,5 @@
 // Offline checks for the pre-signing swap verification (v1.3.7,
-// findings N8 + N9 + N10 + N13 + N17). Run with:
+// findings N8 + N9 + N10 + N13 + N17 + N19). Run with:
 //   node scripts/check-swap-verification.mts
 // Exits non-zero on the first failed assertion.
 //
@@ -33,7 +33,7 @@ const { buildSwapExpectation, deriveUserMinimumOut, enforcedMinimumOut } = await
   '../src/features/swap/util/swap-expectation.ts'
 )
 const { executeJupiterSwap } = await import('../src/features/swap/util/execute-jupiter-swap.ts')
-const { decimalsMismatchMessage, hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
+const { hasDecimalsMismatch } = await import('../src/features/swap/util/decimals-guard.ts')
 
 const { AccountRole, address, generateKeyPairSigner, getBase58Encoder } = kit
 const {
@@ -1053,11 +1053,25 @@ await check('the decimals guard fires only when a known on-chain value disagrees
 })
 
 await check('the decimals mismatch message names both values and the stop (finding N17)', () => {
-  const message = decimalsMismatchMessage('AMDX', 18, 8)
-  assert.ok(message.includes('AMDX'))
-  assert.ok(message.includes('18 decimals'))
-  assert.ok(message.includes('has 8'))
-  assert.ok(message.includes('nothing was quoted or signed'))
+  // The text moved into the i18n dictionaries (finding N19's round);
+  // the English template, interpolated the way the screen does it,
+  // must reproduce the exact sentence the guard used to build.
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const payTemplate = i18nSource.match(/'swap\.decimalsMismatchPay':\s*'([^']+)'/)?.[1]
+  assert.ok(payTemplate, 'the pay-side mismatch template exists in the dictionaries')
+  const message = payTemplate
+    .replace('{used}', '18')
+    .replace('{symbol}', 'AMDX')
+    .replace('{onChain}', '8')
+  assert.equal(
+    message,
+    'Swap stopped: this app carries 18 decimals for AMDX, but the mint on-chain has 8. ' +
+      'With the wrong decimals, the amount taken from your wallet would not match the amount shown, ' +
+      'so nothing was quoted or signed.',
+  )
+  const receiveTemplate = i18nSource.match(/'swap\.decimalsMismatchReceive':\s*'([^']+)'/)?.[1]
+  assert.ok(receiveTemplate, 'the receive-side mismatch template exists in the dictionaries')
+  assert.ok(receiveTemplate.includes('the amount you receive'), 'the receive template names the receive side')
 })
 
 await check('the swap screen wiring stops the quote and the swap on a decimals mismatch (finding N17)', () => {
@@ -1078,9 +1092,55 @@ await check('the swap screen wiring stops the quote and the swap on a decimals m
     entrySource.includes('if (inputDecimalsMismatch && inputMintDecimals.data !== undefined)'),
     'onSwap re-checks the guard at press time',
   )
-  assert.ok(entrySource.includes("title=\"Token data mismatch\""), 'the mismatch raises a visible alert on the screen')
-  const messageUses = entrySource.match(/decimalsMismatchMessage\(inputToken\.symbol/g) ?? []
+  assert.ok(
+    entrySource.includes("title={t('swap.decimalsMismatchTitle')}"),
+    'the mismatch raises a visible alert on the screen, titled from the dictionaries',
+  )
+  assert.ok(!entrySource.includes('title="Token data mismatch"'), 'no hardcoded English title remains on the screen')
+  const messageUses = entrySource.match(/decimalsMismatchText\('pay', inputToken/g) ?? []
   assert.equal(messageUses.length, 2, 'the alert and the press-time refusal carry the same message')
+})
+
+await check('the output side is guarded by the same decimals rule (finding N19)', () => {
+  const entrySource = readFileSync(new URL('../src/features/swap/swap-feature-entry.tsx', import.meta.url), 'utf8')
+  assert.ok(
+    entrySource.includes('useMintDecimals(client, effectiveOutput.mint)'),
+    'the screen reads the on-chain decimals of the effective output mint',
+  )
+  assert.ok(
+    entrySource.includes('hasDecimalsMismatch(effectiveOutput.decimals, outputMintDecimals.data)'),
+    'the output mismatch is computed from the decimals the receive figures are formatted with',
+  )
+  assert.ok(
+    entrySource.includes('amount && !inputDecimalsMismatch && !outputDecimalsMismatch &&'),
+    'the quote parameters are withheld while the output mismatch stands — no quote is fetched',
+  )
+  assert.ok(
+    entrySource.includes('if (outputDecimalsMismatch && outputMintDecimals.data !== undefined)'),
+    'onSwap re-checks the output guard at press time',
+  )
+  const messageUses = entrySource.match(/decimalsMismatchText\('receive', effectiveOutput/g) ?? []
+  assert.equal(messageUses.length, 2, 'the output alert and the press-time refusal carry the same message')
+})
+
+await check('the mismatch warning is present in all 8 dictionaries with its placeholders', () => {
+  const combined =
+    readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8') +
+    readFileSync(new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url), 'utf8')
+  for (const key of ['swap.decimalsMismatchTitle', 'swap.decimalsMismatchPay', 'swap.decimalsMismatchReceive']) {
+    const uses = combined.match(new RegExp(`'${key}':`, 'g')) ?? []
+    assert.equal(uses.length, 8, `${key} is defined in every one of the 8 dictionaries`)
+  }
+  for (const key of ['swap.decimalsMismatchPay', 'swap.decimalsMismatchReceive']) {
+    const values = [...combined.matchAll(new RegExp(`'${key}':\\s*'([^']+)'`, 'g'))].map((m) => m[1])
+    assert.equal(values.length, 8, `${key} has a value in every dictionary`)
+    for (const value of values) {
+      assert.ok(
+        value.includes('{used}') && value.includes('{symbol}') && value.includes('{onChain}'),
+        `${key} keeps the {used}/{symbol}/{onChain} placeholders in every language`,
+      )
+    }
+  }
 })
 
 await check('the enforced minimum is the stricter of the server threshold and the user bound', () => {

@@ -13,9 +13,9 @@
 // against the screen; this guard verifies the screen against the
 // chain.
 //
-// The rule: when the on-chain decimals of the selected input mint
-// are known (use-mint-decimals reads them from the mint account) and
-// they differ from the decimals the screen would parse with, the
+// The rule: when the on-chain decimals of a selected mint are known
+// (use-mint-decimals reads them from the mint account) and they
+// differ from the decimals the screen would use for that side, the
 // swap stops — no quote is requested and nothing is signed — with a
 // visible message. The screen never silently substitutes the
 // on-chain value for the token's own decimals either: the amount the
@@ -24,14 +24,18 @@
 // just as surely. While the on-chain value is still loading there is
 // nothing to compare yet and the quote flow proceeds; the execute
 // path re-checks at press time with whatever has loaded by then.
+//
+// Since finding N19 the guard covers BOTH sides of the pair: the
+// output side's figures (Estimated received, Minimum received) are
+// formatted with the output token's catalog decimals, so a wrong
+// output entry would mis-scale what the user reads as arriving by
+// the same 10^k class of error — latent while the catalog matches
+// the pinned on-chain snapshot, but the guard closes the path
+// instead of trusting the table. The user-facing text lives in the
+// i18n dictionaries (swap.decimalsMismatchTitle / …Pay / …Receive,
+// all 8 languages); the English pay-side text is the exact sentence
+// this module used to build by hand.
 
 export function hasDecimalsMismatch(usedDecimals: number, onChainDecimals: number | undefined): boolean {
   return onChainDecimals !== undefined && onChainDecimals !== usedDecimals
-}
-
-export function decimalsMismatchMessage(symbol: string, usedDecimals: number, onChainDecimals: number): string {
-  return (
-    `Swap stopped: this app carries ${usedDecimals} decimals for ${symbol}, but the mint on-chain has ${onChainDecimals}. ` +
-    'With the wrong decimals, the amount taken from your wallet would not match the amount shown, so nothing was quoted or signed.'
-  )
 }

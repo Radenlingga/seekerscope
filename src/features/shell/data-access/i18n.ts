@@ -114,6 +114,11 @@ const en = {
   'settings.walletActionsDesc': 'Sign in, sign messages, and send transactions with the connected wallet.',
   'swap.balance': 'Balance',
   'swap.connectWallet': 'Connect Wallet',
+  'swap.decimalsMismatchPay':
+    'Swap stopped: this app carries {used} decimals for {symbol}, but the mint on-chain has {onChain}. With the wrong decimals, the amount taken from your wallet would not match the amount shown, so nothing was quoted or signed.',
+  'swap.decimalsMismatchReceive':
+    'Swap stopped: this app carries {used} decimals for {symbol}, but the mint on-chain has {onChain}. With the wrong decimals, the amount you receive would not match the amount shown, so nothing was quoted or signed.',
+  'swap.decimalsMismatchTitle': 'Token data mismatch',
   'swap.estimated': 'Estimated',
   'swap.estimatedReceived': 'Estimated received',
   'swap.fetchingRoute': 'Fetching the best route...',
@@ -288,6 +293,11 @@ const id: Record<TranslationKey, string> = {
   'settings.walletActionsDesc': 'Masuk, tanda tangani pesan, dan kirim transaksi dengan wallet yang terhubung.',
   'swap.balance': 'Saldo',
   'swap.connectWallet': 'Hubungkan Wallet',
+  'swap.decimalsMismatchPay':
+    'Swap dihentikan: aplikasi ini mencatat {used} desimal untuk {symbol}, tetapi mint di on-chain memiliki {onChain}. Dengan desimal yang salah, jumlah yang diambil dari wallet kamu tidak akan sama dengan jumlah yang ditampilkan, jadi tidak ada yang dikutip atau ditandatangani.',
+  'swap.decimalsMismatchReceive':
+    'Swap dihentikan: aplikasi ini mencatat {used} desimal untuk {symbol}, tetapi mint di on-chain memiliki {onChain}. Dengan desimal yang salah, jumlah yang kamu terima tidak akan sama dengan jumlah yang ditampilkan, jadi tidak ada yang dikutip atau ditandatangani.',
+  'swap.decimalsMismatchTitle': 'Data token tidak cocok',
   'swap.estimated': 'Perkiraan',
   'swap.estimatedReceived': 'Perkiraan diterima',
   'swap.fetchingRoute': 'Mencari rute terbaik...',

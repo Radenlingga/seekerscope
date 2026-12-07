@@ -115,6 +115,11 @@ export const vi: Dict = {
   'settings.walletActionsDesc': 'Đăng nhập, ký tin nhắn và gửi giao dịch bằng ví đã kết nối.',
   'swap.balance': 'Số dư',
   'swap.connectWallet': 'Kết nối ví',
+  'swap.decimalsMismatchPay':
+    'Đã dừng hoán đổi: ứng dụng này ghi {used} số thập phân cho {symbol}, nhưng mint trên chuỗi có {onChain}. Với số thập phân sai, số tiền lấy từ ví của bạn sẽ không khớp với số tiền hiển thị, vì vậy không có gì được báo giá hay ký.',
+  'swap.decimalsMismatchReceive':
+    'Đã dừng hoán đổi: ứng dụng này ghi {used} số thập phân cho {symbol}, nhưng mint trên chuỗi có {onChain}. Với số thập phân sai, số tiền bạn nhận sẽ không khớp với số tiền hiển thị, vì vậy không có gì được báo giá hay ký.',
+  'swap.decimalsMismatchTitle': 'Dữ liệu token không khớp',
   'swap.estimated': 'Ước tính',
   'swap.estimatedReceived': 'Ước tính nhận được',
   'swap.fetchingRoute': 'Đang tìm tuyến tốt nhất...',
@@ -283,6 +288,11 @@ export const zhHK: Dict = {
   'settings.walletActionsDesc': '使用已連接的錢包登入、簽署訊息和發送交易。',
   'swap.balance': '餘額',
   'swap.connectWallet': '連接錢包',
+  'swap.decimalsMismatchPay':
+    '已停止兌換：此應用程式為 {symbol} 記錄了 {used} 位小數，但鏈上鑄幣為 {onChain} 位。小數位錯誤時，從你錢包扣除的金額將與顯示金額不符，因此沒有進行任何報價或簽署。',
+  'swap.decimalsMismatchReceive':
+    '已停止兌換：此應用程式為 {symbol} 記錄了 {used} 位小數，但鏈上鑄幣為 {onChain} 位。小數位錯誤時，你收到的金額將與顯示金額不符，因此沒有進行任何報價或簽署。',
+  'swap.decimalsMismatchTitle': '代幣資料不符',
   'swap.estimated': '預估',
   'swap.estimatedReceived': '預計收到',
   'swap.fetchingRoute': '正在尋找最佳路徑...',
@@ -451,6 +461,11 @@ export const zhCN: Dict = {
   'settings.walletActionsDesc': '使用已连接的钱包登录、签署消息和发送交易。',
   'swap.balance': '余额',
   'swap.connectWallet': '连接钱包',
+  'swap.decimalsMismatchPay':
+    '已停止兑换：此应用为 {symbol} 记录了 {used} 位小数，但链上铸币为 {onChain} 位。小数位错误时，从你钱包扣除的金额将与显示金额不符，因此没有进行任何报价或签署。',
+  'swap.decimalsMismatchReceive':
+    '已停止兑换：此应用为 {symbol} 记录了 {used} 位小数，但链上铸币为 {onChain} 位。小数位错误时，你收到的金额将与显示金额不符，因此没有进行任何报价或签署。',
+  'swap.decimalsMismatchTitle': '代币数据不符',
   'swap.estimated': '预估',
   'swap.estimatedReceived': '预计收到',
   'swap.fetchingRoute': '正在寻找最佳路径...',
@@ -619,6 +634,11 @@ export const hi: Dict = {
   'settings.walletActionsDesc': 'कनेक्ट किए गए वॉलेट से साइन इन करें, संदेशों पर हस्ताक्षर करें और लेनदेन भेजें।',
   'swap.balance': 'बैलेंस',
   'swap.connectWallet': 'वॉलेट कनेक्ट करें',
+  'swap.decimalsMismatchPay':
+    'स्वैप रोका गया: यह ऐप {symbol} के लिए {used} दशमलव दर्ज करता है, लेकिन ऑन-चेन मिंट में {onChain} हैं। गलत दशमलव होने पर, आपके वॉलेट से ली गई राशि दिखाई गई राशि से मेल नहीं खाएगी, इसलिए कुछ भी कोट या साइन नहीं किया गया।',
+  'swap.decimalsMismatchReceive':
+    'स्वैप रोका गया: यह ऐप {symbol} के लिए {used} दशमलव दर्ज करता है, लेकिन ऑन-चेन मिंट में {onChain} हैं। गलत दशमलव होने पर, आपको मिलने वाली राशि दिखाई गई राशि से मेल नहीं खाएगी, इसलिए कुछ भी कोट या साइन नहीं किया गया।',
+  'swap.decimalsMismatchTitle': 'टोकन डेटा मेल नहीं खाता',
   'swap.estimated': 'अनुमानित',
   'swap.estimatedReceived': 'अनुमानित प्राप्ति',
   'swap.fetchingRoute': 'सर्वोत्तम रूट खोजा जा रहा है...',
@@ -787,6 +807,11 @@ export const th: Dict = {
   'settings.walletActionsDesc': 'ลงชื่อเข้าใช้ เซ็นข้อความ และส่งธุรกรรมด้วยกระเป๋าที่เชื่อมต่อ',
   'swap.balance': 'ยอดคงเหลือ',
   'swap.connectWallet': 'เชื่อมต่อกระเป๋าเงิน',
+  'swap.decimalsMismatchPay':
+    'หยุดการสวอปแล้ว: แอปนี้บันทึกทศนิยม {used} ตำแหน่งสำหรับ {symbol} แต่ mint บนเชนมี {onChain} ตำแหน่ง หากทศนิยมผิด จำนวนที่หักจากวอลเล็ตของคุณจะไม่ตรงกับจำนวนที่แสดง จึงไม่มีการขอราคาหรือลงนามใดๆ',
+  'swap.decimalsMismatchReceive':
+    'หยุดการสวอปแล้ว: แอปนี้บันทึกทศนิยม {used} ตำแหน่งสำหรับ {symbol} แต่ mint บนเชนมี {onChain} ตำแหน่ง หากทศนิยมผิด จำนวนที่คุณได้รับจะไม่ตรงกับจำนวนที่แสดง จึงไม่มีการขอราคาหรือลงนามใดๆ',
+  'swap.decimalsMismatchTitle': 'ข้อมูลโทเค็นไม่ตรงกัน',
   'swap.estimated': 'โดยประมาณ',
   'swap.estimatedReceived': 'คาดว่าจะได้รับ',
   'swap.fetchingRoute': 'กำลังค้นหาเส้นทางที่ดีที่สุด...',
@@ -955,6 +980,11 @@ export const ja: Dict = {
   'settings.walletActionsDesc': '接続中のウォレットでサインイン、メッセージ署名、トランザクション送信を行います。',
   'swap.balance': '残高',
   'swap.connectWallet': 'ウォレットを接続',
+  'swap.decimalsMismatchPay':
+    'スワップを停止しました：このアプリは {symbol} の小数桁数を {used} と記録していますが、オンチェーンのミントは {onChain} です。小数桁数が違うと、ウォレットから差し引かれる金額が表示金額と一致しないため、見積もりも署名も行われませんでした。',
+  'swap.decimalsMismatchReceive':
+    'スワップを停止しました：このアプリは {symbol} の小数桁数を {used} と記録していますが、オンチェーンのミントは {onChain} です。小数桁数が違うと、受け取る金額が表示金額と一致しないため、見積もりも署名も行われませんでした。',
+  'swap.decimalsMismatchTitle': 'トークンデータの不一致',
   'swap.estimated': '見積もり',
   'swap.estimatedReceived': '受取見込み',
   'swap.fetchingRoute': '最適なルートを取得中...',

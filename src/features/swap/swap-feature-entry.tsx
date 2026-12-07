@@ -20,7 +20,7 @@ import { SOL_TOKEN, SWAP_TOKENS, type SwapToken } from '@/features/swap/data-acc
 import { useJupiterQuote } from '@/features/swap/data-access/use-jupiter-quote'
 import { useMintDecimals } from '@/features/swap/data-access/use-mint-decimals'
 import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/amount'
-import { decimalsMismatchMessage, hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
+import { hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { enforcedMinimumOut } from '@/features/swap/util/swap-expectation'
 import { resolveTokenIdentity } from '@/features/swap/util/resolve-token-identity'
@@ -232,6 +232,24 @@ export function SwapFeatureEntry() {
   // user's typed amount to the on-chain value either.
   const inputMintDecimals = useMintDecimals(client, inputToken.mint)
   const inputDecimalsMismatch = hasDecimalsMismatch(inputToken.decimals, inputMintDecimals.data)
+  // The same guard on the receive side (finding N19): Estimated
+  // received and Minimum received below are formatted with
+  // effectiveOutput.decimals — the same catalog-sourced class of
+  // value that was wrong for AMDX — so a wrong output entry would
+  // mis-scale what the user reads as arriving while the debit side
+  // stayed exact. The output mint's on-chain decimals are read too,
+  // and a disagreement gates the quote, disables the button and
+  // raises the same alert, naming the receive side.
+  const outputMintDecimals = useMintDecimals(client, effectiveOutput.mint)
+  const outputDecimalsMismatch = hasDecimalsMismatch(effectiveOutput.decimals, outputMintDecimals.data)
+  // The mismatch warning (title and per-side message) comes from the
+  // dictionaries like every other label on this screen; the
+  // templates carry {used} / {symbol} / {onChain} placeholders.
+  const decimalsMismatchText = (side: 'pay' | 'receive', token: SwapToken, onChainDecimals: number): string =>
+    t(side === 'pay' ? 'swap.decimalsMismatchPay' : 'swap.decimalsMismatchReceive')
+      .replace('{used}', String(token.decimals))
+      .replace('{symbol}', token.symbol)
+      .replace('{onChain}', String(onChainDecimals))
   useEffect(() => {
     if (params.mint) {
       setPendingMint({ mint: params.mint, side: params.side === 'in' ? 'in' : 'out' })
@@ -271,7 +289,7 @@ export function SwapFeatureEntry() {
   const parsedAmountIdId = amount !== undefined ? formatBaseUnitsIdId(BigInt(amount), inputToken.decimals) : undefined
   const thousandsRisk = amount !== undefined ? thousandsSeparatorRisk(amountText) : undefined
   const quoteParams =
-    amount && !inputDecimalsMismatch && inputToken.mint !== effectiveOutput.mint
+    amount && !inputDecimalsMismatch && !outputDecimalsMismatch && inputToken.mint !== effectiveOutput.mint
       ? { amount, inputMint: inputToken.mint, outputMint: effectiveOutput.mint, slippageBps }
       : undefined
   const quote = useJupiterQuote(quoteParams)
@@ -332,12 +350,17 @@ export function SwapFeatureEntry() {
   }
 
   const onSwap = async () => {
-    // The decimals guard re-checks at press time (finding N17): the
-    // quote gate above already withholds the quote while the mismatch
-    // stands, and this refusal covers any state in which a stale
-    // quote is still on screen when the on-chain decimals land.
+    // The decimals guard re-checks at press time (findings N17 +
+    // N19, both sides): the quote gate above already withholds the
+    // quote while a mismatch stands, and these refusals cover any
+    // state in which a stale quote is still on screen when the
+    // on-chain decimals land.
     if (inputDecimalsMismatch && inputMintDecimals.data !== undefined) {
-      setSwapError(decimalsMismatchMessage(inputToken.symbol, inputToken.decimals, inputMintDecimals.data))
+      setSwapError(decimalsMismatchText('pay', inputToken, inputMintDecimals.data))
+      return
+    }
+    if (outputDecimalsMismatch && outputMintDecimals.data !== undefined) {
+      setSwapError(decimalsMismatchText('receive', effectiveOutput, outputMintDecimals.data))
       return
     }
     if (!account || !quote.data || !amount) {
@@ -578,9 +601,18 @@ export function SwapFeatureEntry() {
         {inputDecimalsMismatch && inputMintDecimals.data !== undefined ? (
           <View className="mt-3.5">
             <WalletUiStatusAlert
-              description={decimalsMismatchMessage(inputToken.symbol, inputToken.decimals, inputMintDecimals.data)}
+              description={decimalsMismatchText('pay', inputToken, inputMintDecimals.data)}
               status="danger"
-              title="Token data mismatch"
+              title={t('swap.decimalsMismatchTitle')}
+            />
+          </View>
+        ) : null}
+        {outputDecimalsMismatch && outputMintDecimals.data !== undefined ? (
+          <View className="mt-3.5">
+            <WalletUiStatusAlert
+              description={decimalsMismatchText('receive', effectiveOutput, outputMintDecimals.data)}
+              status="danger"
+              title={t('swap.decimalsMismatchTitle')}
             />
           </View>
         ) : null}
