@@ -148,4 +148,21 @@ check('each section marks a stale list instead of hiding it', () => {
 // title plus one shared hint), and the checks below pin that no raw
 // error text reaches this screen at all.
 
+check('the Markets subtitle no longer promises the removed token check (sweep finding)', () => {
+  const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
+  const localesSource = readFileSync(
+    new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
+    'utf8',
+  )
+  const values = [...(i18nSource + localesSource).matchAll(/'markets\.subtitle':\s*'([^']+)'/g)].map((m) => m[1])
+  assert.equal(values.length, 8, 'one subtitle per dictionary')
+  assert.equal(values[0], 'Prices, pools, stocks and commodities', 'the English subtitle names what the screen shows')
+  for (const value of values) {
+    assert.ok(
+      !/check a token|cek token|kiểm tra token|檢查代幣|检查代币|टोकन जांचें|ตรวจสอบโทเคน|トークンをチェック/i.test(value),
+      `no dictionary promises the removed token check: ${value}`,
+    )
+  }
+})
+
 console.log(`\n${passed} markets list state checks passed`)
