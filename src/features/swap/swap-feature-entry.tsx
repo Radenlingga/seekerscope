@@ -34,6 +34,7 @@ import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-walle
 import {
   $walletFeedbackState,
   beginTrackedWalletAttempt,
+  isTrackedWalletAttemptCurrent,
   settleTrackedWalletAttempt,
 } from '@/features/wallet/data-access/wallet-feedback-store'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
@@ -145,6 +146,16 @@ export function SwapFeatureEntry() {
       setIsSwapping(false)
     }
   }, [feedbackState])
+
+  // Whether the attempt a swap continuation belongs to is still
+  // the screen's live one (finding N65). The release above assumes
+  // the swallowed promise is dead; it is not guaranteed to be, and
+  // a late settle used to write its banner over a newer attempt
+  // and re-enable the button mid-flight through the finally below.
+  // A continuation whose attempt was released — or replaced — drops
+  // its screen writes; its settle call still runs and returns no
+  // second toast, so the one-report-per-attempt guarantee holds.
+  const isCurrentSwapAttempt = (attemptId: string) => isTrackedWalletAttemptCurrent(attemptId, swapAttemptRef.current)
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | undefined>(undefined)
 
   const effectiveOutput = customToken ?? outputToken
@@ -508,7 +519,9 @@ export function SwapFeatureEntry() {
         signAndSendTransactions: wallet.signAndSendTransactions,
         slippageBps,
       })
-      setResult({ signature })
+      if (isCurrentSwapAttempt(attemptId)) {
+        setResult({ signature })
+      }
       const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
       if (plan) {
         showWalletFeedback(plan)
@@ -521,7 +534,9 @@ export function SwapFeatureEntry() {
       const errorText = t(
         classifySwapError(error) === 'insufficientSol' ? 'swap.insufficientSol' : 'swap.failedGeneric',
       )
-      setSwapError(errorText)
+      if (isCurrentSwapAttempt(attemptId)) {
+        setSwapError(errorText)
+      }
       const plan = settleTrackedWalletAttempt(
         attemptId,
         classifyWalletError(error) === 'canceled'
@@ -532,7 +547,15 @@ export function SwapFeatureEntry() {
         showWalletFeedback(plan)
       }
     } finally {
-      setIsSwapping(false)
+      // Only the live attempt releases the button (finding N65):
+      // a released attempt's late finally must not re-enable it
+      // while a newer attempt is still waiting on the wallet. The
+      // check is the ref alone — by the time this runs, the
+      // handler's own settle has already taken the attempt out of
+      // pending either way.
+      if (swapAttemptRef.current === attemptId) {
+        setIsSwapping(false)
+      }
     }
   }
 
