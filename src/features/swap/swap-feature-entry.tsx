@@ -23,6 +23,7 @@ import { formatBaseUnits, parseAmountToBaseUnits } from '@/features/swap/util/am
 import { hasDecimalsMismatch } from '@/features/swap/util/decimals-guard'
 import { executeJupiterSwap } from '@/features/swap/util/execute-jupiter-swap'
 import { isHighPriceImpact, priceImpactPercent } from '@/features/swap/util/price-impact'
+import { formatQuoteAmount, formatQuoteRate, quoteRateValue } from '@/features/swap/util/quote-rate'
 import { compareQuoteToReferencePrices } from '@/features/swap/util/quote-value-check'
 import { classifySwapError, isSolAmountAboveBalance } from '@/features/swap/util/swap-error-message'
 import { enforcedMinimumOut } from '@/features/swap/util/swap-expectation'
@@ -481,17 +482,27 @@ export function SwapFeatureEntry() {
     ? [...new Set(quote.data.routePlan.map((step) => step.swapInfo.label).filter(Boolean))].join(', ')
     : ''
   const routeText = `${inputToken.symbol} → ${effectiveOutput.symbol}${routeLabels ? ` · ${routeLabels}` : ''}`
-  const outputAmountText = quote.data ? formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals) : '0'
+  // The rate, the fiat caption and the receive figure all derive
+  // from the quote's RAW base units (finding N35): the rate used to
+  // divide two formatBaseUnits display strings, and that formatter
+  // truncates at 6 fraction digits, so a sub-millionth input made
+  // the divisor "0" and the panel printed an infinite rate over a
+  // valid quote. See util/quote-rate for the pinned behaviour.
+  const outputAmountText = quote.data ? formatQuoteAmount(quote.data.outAmount, effectiveOutput.decimals) : '0'
   const outputFiat =
     outputPrice !== undefined && quote.data
-      ? Number(outputAmountText.replace(/,/g, '')) * outputPrice
+      ? (Number(quote.data.outAmount) / 10 ** effectiveOutput.decimals) * outputPrice
       : undefined
-  const rateText = quote.data
-    ? `1 ${inputToken.symbol} = ${(
-        Number(formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals).replace(/,/g, '')) /
-        Number(formatBaseUnits(quote.data.inAmount, inputToken.decimals).replace(/,/g, ''))
-      ).toLocaleString('en-US', { maximumFractionDigits: 6 })} ${effectiveOutput.symbol}`
+  const rateValue = quote.data
+    ? quoteRateValue({
+        inAmount: quote.data.inAmount,
+        inputDecimals: inputToken.decimals,
+        outAmount: quote.data.outAmount,
+        outputDecimals: effectiveOutput.decimals,
+      })
     : undefined
+  const rateText =
+    rateValue !== undefined ? `1 ${inputToken.symbol} = ${formatQuoteRate(rateValue)} ${effectiveOutput.symbol}` : undefined
 
   const balanceText = (balance: number | undefined, token: SwapToken) =>
     `${t('swap.balance')} ${balance !== undefined ? `${formatTokenAmount(balance)} ${token.symbol}` : '—'}`
@@ -713,7 +724,7 @@ export function SwapFeatureEntry() {
             ) : null}
             <DetailRow
               label={t('swap.estimatedReceived')}
-              value={`${formatBaseUnits(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
+              value={`${formatQuoteAmount(quote.data.outAmount, effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
             />
             {/* Minimum received prints the bound the verification
                 actually enforces (enforcedMinimumOut: the stricter of
@@ -727,7 +738,7 @@ export function SwapFeatureEntry() {
                 through the shared pure function instead. */}
             <DetailRow
               label={t('swap.minimumReceived')}
-              value={`${formatBaseUnits(enforcedMinimumOut(quote.data, slippageBps).toString(), effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
+              value={`${formatQuoteAmount(enforcedMinimumOut(quote.data, slippageBps).toString(), effectiveOutput.decimals)} ${effectiveOutput.symbol}`}
             />
             <DetailRow
               label={t('swap.priceImpact')}
