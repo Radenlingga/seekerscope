@@ -6,13 +6,7 @@ import { Pressable, Text, View } from 'react-native'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { catalogByMint, resolveTokenSymbol } from '@/features/catalog/token-catalog'
-import {
-  useCatalogMarkets,
-  useSolanaPrice,
-  useTokenImages,
-  useTokenPrices,
-  useTokenSymbols,
-} from '@/features/markets/data-access/use-coingecko'
+import { useCatalogMarkets, useSolanaPrice, useTokenPrices } from '@/features/markets/data-access/use-coingecko'
 import { formatChange, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { useTheme } from '@/features/shell/data-access/use-theme'
@@ -52,10 +46,11 @@ function usePortfolioData(account: Account) {
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
   const tokenPrices = useTokenPrices(mints)
   const catalogMarkets = useCatalogMarkets()
-  // Catalog holdings take their logo from the single catalog-markets
-  // request; only non-catalog mints still use the image endpoint.
-  const tokenImages = useTokenImages(mints.filter((mint) => !catalogByMint(mint)))
-  const tokenImageMap: Record<string, string> = { ...(tokenImages.data ?? {}) }
+  // Logos come from the single catalog-markets request alone
+  // (finding N43): a non-catalog mint gets no provider logo, exactly
+  // as it gets no provider symbol — an unverified mint renders with
+  // the neutral letter tile, never under a borrowed identity.
+  const tokenImageMap: Record<string, string> = {}
   for (const mint of [...mints, WRAPPED_SOL_MINT]) {
     const url = catalogMarkets.data?.[mint]?.imageUrl
     if (url) {
@@ -63,12 +58,12 @@ function usePortfolioData(account: Account) {
     }
   }
   // Display symbols, resolved exactly as the Markets asset list
-  // resolves them (finding N42): the catalog first, then the batched
-  // fetched symbols for non-catalog mints. Every SPL row used to
-  // print its ellipsified mint as the symbol — USDC rendered as
-  // EPjFWd...TDt1v — even though the catalog knows the identity and
-  // Markets showed USDC for the same holding.
-  const tokenSymbols = useTokenSymbols(mints.filter((mint) => !catalogByMint(mint)))
+  // resolves them: from the catalog alone (findings N42, N43).
+  // Every SPL row used to print its ellipsified mint as the symbol —
+  // USDC rendered as EPjFWd...TDt1v — even though the catalog knows
+  // the identity and Markets showed USDC for the same holding; the
+  // ellipsified mint is now the fallback for mints the catalog does
+  // not know, whose provider-claimed symbols never render (N43).
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -79,7 +74,7 @@ function usePortfolioData(account: Account) {
       change: price?.usd24hChange,
       mint: holding.mint,
       name: catalogByMint(holding.mint)?.name,
-      symbol: resolveTokenSymbol(holding.mint, tokenSymbols.data),
+      symbol: resolveTokenSymbol(holding.mint),
       value: price ? holding.amount * price.usd : undefined,
     }
   })

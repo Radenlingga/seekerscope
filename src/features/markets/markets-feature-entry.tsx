@@ -17,7 +17,6 @@ import {
   useSolanaPrice,
   useTokenImages,
   useTokenPrices,
-  useTokenSymbols,
   useTokenizedCommodities,
   useTokenizedStocks,
   useTrendingPools,
@@ -211,23 +210,22 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   const mints = (tokenAccounts.data ?? []).map((holding) => holding.mint)
   const tokenPrices = useTokenPrices(mints)
   const catalogMarkets = useCatalogMarkets()
-  // Logos for catalog holdings ride along with the one catalog-markets
-  // request; only non-catalog mints still go through the image endpoint.
-  const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint))
-  const tokenImages = useTokenImages(nonCatalogMints)
-  const imageFor = (mint: string): string | undefined =>
-    catalogMarkets.data?.[mint]?.imageUrl ?? tokenImages.data?.[mint]
-  // Symbols per holding mint, for the row labels only. Catalog mints
-  // resolve locally; unknown mints are fetched in batches through
-  // the multi-token endpoint (finding N40 — this used to be one
-  // sequential info request per unknown mint, and unknown mints are
-  // unbounded). The category split below does NOT read these symbols
-  // (finding N41): a provider-supplied symbol is an unverified
-  // label, so categories come from the catalog alone, and unknown
-  // mints stay in crypto whatever they call themselves.
-  const unknownMints = mints.filter((mint) => !catalogByMint(mint))
-  const symbols = useTokenSymbols(unknownMints)
-  const symbolOf = (mint: string): string | undefined => resolveTokenSymbol(mint, symbols.data)
+  // Logos for holdings ride along with the one catalog-markets
+  // request alone (finding N43): a non-catalog mint gets no provider
+  // logo, exactly as it gets no provider symbol — it renders with
+  // the neutral letter tile instead of a borrowed identity. (The
+  // trending pools table keeps its provider images: a pool row is
+  // provider data presented as provider data, not a wallet holding
+  // wearing an identity.)
+  const imageFor = (mint: string): string | undefined => catalogMarkets.data?.[mint]?.imageUrl
+  // Symbols per holding mint, for the row labels only, resolved from
+  // the catalog alone (finding N43): a provider-supplied symbol is
+  // an unverified label and never renders as a token's identity, so
+  // unknown mints fall back to their ellipsified address below. The
+  // category split below does NOT read these symbols either (finding
+  // N41): categories come from the catalog alone, and unknown mints
+  // stay in crypto whatever they call themselves.
+  const symbolOf = (mint: string): string | undefined => resolveTokenSymbol(mint)
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined

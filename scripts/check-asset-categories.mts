@@ -14,10 +14,18 @@
 // comment promised "Unknown mints stay in crypto" and the Swap
 // screen refuses outside labels for identity. The category is now
 // read from the catalog entry alone: only catalog mints can be
-// stocks or commodities, and a provider symbol is display text,
-// never a category input. These checks pin that split — symbol
-// resolution and category resolution are separate paths, and only
-// one of them ever looks at fetched symbols.
+// stocks or commodities, and a provider symbol is never a category
+// input.
+//
+// Finding N43 closed the remaining half: the provider symbol still
+// resolved as the row's DISPLAY identity, so a junk token calling
+// itself USDC rendered as "USDC" (with the provider logo beside
+// it). Symbol resolution is now catalog-only too — a non-catalog
+// mint resolves to no symbol and renders under the neutral label
+// built from its own address — and the fetched-symbol pass is gone
+// entirely. These checks pin both splits: category resolution and
+// symbol resolution are separate paths, and neither of them ever
+// looks at a provider-claimed symbol anymore.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -49,24 +57,21 @@ check('catalog mints keep the category the catalog itself declares', () => {
   assert.equal(categoryOf(PAXG), 'commodities')
 })
 
-check('an unknown mint stays in crypto whatever symbol the provider claims for it', () => {
-  // The fetched symbol resolves for DISPLAY...
-  assert.equal(resolveTokenSymbol(UNKNOWN, { [UNKNOWN]: 'AAPL' }), 'AAPL')
-  assert.equal(resolveTokenSymbol(UNKNOWN, { [UNKNOWN]: 'XAU' }), 'XAU')
-  // ...but the category path never consults it: no catalog entry,
-  // no stocks or commodities bucket.
+check('an unknown mint stays in crypto and never resolves a provider-claimed symbol', () => {
+  // Resolution takes no fetched-symbol input at all (finding N43):
+  // whatever the provider's metadata claims for this mint — AAPL,
+  // XAU, USDC — none of it can reach the resolver, so the mint
+  // renders under its neutral address label...
+  assert.equal(resolveTokenSymbol(UNKNOWN), undefined)
+  // ...and the category path agrees: no catalog entry, no stocks
+  // or commodities bucket.
   assert.equal(catalogByMint(UNKNOWN), undefined)
   assert.equal(categoryOf(UNKNOWN), 'crypto')
 })
 
-check('the catalog symbol wins over a fetched symbol for the same mint', () => {
-  assert.equal(resolveTokenSymbol(USDC, { [USDC]: 'FAKE' }), 'USDC')
-  assert.equal(resolveTokenSymbol(AAPLX, {}), 'AAPLX')
-})
-
-check('an unknown mint with no fetched symbol resolves to no symbol at all', () => {
-  assert.equal(resolveTokenSymbol(UNKNOWN, {}), undefined)
-  assert.equal(resolveTokenSymbol(UNKNOWN), undefined)
+check('a catalog mint resolves to its own verified symbol', () => {
+  assert.equal(resolveTokenSymbol(USDC), 'USDC')
+  assert.equal(resolveTokenSymbol(AAPLX), 'AAPLX')
 })
 
 const marketsSource = readFileSync(
@@ -74,7 +79,7 @@ const marketsSource = readFileSync(
   'utf8',
 )
 
-check('the screen wires the category to the catalog and the symbols to the batched hook', () => {
+check('the screen wires the category and the symbols to the catalog alone', () => {
   assert.ok(
     marketsSource.includes("catalogByMint(mint)?.category ?? 'crypto'"),
     'categoryOf reads the catalog entry, nothing else',
@@ -82,9 +87,10 @@ check('the screen wires the category to the catalog and the symbols to the batch
   assert.ok(!marketsSource.includes('stockSymbols'), 'the provider stock symbol set is gone')
   assert.ok(!marketsSource.includes('commoditySymbols'), 'the provider commodity symbol set is gone')
   assert.ok(
-    marketsSource.includes('useTokenSymbols(unknownMints)'),
-    'unknown-mint symbols come through the batched hook',
+    marketsSource.includes('resolveTokenSymbol(mint)'),
+    'row symbols resolve through the catalog-only helper',
   )
+  assert.ok(!marketsSource.includes('useTokenSymbols'), 'the fetched-symbol pass is gone from the screen')
   assert.ok(!marketsSource.includes('for (const mint of unknownMints)'), 'the sequential per-mint loop is gone')
   assert.ok(!marketsSource.includes('await fetchTokenInfo'), 'no single-token info call remains in the screen')
 })

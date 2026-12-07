@@ -109,13 +109,19 @@ export function catalogByCoinId(coingeckoId: string): CatalogToken | undefined {
 
 // The display symbol for a mint, resolved the same way on every
 // screen (the Markets asset list, the Wallet portfolio): the catalog
-// wins — its identities are verified — then the symbol fetched for a
-// non-catalog mint. Nothing else is ever a symbol: a mint with no
-// resolved symbol renders as its ellipsified address, never under an
-// unverified label (the same rule the Swap screen's token identity
-// resolution enforces). Display only: which category a holding
-// belongs to is read from the catalog entry itself, never from this
-// symbol (finding N41).
-export function resolveTokenSymbol(mint: string, fetchedSymbols?: Record<string, string>): string | undefined {
-  return catalogByMint(mint)?.symbol.toUpperCase() ?? fetchedSymbols?.[mint]
+// alone. Its identities are verified. A symbol the provider's
+// metadata claims for a non-catalog mint is NOT a display identity:
+// a junk airdrop token calling itself USDC resolved to "USDC" here
+// while this comment claimed the opposite (finding N43), and with
+// the provider logo beside it the impersonation was complete — the
+// exact trick the Swap screen's token identity resolution refuses.
+// So a non-catalog mint resolves to no symbol at all, and every
+// surface falls back to the neutral label built from the mint
+// address itself. The batched symbol fetch that used to feed this
+// function (finding N40) is gone with its last consumer: there is
+// no provider-symbol pass anymore. Display only: which category a
+// holding belongs to is read from the catalog entry itself, never
+// from a symbol (finding N41).
+export function resolveTokenSymbol(mint: string): string | undefined {
+  return catalogByMint(mint)?.symbol.toUpperCase()
 }

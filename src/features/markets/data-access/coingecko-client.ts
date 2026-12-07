@@ -604,62 +604,6 @@ export async function fetchTokenImages(
   return result
 }
 
-export async function fetchTokenSymbols(
-  baseUrl: string,
-  mints: string[],
-): Promise<Record<string, string>> {
-  if (mints.length === 0) {
-    return {}
-  }
-  // Display symbols for NON-catalog mints (catalog tokens resolve
-  // locally from the catalog). Batched exactly like the logos above
-  // (finding N40): this pass used to call the single-token info
-  // endpoint once per unknown mint in a sequential loop, and unknown
-  // mints are unbounded — airdropped spam arrives uninvited — so one
-  // pass over a spam-filled wallet burned one request per mint and
-  // ate the provider's rate limit. The symbols ride the same
-  // multi-token endpoint as the images, cut into the same batches.
-  // Per batch: proxy first, GeckoTerminal fallback on failure, and a
-  // batch that fails both ways only costs its own mints their
-  // symbols; those rows fall back to the ellipsified mint, exactly
-  // as a failed single info call did before. Symbols are display
-  // only — the Asset category split never reads them (finding N41).
-  const parse = (json: Record<string, unknown>): Record<string, string> => {
-    const result: Record<string, string> = {}
-    const data = Array.isArray(json.data) ? json.data : []
-    for (const entry of data) {
-      const attributes = asRecord(asRecord(entry).attributes)
-      const address = attributes.address
-      const symbol = attributes.symbol
-      if (typeof address === 'string' && typeof symbol === 'string' && symbol.length > 0) {
-        result[address] = symbol.toUpperCase()
-      }
-    }
-    return result
-  }
-  const result: Record<string, string> = {}
-  for (const batch of chunkAddresses(mints)) {
-    const csv = batch.join(',')
-    try {
-      Object.assign(result, parse(asRecord(await getJson(baseUrl, `/onchain/networks/solana/tokens/multi/${csv}`))))
-      continue
-    } catch {
-      // Fall through to the keyless fallback for this batch.
-    }
-    try {
-      const response = await fetchJsonWithTimeout(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/multi/${csv}`, {
-        headers: { accept: 'application/json' },
-      })
-      if (response.ok) {
-        Object.assign(result, parse(asRecord(response.data)))
-      }
-    } catch {
-      // This batch stays symbol-less; its rows fall back to the mint.
-    }
-  }
-  return result
-}
-
 export async function fetchTokenInfo(baseUrl: string, tokenAddress: string): Promise<TokenInfo> {
   // The onchain token endpoint carries pool reserves, but CoinGecko only
   // serves it to requests with an API key (through the proxy). Keyless calls
