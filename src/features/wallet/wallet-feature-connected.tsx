@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Account, useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
+import { useState } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
 
 import seekerLogo from '@/assets/images/seeker-logo.jpg'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { useLanguage } from '@/features/shell/data-access/i18n'
+import { LANGUAGE_OPTIONS, type AppLanguage } from '@/features/shell/data-access/language-store'
 import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 import { CARD_CLASS, WalletPortfolioTokens, WalletPortfolioTotal } from '@/features/wallet/wallet-feature-portfolio'
 
@@ -76,35 +78,82 @@ export function DataSourceCard() {  const { t } = useLanguage()
 
 // Screen header from the demo, shared by the connected and disconnected
 // Wallet layouts: the "Wallet" title, the "Seeker Wallet · Solana
-// <cluster>" line, a settings gear, and the still Seeker logo.
+// <cluster>" line, a language button, and the still Seeker logo. The
+// button carries the language icon plus the active language's code, so
+// it reads as a language switch rather than a settings gear (user
+// finding on a real phone: the gear looked like it did nothing). It
+// opens an inline picker under the header, in the swap token picker's
+// idiom; picking a language applies it and closes the panel. Settings
+// keeps its own full language switcher over the same shared list.
 export function WalletScreenHeader() {
   const { cluster } = useAppCluster()
-  const { t } = useLanguage()
-  const router = useRouter()
+  const { language, setLanguage, t } = useLanguage()
+  const [languageOpen, setLanguageOpen] = useState(false)
+
+  function pickLanguage(next: AppLanguage) {
+    setLanguage(next)
+    setLanguageOpen(false)
+  }
+
   return (
-    <View className="flex-row items-center justify-between px-0.5">
-      <View>
-        <Text className="text-[22px] font-extrabold text-neutral-900 dark:text-white">{t('tab.wallet')}</Text>
-        <Text className="mt-0.5 text-xs text-neutral-500 dark:text-[#A1A1AB]">
-          Seeker Wallet · Solana {clusterLabel(cluster.id)}
-        </Text>
+    <View className="gap-3">
+      <View className="flex-row items-center justify-between px-0.5">
+        <View>
+          <Text className="text-[22px] font-extrabold text-neutral-900 dark:text-white">{t('tab.wallet')}</Text>
+          <Text className="mt-0.5 text-xs text-neutral-500 dark:text-[#A1A1AB]">
+            Seeker Wallet · Solana {clusterLabel(cluster.id)}
+          </Text>
+        </View>
+        <View className="flex-row items-center gap-2">
+          <Pressable
+            accessibilityLabel={t('settings.language')}
+            accessibilityRole="button"
+            className="h-10 flex-row items-center gap-1.5 rounded-[14px] border border-neutral-200 bg-white px-3 dark:border-[#212D30] dark:bg-[#101D20]"
+            onPress={() => setLanguageOpen((open) => !open)}
+          >
+            <Ionicons color="#A1A1AB" name="language-outline" size={19} />
+            <Text className="text-[13px] font-bold text-neutral-900 dark:text-white">{language.toUpperCase()}</Text>
+          </Pressable>
+          <SeekerLogoTile />
+        </View>
       </View>
-      <View className="flex-row items-center gap-2">
-        <Pressable
-          accessibilityLabel={t('tab.settings')}
-          accessibilityRole="button"
-          className="h-10 w-10 items-center justify-center rounded-[14px] border border-neutral-200 bg-white dark:border-[#212D30] dark:bg-[#101D20]"
-          onPress={() => router.push('/settings')}
-        >
-          <Ionicons color="#A1A1AB" name="settings-outline" size={20} />
-        </Pressable>
-        <SeekerLogoTile />
-      </View>
+      {languageOpen ? (
+        <View className={`w-full gap-1 p-5 ${CARD_CLASS}`}>
+          <View className="flex-row items-center justify-between">
+            <Text className="text-base font-extrabold text-neutral-900 dark:text-white">{t('settings.language')}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setLanguageOpen(false)}>
+              <Ionicons color="#9CA3AF" name="close" size={22} />
+            </Pressable>
+          </View>
+          {LANGUAGE_OPTIONS.map((option) => {
+            const active = option.key === language
+            return (
+              <Pressable
+                accessibilityRole="button"
+                className="flex-row items-center justify-between rounded-xl px-3 py-2.5"
+                key={option.key}
+                onPress={() => pickLanguage(option.key)}
+              >
+                <Text
+                  className={
+                    active
+                      ? 'text-base font-bold text-neutral-900 dark:text-white'
+                      : 'text-base text-neutral-500 dark:text-[#A1A1AB]'
+                  }
+                >
+                  {option.label}
+                </Text>
+                {active ? <Ionicons color="#34E3C0" name="checkmark" size={20} /> : null}
+              </Pressable>
+            )
+          })}
+        </View>
+      ) : null}
     </View>
   )
 }
 
-// Wallet tab in the demo layout: header with gear and avatar, portfolio
+// Wallet tab in the demo layout: header with language button and logo, portfolio
 // card, connected wallet card, data source card, four action cards, then
 // the token list.
 export function WalletFeatureConnected({
