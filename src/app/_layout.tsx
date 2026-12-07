@@ -1,3 +1,10 @@
+// FIRST import on purpose (v1.3.7, finding N20): this side-effect
+// module installs the cleartext guard before any other module in the
+// graph is evaluated — some library transports snapshot the global
+// fetch / WebSocket at evaluation time, so the wrappers must already
+// be in place by then. Do not move this below the other imports.
+import '@/features/core/util/install-cleartext-guard'
+
 import '../global.css'
 
 import Ionicons from '@expo/vector-icons/Ionicons'
@@ -8,18 +15,16 @@ import { Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { installCleartextGuard } from '@/features/core/util/cleartext-guard'
 import { useLanguage } from '@/features/shell/data-access/i18n'
 import { $introDone } from '@/features/shell/data-access/intro-store'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiIntro } from '@/features/shell/ui/shell-ui-intro'
 import { WalletFeatureConnectGate } from '@/features/wallet/wallet-feature-connect-gate'
 
-// App-wide cleartext guard (finding N1): wrap the global fetch before
-// anything can request, so plain http to a non-private host is refused
-// on every path — including library transports that call fetch
-// directly — and not only where the base-URL validator has been.
-installCleartextGuard()
+// The app-wide cleartext guard (finding N1) is installed by the
+// side-effect import at the very top of this file — see
+// features/core/util/install-cleartext-guard.ts for why it must be
+// the first module evaluated (finding N20).
 
 export default function Layout() {
   return (

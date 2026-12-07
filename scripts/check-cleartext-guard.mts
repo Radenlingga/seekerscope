@@ -22,6 +22,7 @@
 // local/private definition with the base-URL validator, and install
 // idempotency.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
@@ -198,6 +199,37 @@ await check('install: wraps the global WebSocket once and stays idempotent', () 
   } finally {
     globals.WebSocket = original
   }
+})
+
+await check('subscription URL policy (N20): public ws refused, local ws and public wss pass', () => {
+  // The exact predicate createSolanaClient applies to cluster.urlWs
+  // before building the client.
+  assert.equal(isCleartextPolicySatisfied('ws://api.mainnet-beta.solana.com'), false)
+  assert.throws(() => assertCleartextAllowed('ws://203.0.113.9:8900'), /cleartext guard/)
+  assert.equal(isCleartextPolicySatisfied('ws://localhost:8900'), true)
+  assert.equal(isCleartextPolicySatisfied('ws://192.168.1.10:8900'), true)
+  assert.doesNotThrow(() => assertCleartextAllowed('ws://127.0.0.1:8900'))
+  assert.equal(isCleartextPolicySatisfied('wss://api.mainnet-beta.solana.com'), true)
+  assert.doesNotThrow(() => assertCleartextAllowed('wss://solana-rpc.publicnode.com'))
+})
+
+await check('wiring (N20): guard side-effect import is first in the root layout; client validates urlWs', () => {
+  const layout = readFileSync(new URL('../src/app/_layout.tsx', import.meta.url), 'utf8')
+  const firstImport = layout.split('\n').find((line) => line.startsWith('import '))
+  assert.equal(firstImport, "import '@/features/core/util/install-cleartext-guard'")
+  assert.equal(layout.includes('installCleartextGuard()'), false)
+  const installer = readFileSync(
+    new URL('../src/features/core/util/install-cleartext-guard.ts', import.meta.url),
+    'utf8',
+  )
+  assert.ok(installer.includes('installCleartextGuard()'))
+  const client = readFileSync(
+    new URL('../src/features/cluster/data-access/create-solana-client.ts', import.meta.url),
+    'utf8',
+  )
+  const assertAt = client.indexOf('assertCleartextAllowed(cluster.urlWs)')
+  assert.ok(assertAt >= 0)
+  assert.ok(assertAt < client.indexOf('createClient()'))
 })
 
 await check('base-URL validator behavior is unchanged by the move', () => {

@@ -181,8 +181,10 @@ export function isWebSocketGuarded(ctor: unknown): boolean {
 
 // Install the guard on the global fetch and the global WebSocket
 // constructor. Idempotent: installing twice never double-wraps.
-// Called once from the root layout at module scope, before any
-// screen (and therefore any request) exists.
+// Called once from install-cleartext-guard.ts, the side-effect module
+// the root layout imports FIRST (finding N20), so the wrappers are in
+// place before any other module — including transports that snapshot
+// the globals at evaluation time — is evaluated.
 export function installCleartextGuard(): void {
   const globalFetch = globalThis.fetch as FetchLike | undefined
   if (typeof globalFetch === 'function' && !isFetchGuarded(globalFetch)) {
