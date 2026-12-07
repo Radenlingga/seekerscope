@@ -1,8 +1,15 @@
 export function formatUsd(value: number, maximumFractionDigits = 2): string {
+  // Sub-cent values print with 4 fraction digits so a real price under a
+  // cent does not collapse to $0.00. The maximum must rise with the
+  // minimum: Intl.NumberFormat throws a RangeError when minimum exceeds
+  // maximum, and with no error boundary in the app that throw took the
+  // whole screen down for an ordinary input (typing 0.0001 SOL on the
+  // swap screen values the fiat side at about $0.006). Finding N24.
+  const minimumFractionDigits = value !== 0 && Math.abs(value) < 0.01 ? 4 : 2
   return value.toLocaleString('en-US', {
     currency: 'USD',
-    maximumFractionDigits,
-    minimumFractionDigits: value !== 0 && Math.abs(value) < 0.01 ? 4 : 2,
+    maximumFractionDigits: Math.max(maximumFractionDigits, minimumFractionDigits),
+    minimumFractionDigits,
     style: 'currency',
   })
 }
