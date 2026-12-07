@@ -62,6 +62,36 @@ check('a dismissed wallet prompt classifies and plans as canceled, an ordinary f
   assert.equal(classifyWalletError(new Error('Local association cancelled by user')), 'canceled')
   assert.equal(classifyWalletError(new Error('Socket closed')), 'error')
 
+  // Finding N56 (Accio's exact fixtures): the MWA protocol refusal
+  // codes and the cancellation phrasings other wallets use all read
+  // as dismissals, not failures.
+  for (const phrase of [
+    'Transaction rejected by user',
+    'Request rejected',
+    'rejected by user',
+    'The user has rejected the request',
+    'User declined',
+    'User cancelled',
+  ]) {
+    assert.equal(classifyWalletError(new Error(phrase)), 'canceled', `"${phrase}" is a dismissal`)
+  }
+  for (const shape of [
+    { code: -3 },
+    { code: -4 },
+    { code: '-3' },
+    { code: '-4' },
+    { context: { __code: -3 } },
+    { context: { __code: -4 } },
+  ]) {
+    assert.equal(classifyWalletError(shape), 'canceled', 'an MWA refusal code is a dismissal')
+  }
+  // The neighbouring protocol codes and genuine failures stay errors.
+  for (const shape of [{ code: -1 }, { code: -2 }, { code: -5 }, { context: { __code: -1 } }]) {
+    assert.equal(classifyWalletError(shape), 'error', 'a non-refusal protocol code stays an error')
+  }
+  assert.equal(classifyWalletError(new Error('insufficient lamports')), 'error')
+  assert.equal(classifyWalletError(new Error('blockhash not found')), 'error')
+
   let state = createWalletFeedbackState()
   const begun = beginWalletAttempt(state, 'signMessage')
   state = begun.state

@@ -337,6 +337,17 @@ function getErrorCode(error: unknown) {
   return ''
 }
 
+function getNestedErrorCode(error: unknown) {
+  if (error !== null && typeof error === 'object') {
+    // @solana/errors errors carry the numeric code in context.__code.
+    const context = (error as { context?: unknown }).context
+    if (context !== null && typeof context === 'object' && '__code' in context) {
+      return String((context as { __code: unknown }).__code)
+    }
+  }
+  return ''
+}
+
 function getErrorMessage(error: unknown) {
   if (error instanceof Error) {
     return error.message
@@ -347,6 +358,37 @@ function getErrorMessage(error: unknown) {
   return typeof error === 'string' ? error : ''
 }
 
+// Mobile Wallet Adapter protocol codes for a request the user
+// refused (finding N56): ERROR_NOT_SIGNED (-3) and
+// ERROR_NOT_SUBMITTED (-4) are the wallet answering the JSON-RPC
+// request with an error instead of a signature — a dismissal, not a
+// failure. The other protocol codes (-1 authorization failed, -2
+// invalid payloads, -5 too many payloads) stay real errors.
+const MWA_USER_REFUSAL_CODES = [-3, -4]
+
+// Cancellation phrasings, matched against the lowercased message
+// (finding N56): the original classifier knew only 'user rejected',
+// so the same dismissal worded by another wallet ('rejected by
+// user', 'user declined', 'user cancelled', …) fell through to the
+// failure banner with a retry offer. The list stays specific —
+// every entry names the user or the request as what was refused —
+// so genuine failures keep reading 'error', and the transaction
+// classes in wallet-error-message are untouched.
+const CANCELLATION_PHRASES = [
+  'cancellationexception',
+  'local association cancelled by user',
+  'user rejected',
+  'rejected by user',
+  'rejected the request',
+  'request rejected',
+  'user declined',
+  'declined by user',
+  'user cancelled',
+  'user canceled',
+  'cancelled by user',
+  'canceled by user',
+]
+
 /**
  * Classify a wallet rejection: a dismissal by the user (or a canceled
  * local association) is 'canceled'; anything else is a real 'error'.
@@ -355,14 +397,14 @@ function getErrorMessage(error: unknown) {
  */
 export function classifyWalletError(error: unknown): 'canceled' | 'error' {
   const code = getErrorCode(error)
-  const message = getErrorMessage(error)
+  const nestedCode = getNestedErrorCode(error)
+  const message = getErrorMessage(error).toLowerCase()
 
   return code === 'ERROR_ASSOCIATION_CANCELLED' ||
     code === 'Session not established: Local association cancelled by user' ||
-    message.includes('CancellationException') ||
-    message.includes('Local association cancelled by user') ||
-    message.includes('user rejected') ||
-    message.includes('User rejected')
+    MWA_USER_REFUSAL_CODES.includes(Number(code)) ||
+    MWA_USER_REFUSAL_CODES.includes(Number(nestedCode)) ||
+    CANCELLATION_PHRASES.some((phrase) => message.includes(phrase))
     ? 'canceled'
     : 'error'
 }
