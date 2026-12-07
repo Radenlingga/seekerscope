@@ -31,10 +31,10 @@ export interface TrendingPool {
   baseSymbol?: string
   id: string
   name: string
-  priceUsd: number
+  priceUsd?: number
   change24h?: number
-  reserveUsd: number
-  volume24hUsd: number
+  reserveUsd?: number
+  volume24hUsd?: number
 }
 
 export interface TokenInfo {
@@ -42,7 +42,7 @@ export interface TokenInfo {
   name: string
   symbol: string
   imageUrl?: string
-  priceUsd: number
+  priceUsd?: number
   fdvUsd?: number
   marketCapUsd?: number
   totalReserveUsd?: number
@@ -482,7 +482,10 @@ function parseTrendingPools(json: Record<string, unknown>): TrendingPool[] {
   for (const entry of data) {
     const record = asRecord(entry)
     const attributes = asRecord(record.attributes)
-    const priceUsd = toNumber(attributes.base_token_price_usd) ?? 0
+    // A field the provider did not send stays absent (finding N36):
+    // the honest blank this file's catalog parser already demands,
+    // never an invented 0 that would print as a real $0.00 price.
+    const priceUsd = toNumber(attributes.base_token_price_usd)
     const change = asRecord(attributes.price_change_percentage)
     const relationships = asRecord(record.relationships)
     const baseTokenId = asRecord(asRecord(relationships.base_token).data).id
@@ -496,8 +499,8 @@ function parseTrendingPools(json: Record<string, unknown>): TrendingPool[] {
       id: typeof record.id === 'string' ? record.id : String(pools.length),
       name,
       priceUsd,
-      reserveUsd: toNumber(attributes.reserve_in_usd) ?? 0,
-      volume24hUsd: toNumber(asRecord(attributes.volume_usd).h24) ?? 0,
+      reserveUsd: toNumber(attributes.reserve_in_usd),
+      volume24hUsd: toNumber(asRecord(attributes.volume_usd).h24),
     })
   }
   return pools
@@ -602,7 +605,8 @@ async function fetchTokenInfoOnchain(baseUrl: string, tokenAddress: string): Pro
     imageUrl: typeof attributes.image_url === 'string' ? attributes.image_url : undefined,
     marketCapUsd: toNumber(attributes.market_cap_usd),
     name: typeof attributes.name === 'string' ? attributes.name : 'Unknown token',
-    priceUsd: toNumber(attributes.price_usd) ?? 0,
+    // A missing price stays absent (finding N36), never an invented 0.
+    priceUsd: toNumber(attributes.price_usd),
     symbol: typeof attributes.symbol === 'string' ? attributes.symbol : '?',
     totalReserveUsd: toNumber(attributes.total_reserve_in_usd),
   }
@@ -627,7 +631,8 @@ function parseCoinDetail(json: Record<string, unknown>, fallbackAddress: string)
     imageUrl: typeof image.large === 'string' ? image.large : undefined,
     marketCapUsd: toNumber(asRecord(marketData.market_cap).usd),
     name: typeof json.name === 'string' ? json.name : 'Unknown token',
-    priceUsd: toNumber(asRecord(marketData.current_price).usd) ?? 0,
+    // A missing price stays absent (finding N36), never an invented 0.
+    priceUsd: toNumber(asRecord(marketData.current_price).usd),
     symbol: typeof json.symbol === 'string' ? json.symbol.toUpperCase() : '?',
     volume24hUsd: toNumber(asRecord(marketData.total_volume).usd),
   }

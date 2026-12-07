@@ -178,7 +178,9 @@ function TokenCheckCard({ data }: { data: TokenInfo }) {
       <View className="flex-row flex-wrap">
         <View className="w-1/2 gap-0.5 pb-2.5">
           <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.price')}</Text>
-          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">{formatUsd(data.priceUsd, 6)}</Text>
+          <Text className="text-[14.5px] font-extrabold text-neutral-900 dark:text-white">
+            {data.priceUsd !== undefined ? formatUsd(data.priceUsd, 6) : '—'}
+          </Text>
         </View>
         <View className="w-1/2 gap-0.5 pb-2.5">
           <Text className={`text-[11.5px] font-semibold ${FAINT}`}>{t('markets.volume24h')}</Text>
@@ -930,9 +932,9 @@ export function MarketsFeatureEntry() {
                             })
                         : undefined
                     }
-                    priceBig={formatPlain(pool.priceUsd)}
-                    priceSub={`$${formatPlain(pool.priceUsd)} USD`}
-                    sub={`Vol ${formatCompactUsd(pool.volume24hUsd)} · ${t('markets.liquidity')} ${formatCompactUsd(pool.reserveUsd)}`}
+                    priceBig={pool.priceUsd !== undefined ? formatPlain(pool.priceUsd) : '—'}
+                    priceSub={pool.priceUsd !== undefined ? `$${formatPlain(pool.priceUsd)} USD` : undefined}
+                    sub={`Vol ${pool.volume24hUsd !== undefined ? formatCompactUsd(pool.volume24hUsd) : '—'} · ${t('markets.liquidity')} ${pool.reserveUsd !== undefined ? formatCompactUsd(pool.reserveUsd) : '—'}`}
                     symbol={pool.baseSymbol ?? pool.name}
                   />
                 ))}
