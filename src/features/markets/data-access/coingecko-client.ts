@@ -391,20 +391,30 @@ export async function fetchTokenPrices(
   // address — so one rejected batch took all its mints' prices
   // with it (finding N25, a regression born from the N21 fix).
   const nonCatalogMints = mints.filter((mint) => !catalogByMint(mint) && !result[mint])
+  let batchFailure: unknown
   for (const batch of chunkAddresses(nonCatalogMints, priceAddressBatchSize(baseUrl))) {
-    await fetchPriceBatchInto(baseUrl, batch, result)
+    const failure = await fetchPriceBatchInto(baseUrl, batch, result)
+    if (failure && !batchFailure) {
+      batchFailure = failure
+    }
   }
-  // The non-catalog pass runs BEFORE the rethrow (finding N33): those
-  // batches were worth attempting this round regardless of the catalog
-  // outcome. But when the catalog request failed, this function must
-  // not resolve as if the round succeeded — the throw puts the query
-  // into its real error state. On a first load that means no data and
-  // a visible error (the portfolio shows its prices-unavailable state
-  // instead of a confident wrong total); on a failed refetch React
-  // Query keeps the previous data and sets the error, which the N28
-  // rule renders as last-known prices with no banner.
+  // Every path runs BEFORE the rethrow (finding N33): each batch was
+  // worth attempting this round regardless of the others' outcomes.
+  // But when the catalog request failed OR any batch failed, this
+  // function must not resolve as if the round succeeded — the throw
+  // puts the query into its real error state, sacrificing this round's
+  // partial result for an honest status. On a first load that means
+  // no data and a visible error (the portfolio shows its
+  // prices-unavailable state instead of a confident wrong total); on
+  // a failed refetch React Query keeps the previous data and sets the
+  // error, which the N28 rule renders as last-known prices with no
+  // banner. The catalog error wins when both layers failed: it is
+  // the larger blast radius (the whole catalog rides on one request).
   if (catalogFailure) {
     throw catalogFailure
+  }
+  if (batchFailure) {
+    throw batchFailure
   }
   return result
 }
@@ -418,14 +428,23 @@ export async function fetchTokenPrices(
 //   must not be dropped. This also self-heals a custom proxy whose
 //   plan limit is lower than the batch size, and any future change
 //   to the provider's limit ("may be adjusted periodically");
-// - any other failure stays isolated to its batch: those mints
-//   stay unpriced — never an invented 0 price — and the other
-//   batches still land.
+// - any other failure stays isolated to its batch WITHIN the round:
+//   those mints stay unpriced — never an invented 0 price — and the
+//   other batches still run.
+// The return value is the failure signal (finding N33, batch layer):
+// undefined when the batch (or its healed per-address fallback)
+// succeeded, otherwise the first error. A successful response that
+// simply carries no entry for a mint is NOT a failure — the provider
+// has no price for it, which the UI renders as an honest blank. The
+// caller collects these signals and rethrows at the end of the pass:
+// this function used to swallow every failure and return void, which
+// — stacked on the catalog swallow — made the token-prices query
+// structurally incapable of ever entering an error state.
 async function fetchPriceBatchInto(
   baseUrl: string,
   batch: string[],
   result: Record<string, SimplePrice>,
-): Promise<void> {
+): Promise<unknown> {
   try {
     const json = asRecord(
       await getJson(
@@ -439,13 +458,21 @@ async function fetchPriceBatchInto(
         result[mint] = price
       }
     }
+    return undefined
   } catch (error) {
     if (batch.length > 1 && isAddressLimitError(error)) {
+      let firstFailure: unknown
       for (const mint of batch) {
-        await fetchPriceBatchInto(baseUrl, [mint], result)
+        const failure = await fetchPriceBatchInto(baseUrl, [mint], result)
+        if (failure && !firstFailure) {
+          firstFailure = failure
+        }
       }
+      return firstFailure
     }
-    // Any other failure: this batch's mints stay unpriced.
+    // Any other failure: this batch's mints stay unpriced, and the
+    // error travels back as the batch's failure signal.
+    return error
   }
 }
 

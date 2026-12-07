@@ -36,8 +36,12 @@
 // - a batch rejected with error_code 10012 is retried one address
 //   per request instead of being dropped, so a limiting proxy (or a
 //   future provider limit change) still yields complete prices;
-// - any other batch failure stays isolated to its batch — those
-//   mints unpriced, never an invented 0 — as N21 required;
+// - any other batch failure stays isolated to its batch WITHIN the
+//   round — the other batches are still attempted and no price is
+//   ever invented — as N21 required; since the N33 correction the
+//   round itself then rejects (the batch reports its failure back
+//   instead of swallowing it), so the token-prices query can enter
+//   a real error state instead of resolving partial data as success;
 // - fetchTokenImages keeps batching on every base: the
 //   GeckoTerminal multi endpoint accepts 30 addresses at once
 //   (verified live at 1, 2 and 30), and its single unbounded URL
@@ -186,15 +190,19 @@ try {
     assert.equal(prices[mints[4]].usd, 2.5)
   })
 
-  await check('prices: one failed batch leaves only its own mints unpriced, never zero-priced', async () => {
+  await check('prices: one failed batch rejects the round (N33) — but both batches were attempted', async () => {
     calls = []
     failTokenPriceOnCall = 2
     const mints = fakeMints(40)
-    const prices = await fetchTokenPrices(PROXY, mints)
-    assert.equal(Object.keys(prices).length, 30)
-    assert.equal(prices[mints[0]].usd, 2.5)
-    assert.equal(prices[mints[35]], undefined)
-    assert.ok(Object.values(prices).every((price) => price.usd > 0))
+    // Before the N33 correction this resolved with the surviving
+    // batch's 30 prices and the failed batch's mints silently
+    // unpriced; the batch now reports its failure back and the round
+    // rejects, so the query shows a real error instead of a partial
+    // success. The isolation N21 required still holds WITHIN the
+    // round: the failing batch did not stop the other one from being
+    // attempted, and no price was ever invented for its mints.
+    await assert.rejects(fetchTokenPrices(PROXY, mints), /simulated 429/)
+    assert.equal(priceCalls().length, 2)
     failTokenPriceOnCall = undefined
   })
 
