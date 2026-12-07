@@ -106,3 +106,16 @@ export function catalogByMint(mint: string): CatalogToken | undefined {
 export function catalogByCoinId(coingeckoId: string): CatalogToken | undefined {
   return TOKEN_CATALOG.find((entry) => entry.coingeckoId === coingeckoId)
 }
+
+// The display symbol for a mint, resolved the same way on every
+// screen (the Markets asset list, the Wallet portfolio): the catalog
+// wins — its identities are verified — then the symbol fetched for a
+// non-catalog mint. Nothing else is ever a symbol: a mint with no
+// resolved symbol renders as its ellipsified address, never under an
+// unverified label (the same rule the Swap screen's token identity
+// resolution enforces). Display only: which category a holding
+// belongs to is read from the catalog entry itself, never from this
+// symbol (finding N41).
+export function resolveTokenSymbol(mint: string, fetchedSymbols?: Record<string, string>): string | undefined {
+  return catalogByMint(mint)?.symbol.toUpperCase() ?? fetchedSymbols?.[mint]
+}

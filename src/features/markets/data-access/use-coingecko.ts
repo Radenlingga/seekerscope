@@ -7,6 +7,7 @@ import {
   fetchSolanaPrice,
   fetchTokenImages,
   fetchTokenInfo,
+  fetchTokenSymbols,
   fetchTokenInfoById,
   fetchTokenPrices,
   fetchTokenizedCommodities,
@@ -73,6 +74,20 @@ export function useTokenImages(mints: string[]) {
     enabled: sorted.length > 0,
     queryFn: async () => await fetchTokenImages(baseUrl, sorted),
     queryKey: ['coingecko', 'token-images', baseUrl, sorted.join(',')],
+    staleTime: 3_600_000,
+  })
+}
+
+// Display symbols for non-catalog mints, fetched in batches through
+// the multi-token endpoint (finding N40). Symbols barely move, so the
+// hour-long cache of the old sequential pass carries over.
+export function useTokenSymbols(mints: string[]) {
+  const baseUrl = useCoingeckoBaseUrl()
+  const sorted = [...new Set(mints)].sort()
+  return useQuery({
+    enabled: sorted.length > 0,
+    queryFn: async () => await fetchTokenSymbols(baseUrl, sorted),
+    queryKey: ['coingecko', 'token-symbols', baseUrl, sorted.join(',')],
     staleTime: 3_600_000,
   })
 }

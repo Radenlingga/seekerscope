@@ -46,12 +46,22 @@
 //   GeckoTerminal multi endpoint accepts 30 addresses at once
 //   (verified live at 1, 2 and 30), and its single unbounded URL
 //   previously lost EVERY logo at once past the endpoint limit.
+//
+// Finding N40: the Markets symbol pass never joined this batching.
+// It looped over every unknown mint with one sequential
+// single-token info request each (failures swallowed), so a wallet
+// holding 40 stray airdrop mints cost 40 requests per pass — up to
+// 120 with React Query retries — against a public rate limit, for
+// symbols the screen only displays. fetchTokenSymbols now rides
+// the same multi-token endpoint in the same batches as the images:
+// 40 mints cost 2 requests, and a batch that fails both routes
+// costs only its own mints their symbols.
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { chunkAddresses, fetchTokenImages, fetchTokenPrices, priceAddressBatchSize, PRICE_ADDRESS_BATCH_SIZE } =
+const { chunkAddresses, fetchTokenImages, fetchTokenPrices, fetchTokenSymbols, priceAddressBatchSize, PRICE_ADDRESS_BATCH_SIZE } =
   await import('../src/features/markets/data-access/coingecko-client.ts')
 
 let passed = 0
@@ -127,7 +137,9 @@ const countingFetch = async (input: unknown): Promise<unknown> => {
     }
     const addresses = url.split('/tokens/multi/')[1]?.split(',') ?? []
     return jsonResponse({
-      data: addresses.map((address) => ({ attributes: { address, image_url: `https://img.example/${address}.png` } })),
+      data: addresses.map((address) => ({
+        attributes: { address, image_url: `https://img.example/${address}.png`, symbol: `s-${address}` },
+      })),
     })
   }
   throw new Error(`unexpected URL in counting fetch: ${url}`)
@@ -220,6 +232,29 @@ try {
     // its GeckoTerminal fallback (multi call 3).
     failMultiOnCalls = new Set([2, 3])
     const partial = await fetchTokenImages(BASE, mints)
+    assert.equal(Object.keys(partial).length, 30)
+    assert.equal(partial[mints[35]], undefined)
+    failMultiOnCalls = new Set()
+  })
+
+  await check('symbols: 40 mints cost 2 batched multi requests, resolved uppercased (N40)', async () => {
+    calls = []
+    failMultiOnCalls = new Set()
+    const mints = fakeMints(40)
+    const symbols = await fetchTokenSymbols(BASE, mints)
+    // The old pass called the single-token info endpoint once per
+    // mint in a sequential loop: 40 mints would have been 40 calls.
+    assert.equal(calls.filter((c) => c.url.includes('/tokens/multi/')).length, 2)
+    assert.equal(calls.filter((c) => c.url.includes('/tokens/') && !c.url.includes('/tokens/multi/')).length, 0)
+    assert.equal(Object.keys(symbols).length, 40)
+    assert.equal(symbols[mints[3]], `s-${mints[3]}`.toUpperCase())
+  })
+
+  await check('symbols: a batch that fails both routes costs only its own mints their symbols (N40)', async () => {
+    calls = []
+    const mints = fakeMints(40)
+    failMultiOnCalls = new Set([2, 3])
+    const partial = await fetchTokenSymbols(BASE, mints)
     assert.equal(Object.keys(partial).length, 30)
     assert.equal(partial[mints[35]], undefined)
     failMultiOnCalls = new Set()

@@ -1,6 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { Address } from '@solana/kit'
-import { useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -8,21 +7,26 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { TOKEN_CATALOG, catalogByCoinId, catalogByMint, type CatalogToken } from '@/features/catalog/token-catalog'
 import {
-  fetchTokenInfo,
+  TOKEN_CATALOG,
+  catalogByCoinId,
+  catalogByMint,
+  resolveTokenSymbol,
+  type CatalogToken,
+} from '@/features/catalog/token-catalog'
+import {
   type TokenInfo,
   type TokenizedStock,
   type TrendingPool,
 } from '@/features/markets/data-access/coingecko-client'
 import {
   useCatalogMarkets,
-  useCoingeckoBaseUrl,
   useSolanaPrice,
   useTokenImages,
   useTokenInfo,
   useTokenInfoById,
   useTokenPrices,
+  useTokenSymbols,
   useTokenizedCommodities,
   useTokenizedStocks,
   useTrendingPools,
@@ -475,7 +479,6 @@ function AssetTab({ filter }: { filter: MarketFilter }) {
 function AssetHoldings({ address, filter }: { address: Address; filter: MarketFilter }) {
   const { t } = useLanguage()
   const router = useRouter()
-  const baseUrl = useCoingeckoBaseUrl()
   const balance = useGetBalance(address)
   const tokenAccounts = useGetTokenAccounts(address)
   const solPrice = useSolanaPrice()
@@ -488,31 +491,17 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   const tokenImages = useTokenImages(nonCatalogMints)
   const imageFor = (mint: string): string | undefined =>
     catalogMarkets.data?.[mint]?.imageUrl ?? tokenImages.data?.[mint]
-  const stocksList = useTokenizedStocks()
-  const commoditiesList = useTokenizedCommodities()
-  // Symbols per holding mint, used only to split the Asset total into
-  // crypto / stocks / commodities. Catalog mints resolve locally; only
-  // unknown mints cost a request. Unknown mints stay in crypto.
+  // Symbols per holding mint, for the row labels only. Catalog mints
+  // resolve locally; unknown mints are fetched in batches through
+  // the multi-token endpoint (finding N40 — this used to be one
+  // sequential info request per unknown mint, and unknown mints are
+  // unbounded). The category split below does NOT read these symbols
+  // (finding N41): a provider-supplied symbol is an unverified
+  // label, so categories come from the catalog alone, and unknown
+  // mints stay in crypto whatever they call themselves.
   const unknownMints = mints.filter((mint) => !catalogByMint(mint))
-  const symbols = useQuery({
-    enabled: unknownMints.length > 0,
-    queryFn: async () => {
-      const map: Record<string, string> = {}
-      for (const mint of unknownMints) {
-        try {
-          const info = await fetchTokenInfo(baseUrl, mint)
-          map[mint] = info.symbol.toUpperCase()
-        } catch {
-          // No symbol for this mint; it counts as crypto below.
-        }
-      }
-      return map
-    },
-    queryKey: ['coingecko', 'token-symbols', baseUrl, unknownMints.join(',')],
-    staleTime: 3_600_000,
-  })
-  const symbolOf = (mint: string): string | undefined =>
-    catalogByMint(mint)?.symbol.toUpperCase() ?? symbols.data?.[mint]
+  const symbols = useTokenSymbols(unknownMints)
+  const symbolOf = (mint: string): string | undefined => resolveTokenSymbol(mint, symbols.data)
 
   const solAmount = balance.data ? Number(balance.data.value) / Number(LAMPORTS_PER_SOL) : undefined
   const solValue = solAmount !== undefined && solPrice.data ? solAmount * solPrice.data.usd : undefined
@@ -520,18 +509,16 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
   // kept data shows no banner; the error surfaces only with no data.
   const priceError = visiblePriceError([solPrice, tokenPrices])
 
-  const stockSymbols = new Set((stocksList.data ?? []).map((stock) => stock.symbol.toUpperCase()))
-  const commoditySymbols = new Set((commoditiesList.data ?? []).map((item) => item.symbol.toUpperCase()))
-  const categoryOf = (mint: string): 'crypto' | 'stocks' | 'commodities' => {
-    const symbol = symbolOf(mint)
-    if (symbol && commoditySymbols.has(symbol)) {
-      return 'commodities'
-    }
-    if (symbol && stockSymbols.has(symbol)) {
-      return 'stocks'
-    }
-    return 'crypto'
-  }
+  // The category of a holding is a catalog fact, never an inference
+  // from a symbol (finding N41): this used to match the resolved
+  // symbol — for unknown mints, whatever the provider's metadata
+  // claimed — against the tokenized stock / commodity lists, so a
+  // junk token calling itself AAPL or XAU landed in the stocks or
+  // commodities bucket. Only catalog mints can be stocks or
+  // commodities; every other mint is crypto, as the comment above
+  // the symbol pass always promised.
+  const categoryOf = (mint: string): 'crypto' | 'stocks' | 'commodities' =>
+    catalogByMint(mint)?.category ?? 'crypto'
   const categoryLabel = (category: 'crypto' | 'stocks' | 'commodities'): string =>
     category === 'stocks' ? t('markets.stocks') : category === 'commodities' ? t('markets.commodities') : t('markets.crypto')
 
