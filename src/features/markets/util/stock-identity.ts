@@ -47,6 +47,26 @@ export function stockCompanyName(name: string): string {
   return company.length > 0 ? company : name
 }
 
+// The rows the Stocks list carries at all (finding N70, user
+// order from the 1.3.10 APK test): every bStocks row is dropped
+// before the list is built. bStocks has no verified Solana mint
+// in the app catalog, so under the exact-match rule (N69) every
+// one of its rows could only ever answer a tap with the
+// not-available-for-swap explanation — 28 of the live category's
+// 100 rows were dead rows of that kind, and the user ordered
+// them gone from the list, not labelled. The criterion is the
+// ISSUER, read by stockIssuer from CoinGecko's own name: not the
+// symbol suffix (a B ending is an issuer convention, and another
+// issuer's B-ending symbol is a different, listable token), and
+// not the catalog match (other issuers without a catalog mint —
+// Ondo, Coinbase, EQX, Reality, Backpack — stay listed exactly
+// as the user ordered; only bStocks goes). Applied to the
+// tokenized-stock fetch only: the commodity rows share the row
+// shape and the parser, and none of them is a bStocks row.
+export function withoutBStocks(stocks: TokenizedStock[]): TokenizedStock[] {
+  return stocks.filter((stock) => stockIssuer(stock.name) !== 'bStocks')
+}
+
 // Match a Markets list row (tokenized stock or commodity from a
 // CoinGecko category list) back to a catalog token with a known
 // Solana mint: by CoinGecko id, then by EXACT symbol among the

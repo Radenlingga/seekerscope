@@ -8,6 +8,7 @@ import { assertCleartextAllowed } from '@/features/core/util/cleartext-guard'
 import { isOfficialCoingeckoHost } from '@/features/markets/data-access/coingecko-base-url'
 import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
 import { resolveChange24h } from '@/features/markets/util/chart-range'
+import { withoutBStocks } from '@/features/markets/util/stock-identity'
 
 export interface SimplePrice {
   usd: number
@@ -838,13 +839,17 @@ export function parseTokenizedMarkets(json: unknown): TokenizedStock[] {
 
 // Tokenized stocks and ETFs are the long tail this hackathon is named for:
 // real-world assets trading as tokens. CoinGecko's tokenized-stock category
-// covers them with plain market data, no contract address needed.
+// covers them with plain market data, no contract address needed. The
+// bStocks rows are dropped on the way in (finding N70, see withoutBStocks):
+// that issuer has no verified mint in the catalog, so its rows could never
+// be swapped here, and the user ordered them out of the list entirely.
+// The commodities fetch below shares the parser but NOT this filter.
 export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
     '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h&sparkline=true',
   )
-  return parseTokenizedMarkets(json)
+  return withoutBStocks(parseTokenizedMarkets(json))
 }
 
 // Tokenized commodities: gold and silver that trade as tokens, priced by

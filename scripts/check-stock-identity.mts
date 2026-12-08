@@ -24,13 +24,23 @@
 // match is exact — CoinGecko id, then exact symbol among the
 // stock/commodity entries. These checks run the real cases from
 // the live category through the real modules, and pin the wiring.
+//
+// Finding N70 (user order from the 1.3.10 APK test): the bStocks
+// rows come out of the Stocks list entirely. bStocks has no
+// verified mint in the catalog, so every bStocks row (NVDAB,
+// CRCLB, SPCXB, COINB — 28 of the live category's 100 rows)
+// could only ever answer "Not available for swap", and the user
+// ordered them removed, not labelled. The filter keys on the
+// issuer read from CoinGecko's name, never on the symbol suffix,
+// and it is applied in the tokenized-stock fetch only — the
+// commodities path shares the parser and keeps every row.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { catalogMatchForStock, stockCompanyName, stockIssuer } =
+const { catalogMatchForStock, stockCompanyName, stockIssuer, withoutBStocks } =
   await import('../src/features/markets/util/stock-identity.ts')
 
 let passed = 0
@@ -125,6 +135,83 @@ check('no row opens another issuer’s token — the suffix-strip matches are go
   for (const [id, symbol, name] of wrongBefore) {
     assert.equal(catalogMatchForStock(row(id, symbol, name)), undefined, `${symbol} (${name}) matches nothing`)
   }
+})
+
+check('bStocks rows are excluded from the stocks list and every other issuer survives (N70)', () => {
+  const rows = [
+    row('nvidia-bstocks', 'NVDAB', 'NVIDIA (bStocks Tokenized Stock)'),
+    row('nvidia-xstock', 'NVDAX', 'NVIDIA xStock'),
+    row('circle-internet-group-bstock', 'CRCLB', 'Circle Internet Group (bStocks Tokenized Stock)'),
+    row('circle-xstock', 'CRCLX', 'Circle xStock'),
+    row('spacex-bstocks', 'SPCXB', 'SpaceX (bStocks Tokenized Stock)'),
+    row('tesla-ondo-tokenized-stock', 'TSLAON', 'Tesla (Ondo Tokenized Stock)'),
+    row('meta-coinbase-tokenized-stock', 'METAC', 'Meta (Coinbase Tokenized Stock)'),
+    row('meta-platforms-eqx-tokenized-stock', 'EQMETA', 'Meta Platforms (EQX Tokenized Stock)'),
+    row('nvidia-robinhood-tokenized-stock', 'NVDA', 'NVIDIA • Robinhood Token'),
+    row('spacex-reality', 'SPCX', 'SpaceX Tokenized Stock (Reality)'),
+    row('spacex-backpack-securities', 'SPCX', 'SpaceX (Backpack Securities)'),
+    row('securitize', 'SCTZ', 'Securitize'),
+  ]
+  assert.deepEqual(
+    withoutBStocks(rows).map((stock) => stock.id),
+    [
+      'nvidia-xstock',
+      'circle-xstock',
+      'tesla-ondo-tokenized-stock',
+      'meta-coinbase-tokenized-stock',
+      'meta-platforms-eqx-tokenized-stock',
+      'nvidia-robinhood-tokenized-stock',
+      'spacex-reality',
+      'spacex-backpack-securities',
+      'securitize',
+    ],
+    'only the bStocks rows are gone, the survivors keep their order',
+  )
+})
+
+check('the exclusion keys on the issuer, never on a symbol ending in B (N70)', () => {
+  assert.deepEqual(
+    withoutBStocks([row('a-bstocks-row-with-a-plain-symbol', 'NVDA', 'NVIDIA (bStocks Tokenized Stock)')]),
+    [],
+    'a bStocks row is excluded even when its symbol carries no B suffix',
+  )
+  const bEndingNeighbours = [
+    row('an-ondo-row-whose-symbol-ends-in-b', 'FOOB', 'Foo (Ondo Tokenized Stock)'),
+    row('a-robinhood-row-whose-symbol-ends-in-b', 'BARB', 'Bar • Robinhood Token'),
+  ]
+  assert.deepEqual(
+    withoutBStocks(bEndingNeighbours).map((stock) => stock.id),
+    ['an-ondo-row-whose-symbol-ends-in-b', 'a-robinhood-row-whose-symbol-ends-in-b'],
+    'another issuer’s B-ending symbol is a different token and stays listed',
+  )
+})
+
+check('commodity rows pass the filter untouched — none of them is a bStocks row (N70)', () => {
+  const commodities = [row('pax-gold', 'PAXG', 'PAX Gold'), row('tether-gold', 'XAUT', 'Tether Gold')]
+  assert.deepEqual(withoutBStocks(commodities), commodities)
+})
+
+check('the wiring: the bStocks filter is applied in the stocks fetch and nowhere else (N70)', () => {
+  const utilSource = readFileSync(new URL('../src/features/markets/util/stock-identity.ts', import.meta.url), 'utf8')
+  assert.ok(
+    utilSource.includes("stockIssuer(stock.name) !== 'bStocks'"),
+    'the filter decides by the issuer read from the name',
+  )
+  assert.ok(!utilSource.includes("endsWith('B')"), 'the filter never looks at the symbol suffix')
+  const clientSource = readFileSync(
+    new URL('../src/features/markets/data-access/coingecko-client.ts', import.meta.url),
+    'utf8',
+  )
+  const stocksFetch = clientSource.slice(
+    clientSource.indexOf('export async function fetchTokenizedStocks'),
+    clientSource.indexOf('export async function fetchTokenizedCommodities'),
+  )
+  assert.ok(
+    stocksFetch.includes('return withoutBStocks(parseTokenizedMarkets(json))'),
+    'the tokenized-stock fetch filters the parsed rows',
+  )
+  const commoditiesFetch = clientSource.slice(clientSource.indexOf('export async function fetchTokenizedCommodities'))
+  assert.ok(!commoditiesFetch.includes('withoutBStocks'), 'the commodities fetch is not filtered')
 })
 
 check('the wiring: the table renders the identity helpers and no suffix-strip survives in src', () => {
