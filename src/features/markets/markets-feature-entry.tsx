@@ -417,10 +417,12 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
 }
 
 function StockTable({
+  contextKey,
   emptyText,
   onRowPress,
   rows,
 }: {
+  contextKey: string
   emptyText: string
   onRowPress: (stock: TokenizedStock) => void
   rows: TokenizedStock[]
@@ -447,7 +449,19 @@ function StockTable({
   // reset adjusts state during render, keyed on the row set —
   // the pattern the swap screen uses for state that follows
   // props (finding N46) — not an effect.
-  const rowsKey = rows.map((row) => row.id).join(',')
+  //
+  // The rest of the note's lifecycle (finding N72, user report
+  // from the 1.3.10 APK — once shown, the note never went away):
+  // the reset key also carries the caller's context (the active
+  // sort filter), because a filter switch that happens to sort
+  // to the same row order left the row-set key unchanged and the
+  // note stuck; the note itself is a Pressable, so tapping it
+  // dismisses it; and a matched row's press clears it before
+  // navigating to Swap, so coming back to Markets never meets
+  // the stale note again. A category-tab switch needs no rule
+  // here: the tabs render conditionally, so leaving the tab
+  // unmounts the table and the note dies with it.
+  const rowsKey = `${contextKey}|${rows.map((row) => row.id).join(',')}`
   const [seenRowsKey, setSeenRowsKey] = useState(rowsKey)
   if (seenRowsKey !== rowsKey) {
     setSeenRowsKey(rowsKey)
@@ -459,13 +473,13 @@ function StockTable({
   return (
     <View>
       {unmatchedTapped ? (
-        <View className="pb-2">
+        <Pressable accessibilityRole="button" className="pb-2" onPress={() => setUnmatchedTapped(false)}>
           <WalletUiStatusAlert
             description={t('markets.notTradableHint')}
             status="danger"
             title={t('markets.notTradable')}
           />
-        </View>
+        </Pressable>
       ) : null}
       <TableHeader />
       {rows.map((stock, index) => {
@@ -484,7 +498,14 @@ function StockTable({
             isLast={index === rows.length - 1}
             key={stock.id}
             name={stockCompanyName(stock.name)}
-            onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : () => setUnmatchedTapped(true)}
+            onPress={
+              catalogMatchForStock(stock)
+                ? () => {
+                    setUnmatchedTapped(false)
+                    onRowPress(stock)
+                  }
+                : () => setUnmatchedTapped(true)
+            }
             priceBig={formatUsd(stock.priceUsd)}
             priceSub={`${formatPlain(stock.priceUsd)} USD`}
             sparkline={stock.sparkline7d}
@@ -505,12 +526,22 @@ function StockTable({
 // the 1.3.9 APK). Tapping one now raises the same not-tradable
 // explanation as the stock tables, at the top of the table where
 // the tap happened, and the explanation follows the StockTable
-// reset rule: it clears when the row set changes.
-function PoolTable({ imageFor, pools }: { imageFor: (mint: string) => string | undefined; pools: TrendingPool[] }) {
+// lifecycle (findings N68/N72): it clears when the row set or the
+// filter context changes, it dismisses when tapped itself, and a
+// pool press that navigates to Swap clears it on the way out.
+function PoolTable({
+  contextKey,
+  imageFor,
+  pools,
+}: {
+  contextKey: string
+  imageFor: (mint: string) => string | undefined
+  pools: TrendingPool[]
+}) {
   const { t } = useLanguage()
   const router = useRouter()
   const [unresolvableTapped, setUnresolvableTapped] = useState(false)
-  const rowsKey = pools.map((pool) => pool.id).join(',')
+  const rowsKey = `${contextKey}|${pools.map((pool) => pool.id).join(',')}`
   const [seenRowsKey, setSeenRowsKey] = useState(rowsKey)
   if (seenRowsKey !== rowsKey) {
     setSeenRowsKey(rowsKey)
@@ -519,13 +550,13 @@ function PoolTable({ imageFor, pools }: { imageFor: (mint: string) => string | u
   return (
     <View>
       {unresolvableTapped ? (
-        <View className="pb-2">
+        <Pressable accessibilityRole="button" className="pb-2" onPress={() => setUnresolvableTapped(false)}>
           <WalletUiStatusAlert
             description={t('markets.notTradableHint')}
             status="danger"
             title={t('markets.notTradable')}
           />
-        </View>
+        </Pressable>
       ) : null}
       <TableHeader />
       {pools.slice(0, 10).map((pool, index, list) => (
@@ -537,11 +568,13 @@ function PoolTable({ imageFor, pools }: { imageFor: (mint: string) => string | u
           name={pool.name}
           onPress={
             pool.baseMint
-              ? () =>
+              ? () => {
+                  setUnresolvableTapped(false)
                   router.navigate({
                     params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' },
                     pathname: '/swap',
                   })
+                }
               : () => setUnresolvableTapped(true)
           }
           priceBig={pool.priceUsd !== undefined ? formatPlain(pool.priceUsd) : '—'}
@@ -716,7 +749,7 @@ export function MarketsFeatureEntry() {
                 {trendingState === 'stale' ? (
                   <Text className={`pb-2 text-sm ${MUTED}`}>{t('markets.poolsStale')}</Text>
                 ) : null}
-                <PoolTable imageFor={poolImageFor} pools={pools} />
+                <PoolTable contextKey={filter} imageFor={poolImageFor} pools={pools} />
               </View>
             )}
           </View>
@@ -737,7 +770,12 @@ export function MarketsFeatureEntry() {
           ) : (
             <>
               {stocksState === 'stale' ? <Text className={`text-sm ${MUTED}`}>{t('markets.stocksStale')}</Text> : null}
-              <StockTable emptyText={t('markets.noStocks')} onRowPress={handleStockPress} rows={stocks} />
+              <StockTable
+                contextKey={filter}
+                emptyText={t('markets.noStocks')}
+                onRowPress={handleStockPress}
+                rows={stocks}
+              />
             </>
           )}
         </View>
@@ -759,7 +797,12 @@ export function MarketsFeatureEntry() {
               {commoditiesState === 'stale' ? (
                 <Text className={`text-sm ${MUTED}`}>{t('markets.commoditiesStale')}</Text>
               ) : null}
-              <StockTable emptyText={t('markets.noCommodities')} onRowPress={handleStockPress} rows={commodities} />
+              <StockTable
+                contextKey={filter}
+                emptyText={t('markets.noCommodities')}
+                onRowPress={handleStockPress}
+                rows={commodities}
+              />
             </>
           )}
         </View>

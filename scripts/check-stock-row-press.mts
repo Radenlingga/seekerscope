@@ -36,6 +36,18 @@
 // every row press here targets the Swap TAB, so the presses now
 // navigate (the tab verb) instead of push, the verb split N67/N68
 // apply app-wide — push is for stack screens.
+//
+// Finding N72 (user report from the 1.3.10 APK): once raised, the
+// explanation never went away — the row-set reset was its only
+// exit, and it survived a filter switch that sorted to the same
+// row order, a trip to Swap and back, and every attempt to tap it
+// away. The lifecycle is now complete, in both tables: the note
+// dismisses when tapped itself, a matched row's press clears it
+// before navigating, and the reset key carries the caller's
+// filter context alongside the row set, so a filter-chip switch
+// clears it even when the rows come out in the same order. A
+// category-tab switch needed no rule: the tabs render
+// conditionally, so the table unmounts and the note dies with it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -54,11 +66,10 @@ const localesSource = readFileSync(
 )
 
 check('every stock/commodity row carries a press handler — none is left unpressable', () => {
+  assert.ok(entrySource.includes('catalogMatchForStock(stock)'), 'the row press branches on the catalog match')
   assert.ok(
-    entrySource.includes(
-      'onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : () => setUnmatchedTapped(true)}',
-    ),
-    'the row press branches on the catalog match, with the explanation state as the fallback',
+    entrySource.includes(': () => setUnmatchedTapped(true)'),
+    'the unmatched branch of the press raises the explanation state',
   )
   assert.ok(
     !entrySource.includes('? () => onRowPress(stock) : undefined'),
@@ -66,10 +77,10 @@ check('every stock/commodity row carries a press handler — none is left unpres
   )
 })
 
-check('a catalog-matched row still calls onRowPress, unchanged', () => {
+check('a catalog-matched row clears the explanation, then still calls onRowPress (N72)', () => {
   assert.ok(
-    entrySource.includes('catalogMatchForStock(stock) ? () => onRowPress(stock)'),
-    'the matched branch of the row press is the same onRowPress call as before',
+    entrySource.includes('setUnmatchedTapped(false)\n                    onRowPress(stock)'),
+    'the matched branch clears the explanation before delegating to the row press',
   )
   assert.ok(
     entrySource.includes("router.navigate({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })"),
@@ -88,16 +99,47 @@ check('an unmatched row raises the explanation alert and pretends no destination
   assert.ok(!block.includes('router.push'), 'the explanation navigates nowhere — no fake swap destination')
 })
 
-check('the explanation resets when the row set changes — it never follows the table into a new list', () => {
+check('the explanation resets when the row set or the filter context changes (N72)', () => {
   assert.ok(
-    entrySource.includes("const rowsKey = rows.map((row) => row.id).join(',')"),
-    'the table keys its context on the row set it is showing',
+    entrySource.includes("const rowsKey = `${contextKey}|${rows.map((row) => row.id).join(',')}`"),
+    'the stock table keys its context on the filter context and the row set it is showing',
+  )
+  assert.ok(
+    entrySource.includes("const rowsKey = `${contextKey}|${pools.map((pool) => pool.id).join(',')}`"),
+    'the pool table keys its context the same way',
+  )
+  assert.equal(
+    (entrySource.match(/contextKey=\{filter\}/g) ?? []).length,
+    3,
+    'the screen passes its active filter as the context to both stock tables and the pool table',
   )
   const resetIndex = entrySource.indexOf('if (seenRowsKey !== rowsKey) {')
-  assert.ok(resetIndex >= 0, 'a changed row set is detected during render')
+  assert.ok(resetIndex >= 0, 'a changed context is detected during render')
   const block = entrySource.slice(resetIndex, entrySource.indexOf('}', resetIndex))
-  assert.ok(block.includes('setSeenRowsKey(rowsKey)'), 'the new row set becomes the remembered context')
+  assert.ok(block.includes('setSeenRowsKey(rowsKey)'), 'the new context becomes the remembered context')
   assert.ok(block.includes('setUnmatchedTapped(false)'), 'the explanation state clears with the context')
+})
+
+check('the explanation dismisses when tapped, in both tables (N72)', () => {
+  assert.ok(
+    entrySource.includes(
+      '<Pressable accessibilityRole="button" className="pb-2" onPress={() => setUnmatchedTapped(false)}>',
+    ),
+    'the stock table explanation is a pressable that clears its own state',
+  )
+  assert.ok(
+    entrySource.includes(
+      '<Pressable accessibilityRole="button" className="pb-2" onPress={() => setUnresolvableTapped(false)}>',
+    ),
+    'the pool table explanation dismisses the same way',
+  )
+})
+
+check('a pool press that navigates to Swap clears the explanation on the way out (N72)', () => {
+  const poolStart = entrySource.indexOf('function PoolTable(')
+  const poolBlock = entrySource.slice(poolStart, entrySource.indexOf('\nfunction ', poolStart + 1))
+  const clearIndex = poolBlock.indexOf('setUnresolvableTapped(false)\n                  router.navigate({')
+  assert.ok(clearIndex >= 0, 'the identified-mint branch clears the explanation before navigating')
 })
 
 check('the explanation renders at the top of the table, where the tap happened (N68)', () => {
