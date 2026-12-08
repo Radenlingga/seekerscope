@@ -120,9 +120,9 @@ export function WalletFeatureDisconnected({ connect }: { connect: () => Promise<
           icon="swap-horizontal"
           iconColor="#34E3C0"
           label={t('tab.swap')}
-          onPress={() => router.push('/swap')}
+          onPress={() => router.navigate('/swap')}
         />
-        <QuickAction icon="stats-chart" label={t('tab.markets')} onPress={() => router.push('/markets')} />
+        <QuickAction icon="stats-chart" label={t('tab.markets')} onPress={() => router.navigate('/markets')} />
       </View>
 
       <View className="w-full gap-2.5">

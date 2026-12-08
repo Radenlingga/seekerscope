@@ -381,7 +381,7 @@ function AssetHoldings({ address, filter }: { address: Address; filter: MarketFi
             key={row.key}
             name={row.name}
             onPress={() =>
-              router.push({
+              router.navigate({
                 params: { mint: row.mint, side: 'in', symbol: row.symbol },
                 pathname: '/swap',
               })
@@ -437,7 +437,11 @@ function StockTable({
   // silently dead next to its tappable neighbours (user report
   // from the 1.3.8 APK). Tapping one now names that state with the
   // same status alert the screen's other explanations use, instead
-  // of pretending a destination exists.
+  // of pretending a destination exists. The alert renders at the
+  // TOP of the table (finding N68, user report from the 1.3.9 APK):
+  // in 1.3.8 it sat under the last row, and a category list runs to
+  // a hundred rows, so a tap near the top raised an explanation a
+  // full list away — the row still read as dead.
   const [unmatchedTapped, setUnmatchedTapped] = useState(false)
   // The explanation belongs to the list it was tapped in: when
   // the row set changes — the sibling tab, another sort filter,
@@ -459,6 +463,15 @@ function StockTable({
   }
   return (
     <View>
+      {unmatchedTapped ? (
+        <View className="pb-2">
+          <WalletUiStatusAlert
+            description={t('markets.notTradableHint')}
+            status="danger"
+            title={t('markets.notTradable')}
+          />
+        </View>
+      ) : null}
       <TableHeader />
       {rows.map((stock, index) => (
         <MarketRow
@@ -475,13 +488,63 @@ function StockTable({
           symbol={stock.symbol}
         />
       ))}
-      {unmatchedTapped ? (
-        <WalletUiStatusAlert
-          description={t('markets.notTradableHint')}
-          status="danger"
-          title={t('markets.notTradable')}
-        />
+    </View>
+  )
+}
+
+// Trending pool rows, with the StockTable rule (finding N68): every
+// row answers a tap. A pool whose base token the provider did not
+// identify as a Solana mint has no honest swap destination, and it
+// used to render with no press handler at all — silently dead, in
+// the same table where its neighbours opened Swap (user report from
+// the 1.3.9 APK). Tapping one now raises the same not-tradable
+// explanation as the stock tables, at the top of the table where
+// the tap happened, and the explanation follows the StockTable
+// reset rule: it clears when the row set changes.
+function PoolTable({ imageFor, pools }: { imageFor: (mint: string) => string | undefined; pools: TrendingPool[] }) {
+  const { t } = useLanguage()
+  const router = useRouter()
+  const [unresolvableTapped, setUnresolvableTapped] = useState(false)
+  const rowsKey = pools.map((pool) => pool.id).join(',')
+  const [seenRowsKey, setSeenRowsKey] = useState(rowsKey)
+  if (seenRowsKey !== rowsKey) {
+    setSeenRowsKey(rowsKey)
+    setUnresolvableTapped(false)
+  }
+  return (
+    <View>
+      {unresolvableTapped ? (
+        <View className="pb-2">
+          <WalletUiStatusAlert
+            description={t('markets.notTradableHint')}
+            status="danger"
+            title={t('markets.notTradable')}
+          />
+        </View>
       ) : null}
+      <TableHeader />
+      {pools.slice(0, 10).map((pool, index, list) => (
+        <MarketRow
+          change={pool.change24h}
+          imageUrl={pool.baseMint ? imageFor(pool.baseMint) : undefined}
+          isLast={index === list.length - 1}
+          key={pool.id}
+          name={pool.name}
+          onPress={
+            pool.baseMint
+              ? () =>
+                  router.navigate({
+                    params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' },
+                    pathname: '/swap',
+                  })
+              : () => setUnresolvableTapped(true)
+          }
+          priceBig={pool.priceUsd !== undefined ? formatPlain(pool.priceUsd) : '—'}
+          priceSub={pool.priceUsd !== undefined ? `$${formatPlain(pool.priceUsd)} USD` : undefined}
+          sub={`Vol ${pool.volume24hUsd !== undefined ? formatCompactUsd(pool.volume24hUsd) : '—'} · ${t('markets.liquidity')} ${pool.reserveUsd !== undefined ? formatCompactUsd(pool.reserveUsd) : '—'}`}
+          symbol={pool.baseSymbol ?? pool.name}
+        />
+      ))}
     </View>
   )
 }
@@ -519,11 +582,14 @@ export function MarketsFeatureEntry() {
   // have nowhere honest to go — they used to open the token check
   // for their CoinGecko id, and with that feature removed (the
   // user's call) the table answers their tap with an explanation
-  // instead (see StockTable).
+  // instead (see StockTable). Swap is a sibling tab, so the row
+  // presses navigate rather than push (finding N68 — the same verb
+  // split as the Wallet quick actions: push is for stack screens,
+  // navigate is for tabs).
   function handleStockPress(stock: TokenizedStock) {
     const entry = catalogMatchForStock(stock)
     if (entry) {
-      router.push({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })
+      router.navigate({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })
     }
   }
 
@@ -623,7 +689,7 @@ export function MarketsFeatureEntry() {
                     key={entry.mint}
                     name={entry.symbol}
                     onPress={() =>
-                      router.push({
+                      router.navigate({
                         params: { mint: entry.mint, symbol: entry.symbol },
                         pathname: '/swap',
                       })
@@ -659,29 +725,7 @@ export function MarketsFeatureEntry() {
                 {trendingState === 'stale' ? (
                   <Text className={`pb-2 text-sm ${MUTED}`}>{t('markets.poolsStale')}</Text>
                 ) : null}
-                <TableHeader />
-                {pools.slice(0, 10).map((pool, index, list) => (
-                  <MarketRow
-                    change={pool.change24h}
-                    imageUrl={pool.baseMint ? poolImageFor(pool.baseMint) : undefined}
-                    isLast={index === list.length - 1}
-                    key={pool.id}
-                    name={pool.name}
-                    onPress={
-                      pool.baseMint
-                        ? () =>
-                            router.push({
-                              params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' },
-                              pathname: '/swap',
-                            })
-                        : undefined
-                    }
-                    priceBig={pool.priceUsd !== undefined ? formatPlain(pool.priceUsd) : '—'}
-                    priceSub={pool.priceUsd !== undefined ? `$${formatPlain(pool.priceUsd)} USD` : undefined}
-                    sub={`Vol ${pool.volume24hUsd !== undefined ? formatCompactUsd(pool.volume24hUsd) : '—'} · ${t('markets.liquidity')} ${pool.reserveUsd !== undefined ? formatCompactUsd(pool.reserveUsd) : '—'}`}
-                    symbol={pool.baseSymbol ?? pool.name}
-                  />
-                ))}
+                <PoolTable imageFor={poolImageFor} pools={pools} />
               </View>
             )}
           </View>

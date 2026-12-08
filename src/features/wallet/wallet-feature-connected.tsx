@@ -210,6 +210,11 @@ export function WalletFeatureConnected({
       <DataSourceCard />
       <SettingsEntryRow />
 
+      {/* Send and Receive are screens of this tab's own stack, so they
+          push; Swap and Markets are sibling tabs, so they navigate —
+          the tab verb, not a push (finding N68: a push addressed to a
+          tab route is the same shape as the settings door that
+          silently did nothing, N67). */}
       <View className="w-full flex-row gap-2.5">
         <QuickAction icon="arrow-up" label={t('wallet.send')} onPress={() => router.push('/send')} />
         <QuickAction icon="arrow-down" label={t('wallet.receive')} onPress={() => router.push('/receive')} />
@@ -217,9 +222,9 @@ export function WalletFeatureConnected({
           icon="swap-horizontal"
           iconColor="#34E3C0"
           label={t('tab.swap')}
-          onPress={() => router.push('/swap')}
+          onPress={() => router.navigate('/swap')}
         />
-        <QuickAction icon="stats-chart" label={t('tab.markets')} onPress={() => router.push('/markets')} />
+        <QuickAction icon="stats-chart" label={t('tab.markets')} onPress={() => router.navigate('/markets')} />
       </View>
 
       <WalletPortfolioTokens account={account} />

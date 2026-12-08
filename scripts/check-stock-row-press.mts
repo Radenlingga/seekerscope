@@ -23,6 +23,19 @@
 // table into a list it was never tapped in. The table now keys
 // the state on its row set and resets it by the render-phase
 // adjustment when the rows change (pinned below).
+//
+// Finding N68 (user report from the 1.3.9 APK — rows still read as
+// dead): two leftovers of the same class. The explanation rendered
+// UNDER the last row of a list that runs to a hundred rows, so a
+// tap near the top raised it a full list away; it now renders at
+// the top of the table. And the trending pool rows never got the
+// 1.3.8 treatment at all: a pool whose base token the provider did
+// not identify as a Solana mint rendered with no press handler —
+// those rows now live in PoolTable with the same answer-a-tap rule
+// and the same explanation. The same report's navigation half:
+// every row press here targets the Swap TAB, so the presses now
+// navigate (the tab verb) instead of push, the verb split N67/N68
+// apply app-wide — push is for stack screens.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -59,8 +72,8 @@ check('a catalog-matched row still calls onRowPress, unchanged', () => {
     'the matched branch of the row press is the same onRowPress call as before',
   )
   assert.ok(
-    entrySource.includes("router.push({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })"),
-    'the row press still lands on Swap with the catalog mint preselected',
+    entrySource.includes("router.navigate({ params: { mint: entry.mint, symbol: entry.symbol }, pathname: '/swap' })"),
+    'the row press still lands on Swap with the catalog mint preselected (navigate — Swap is a tab, N68)',
   )
 })
 
@@ -85,6 +98,33 @@ check('the explanation resets when the row set changes — it never follows the 
   const block = entrySource.slice(resetIndex, entrySource.indexOf('}', resetIndex))
   assert.ok(block.includes('setSeenRowsKey(rowsKey)'), 'the new row set becomes the remembered context')
   assert.ok(block.includes('setUnmatchedTapped(false)'), 'the explanation state clears with the context')
+})
+
+check('the explanation renders at the top of the table, where the tap happened (N68)', () => {
+  const tableStart = entrySource.indexOf('function StockTable')
+  const gateIndex = entrySource.indexOf('{unmatchedTapped ? (', tableStart)
+  const headerIndex = entrySource.indexOf('<TableHeader />', tableStart)
+  assert.ok(gateIndex >= 0 && headerIndex >= 0, 'the table renders both the explanation gate and its header')
+  assert.ok(gateIndex < headerIndex, 'the explanation sits above the rows, not under the last one')
+})
+
+check('trending pool rows answer every tap too — no handler-less rows remain (N68)', () => {
+  assert.ok(entrySource.includes('function PoolTable('), 'the pools render through their own table component')
+  const poolStart = entrySource.indexOf('function PoolTable(')
+  const poolBlock = entrySource.slice(poolStart, entrySource.indexOf('\nfunction ', poolStart + 1))
+  assert.ok(
+    poolBlock.includes(': () => setUnresolvableTapped(true)'),
+    'a pool with no identified Solana base mint answers with the explanation state',
+  )
+  assert.ok(
+    !poolBlock.includes(': undefined\n          }'),
+    'the pool press ternary no longer falls back to undefined — the old silent dead row',
+  )
+  assert.ok(
+    poolBlock.includes("params: { mint: pool.baseMint, symbol: pool.baseSymbol ?? 'TOKEN' }"),
+    'a pool with an identified base mint still opens Swap for that mint',
+  )
+  assert.ok(poolBlock.includes('router.navigate({'), 'the pool press navigates — Swap is a tab (N68)')
 })
 
 check('the two message keys carry a real translation in all eight dictionaries', () => {
