@@ -53,3 +53,21 @@ export function planForegroundWalletFeedback(
 export function isWalletAttemptPending(attemptId: string): boolean {
   return Boolean($walletFeedbackState.get().pending[attemptId])
 }
+
+/**
+ * Whether an attempt is still the one its screen is waiting on
+ * (finding N65). Both halves are required: the attempt must be the
+ * one the screen's current-attempt ref holds, and it must still be
+ * pending here. The foreground watcher settling an attempt as
+ * interrupted removes it from pending immediately, while the
+ * screen's subscription clears the ref only on the next render —
+ * either signal alone can lag the other, so a promise continuation
+ * that resolves late checks both before it may write into the
+ * screen. Once either fails, the attempt's outcome has already
+ * been reported by whoever settled it (the watcher's interrupted
+ * toast, or a newer attempt owns the screen now), and the late
+ * continuation's own settle call below returns no second plan.
+ */
+export function isTrackedWalletAttemptCurrent(attemptId: string, currentAttemptId: string | undefined): boolean {
+  return currentAttemptId === attemptId && isWalletAttemptPending(attemptId)
+}

@@ -34,6 +34,7 @@ import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-walle
 import {
   $walletFeedbackState,
   beginTrackedWalletAttempt,
+  isTrackedWalletAttemptCurrent,
   settleTrackedWalletAttempt,
 } from '@/features/wallet/data-access/wallet-feedback-store'
 import { CARD_CLASS } from '@/features/wallet/wallet-feature-portfolio'
@@ -145,6 +146,16 @@ export function SwapFeatureEntry() {
       setIsSwapping(false)
     }
   }, [feedbackState])
+
+  // Whether the attempt a swap continuation belongs to is still
+  // the screen's live one (finding N65). The release above assumes
+  // the swallowed promise is dead; it is not guaranteed to be, and
+  // a late settle used to write its banner over a newer attempt
+  // and re-enable the button mid-flight through the finally below.
+  // A continuation whose attempt was released — or replaced — drops
+  // its screen writes; its settle call still runs and returns no
+  // second toast, so the one-report-per-attempt guarantee holds.
+  const isCurrentSwapAttempt = (attemptId: string) => isTrackedWalletAttemptCurrent(attemptId, swapAttemptRef.current)
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | undefined>(undefined)
 
   const effectiveOutput = customToken ?? outputToken
@@ -360,15 +371,31 @@ export function SwapFeatureEntry() {
     setLinkMintError(false)
   }
 
+  // A manual selection also retires a pending deep-link mint
+  // (finding N64): while the linked mint's decimals are still
+  // loading, the settle adjustment above would otherwise apply
+  // the linked token unconditionally the moment the read lands,
+  // silently discarding whatever the user picked in the meantime.
+  // Every selection path disarms it, so a pick made during the
+  // read is the pair the screen keeps; a pending mint nobody
+  // interfered with still applies exactly as before. Typing an
+  // amount does NOT disarm it — preparing an amount for the
+  // linked token is not a change of mind about the token.
+  const disarmPendingMint = () => {
+    setPendingMint(undefined)
+  }
+
   const flip = () => {
     setInputToken(effectiveOutput)
     setOutputToken(inputToken)
     setCustomToken(undefined)
+    disarmPendingMint()
     clearSwapOutcome()
   }
 
   const selectOutput = (token: SwapToken) => {
     clearSwapOutcome()
+    disarmPendingMint()
     setCustomToken(undefined)
     setOutputToken(token)
     if (token.mint === inputToken.mint) {
@@ -378,6 +405,7 @@ export function SwapFeatureEntry() {
 
   const selectInput = (token: SwapToken) => {
     clearSwapOutcome()
+    disarmPendingMint()
     setInputToken(token)
     if (token.mint === effectiveOutput.mint) {
       setCustomToken(undefined)
@@ -391,6 +419,7 @@ export function SwapFeatureEntry() {
     // already-selected custom output, change nothing at all), and a
     // pick in the picker is a selection change either way (N30).
     clearSwapOutcome()
+    disarmPendingMint()
     if (pickerTarget === 'input') {
       if (customToken && token.mint === customToken.mint) {
         setInputToken(token)
@@ -490,7 +519,9 @@ export function SwapFeatureEntry() {
         signAndSendTransactions: wallet.signAndSendTransactions,
         slippageBps,
       })
-      setResult({ signature })
+      if (isCurrentSwapAttempt(attemptId)) {
+        setResult({ signature })
+      }
       const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
       if (plan) {
         showWalletFeedback(plan)
@@ -503,7 +534,9 @@ export function SwapFeatureEntry() {
       const errorText = t(
         classifySwapError(error) === 'insufficientSol' ? 'swap.insufficientSol' : 'swap.failedGeneric',
       )
-      setSwapError(errorText)
+      if (isCurrentSwapAttempt(attemptId)) {
+        setSwapError(errorText)
+      }
       const plan = settleTrackedWalletAttempt(
         attemptId,
         classifyWalletError(error) === 'canceled'
@@ -514,7 +547,15 @@ export function SwapFeatureEntry() {
         showWalletFeedback(plan)
       }
     } finally {
-      setIsSwapping(false)
+      // Only the live attempt releases the button (finding N65):
+      // a released attempt's late finally must not re-enable it
+      // while a newer attempt is still waiting on the wallet. The
+      // check is the ref alone — by the time this runs, the
+      // handler's own settle has already taken the attempt out of
+      // pending either way.
+      if (swapAttemptRef.current === attemptId) {
+        setIsSwapping(false)
+      }
     }
   }
 

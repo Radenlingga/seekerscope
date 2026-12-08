@@ -25,6 +25,7 @@ import { useWalletFeedbackToasts } from '@/features/wallet/data-access/use-walle
 import {
   $walletFeedbackState,
   beginTrackedWalletAttempt,
+  isTrackedWalletAttemptCurrent,
   settleTrackedWalletAttempt,
 } from '@/features/wallet/data-access/wallet-feedback-store'
 import { useWalletSendTransfer } from '@/features/wallet/data-access/use-wallet-send-transfer'
@@ -112,6 +113,17 @@ export function SendFeatureEntry() {
       setSendInterrupted(true)
     }
   }, [feedbackState])
+
+  // Whether the attempt a send continuation belongs to is still
+  // the screen's live one (finding N65). The release above assumes
+  // the swallowed promise is dead; it is not guaranteed to be, and
+  // a late settle used to land its banner over a newer attempt and
+  // clear the amount field over whatever the user had typed since.
+  // A continuation whose attempt was released — or replaced —
+  // drops its screen writes; its settle call still runs and
+  // returns no second toast, so the one-report-per-attempt
+  // guarantee holds.
+  const isCurrentSendAttempt = (attemptId: string) => isTrackedWalletAttemptCurrent(attemptId, sendAttemptRef.current)
 
   const sendTransfer = useWalletSendTransfer({
     account: account ?? ({ address: address('11111111111111111111111111111111') } as never),
@@ -243,6 +255,10 @@ export function SendFeatureEntry() {
     setSendInterrupted(false)
     const attemptId = beginTrackedWalletAttempt('signTransaction')
     sendAttemptRef.current = attemptId
+    // The amount text as it stood at press time (finding N65): a
+    // success may clear the field only while it still holds this
+    // exact text, never over an amount typed afterwards.
+    const sentAmountText = amountText
     try {
       const signature = await sendTransfer.mutateAsync({
         amountBaseUnits: amountCheck.baseUnits,
@@ -250,8 +266,10 @@ export function SendFeatureEntry() {
         mint: selected.mint,
         recipient: address(recipient.trim()),
       })
-      setResult(signature)
-      setAmountText('')
+      if (isCurrentSendAttempt(attemptId)) {
+        setResult(signature)
+        setAmountText((current) => (current === sentAmountText ? '' : current))
+      }
       void balance.refetch()
       void tokenAccounts.refetch()
       const plan = settleTrackedWalletAttempt(attemptId, { detail: signature, status: 'success' })
@@ -264,7 +282,9 @@ export function SendFeatureEntry() {
       // sentence on both surfaces, never the raw SDK text — a 0 SOL
       // sender used to get the fee-payer decode instructions here.
       const errorText = t(friendlyWalletErrorKey(error))
-      setSendError(errorText)
+      if (isCurrentSendAttempt(attemptId)) {
+        setSendError(errorText)
+      }
       const plan = settleTrackedWalletAttempt(
         attemptId,
         classifyWalletError(error) === 'canceled'
