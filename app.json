@@ -14,7 +14,7 @@
       ],
       "package": "com.radenlingga.seekerscope",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 13
+      "versionCode": 14
     },
     "experiments": {
       "reactCompiler": true,
