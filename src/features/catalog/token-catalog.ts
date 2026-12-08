@@ -432,6 +432,14 @@ export const TOKEN_CATALOG: CatalogToken[] = [
     symbol: 'SPCXX',
   },
   {
+    category: 'stocks',
+    coingeckoId: 'strategy-pp-variable-xstock',
+    decimals: 8,
+    mint: 'Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH',
+    name: 'Strategy PP Variable xStock',
+    symbol: 'STRCX',
+  },
+  {
     category: 'commodities',
     coingeckoId: 'vnx-gold',
     decimals: 9,

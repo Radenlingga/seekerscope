@@ -140,7 +140,7 @@ check('catalog tokens missing from the response stay absent, never invented', ()
 check('the v1.3.6 cleanup removed the incomplete abrdn platinum and palladium xStocks', () => {
   assert.equal(bySymbol('PPLTX'), undefined)
   assert.equal(bySymbol('PALLX'), undefined)
-  assert.equal(TOKEN_CATALOG.length, 50)
+  assert.equal(TOKEN_CATALOG.length, 51)
 })
 
 check('parses the 7d sparkline series and rejects stubs', () => {

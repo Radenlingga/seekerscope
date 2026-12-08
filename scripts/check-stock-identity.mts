@@ -34,6 +34,15 @@
 // issuer read from CoinGecko's name, never on the symbol suffix,
 // and it is applied in the tokenized-stock fetch only — the
 // commodities path shares the parser and keeps every row.
+//
+// Finding N71 (user report from the 1.3.10 APK test): the
+// Strategy PP Variable xStock row (STRCX) answered with the
+// not-available explanation even though it is a genuine xStocks
+// token — it was simply missing from the catalog, so the exact
+// match had nothing to find. Its mint was verified live on
+// Solana mainnet (Token-2022, decimals 8, the xStocks extension
+// pattern, read from two independent RPC endpoints) and the
+// entry now sits in the catalog with the rest of the xStocks.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
@@ -113,6 +122,14 @@ check('a catalog match is exact — an xStocks row finds its mint, by id and by 
     'the exact-symbol fallback still finds a renamed id',
   )
   assert.equal(catalogMatchForStock(row('pax-gold', 'PAXG', 'PAX Gold'))?.symbol, 'PAXG', 'commodities match by id')
+})
+
+check('the Strategy PP Variable xStock row resolves to its own catalog entry (N71)', () => {
+  const match = catalogMatchForStock(row('strategy-pp-variable-xstock', 'STRCX', 'Strategy PP Variable xStock'))
+  assert.equal(match?.symbol, 'STRCX')
+  assert.equal(match?.mint, 'Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH')
+  assert.equal(match?.category, 'stocks')
+  assert.equal(match?.decimals, 8)
 })
 
 check('no row opens another issuer’s token — the suffix-strip matches are gone', () => {
