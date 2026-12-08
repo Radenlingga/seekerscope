@@ -4,13 +4,7 @@ import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 
-import {
-  TOKEN_CATALOG,
-  catalogByCoinId,
-  catalogByMint,
-  resolveTokenSymbol,
-  type CatalogToken,
-} from '@/features/catalog/token-catalog'
+import { TOKEN_CATALOG, catalogByMint, resolveTokenSymbol } from '@/features/catalog/token-catalog'
 import { type TokenizedStock, type TrendingPool } from '@/features/markets/data-access/coingecko-client'
 import {
   useCatalogMarkets,
@@ -23,6 +17,7 @@ import {
 } from '@/features/markets/data-access/use-coingecko'
 import { MarketsUiSparkline } from '@/features/markets/ui/markets-ui-sparkline'
 import { formatChange, formatCompactUsd, formatTokenAmount, formatUsd } from '@/features/markets/util/format'
+import { catalogMatchForStock, stockCompanyName, stockIssuer } from '@/features/markets/util/stock-identity'
 import { listLoadState } from '@/features/markets/util/list-load-state'
 import { useLanguage, type TranslationKey } from '@/features/shell/data-access/i18n'
 import { ShellUiPage } from '@/features/shell/ui/shell-ui-page'
@@ -473,21 +468,31 @@ function StockTable({
         </View>
       ) : null}
       <TableHeader />
-      {rows.map((stock, index) => (
-        <MarketRow
-          change={stock.change24h}
-          imageUrl={stock.imageUrl}
-          isLast={index === rows.length - 1}
-          key={stock.id}
-          name={stock.symbol}
-          onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : () => setUnmatchedTapped(true)}
-          priceBig={formatUsd(stock.priceUsd)}
-          priceSub={`${formatPlain(stock.priceUsd)} USD`}
-          sparkline={stock.sparkline7d}
-          sub={stock.name}
-          symbol={stock.symbol}
-        />
-      ))}
+      {rows.map((stock, index) => {
+        // The row's identity (finding N69): the company as the
+        // title and the symbol with its issuer as the sub-line, so
+        // the variants of one company that the category lists side
+        // by side read as what they are — the issuer used to sit
+        // inside the name's parenthetical, truncated away at the
+        // row's one line, leaving the same company repeated with
+        // no visible difference.
+        const issuer = stockIssuer(stock.name)
+        return (
+          <MarketRow
+            change={stock.change24h}
+            imageUrl={stock.imageUrl}
+            isLast={index === rows.length - 1}
+            key={stock.id}
+            name={stockCompanyName(stock.name)}
+            onPress={catalogMatchForStock(stock) ? () => onRowPress(stock) : () => setUnmatchedTapped(true)}
+            priceBig={formatUsd(stock.priceUsd)}
+            priceSub={`${formatPlain(stock.priceUsd)} USD`}
+            sparkline={stock.sparkline7d}
+            sub={issuer ? `${stock.symbol} · ${issuer}` : stock.symbol}
+            symbol={stock.symbol}
+          />
+        )
+      })}
     </View>
   )
 }
@@ -547,20 +552,6 @@ function PoolTable({ imageFor, pools }: { imageFor: (mint: string) => string | u
       ))}
     </View>
   )
-}
-
-// Match a Markets list row (tokenized stock or commodity from a CoinGecko
-// category list) back to a catalog token with a known Solana mint: first by
-// CoinGecko id, then by symbol with the issuer suffix (X for xStocks, B for
-// bStocks) stripped, so e.g. a "NVDAB" row still finds the NVDAX mint.
-function catalogMatchForStock(stock: TokenizedStock): CatalogToken | undefined {
-  const byId = catalogByCoinId(stock.id)
-  if (byId) {
-    return byId
-  }
-  const base = (symbol: string) => symbol.toUpperCase().replace(/[XB]$/, '')
-  const target = base(stock.symbol)
-  return TOKEN_CATALOG.find((entry) => base(entry.symbol) === target)
 }
 
 export function MarketsFeatureEntry() {
