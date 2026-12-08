@@ -5,8 +5,8 @@
 // Finding N31: when the Wallet header's gear became the language
 // button (the user's call — the gear read as a settings button that
 // did nothing), the settings and tools routes lost their only way
-// in. Their tabs stay hidden (href: null in src/app/_layout.tsx),
-// the settings sub-screens were still reachable from inside
+// in. (They were hidden tabs then, href: null; since N67 they are
+// root stack screens — see the N67 note below.) The settings sub-screens were still reachable from inside
 // themselves (the data source card pushes '/settings/coingecko',
 // the cluster picker '/settings/cluster'), but nothing navigated to
 // '/settings' itself, so the settings home — theme picker, version
@@ -18,7 +18,20 @@
 // the wiring (the row, its place, its navigation), the label key's
 // presence in all eight dictionaries, and the two things that must
 // not move: the header keeps its language button and the settings /
-// tools tabs stay hidden.
+// tools routes take no tab bar slots.
+//
+// Finding N67 (user report from the 1.3.9 APK, the second time this
+// door failed on device — the first was the 1.3.7 header gear): the
+// row's tap changed nothing. The row's own wiring never changed
+// between the two reports; what both dead doors had in common is
+// that /settings was a hidden tab (href: null) of the tab navigator,
+// and navigating to it silently did nothing while stack pushes
+// (Send, Receive) and the tab bar itself worked. The routes now
+// live in the root stack (src/app/_layout.tsx) as ordinary stack
+// screens beside the (tabs) group, so the row's unchanged push is
+// the same push every other screen uses. The architecture checks
+// below pin that placement: settings and tools are root stack
+// screens, and no tab screen carries their names any more.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -38,6 +51,7 @@ const disconnectedSource = readFileSync(
   'utf8',
 )
 const layoutSource = readFileSync(new URL('../src/app/_layout.tsx', import.meta.url), 'utf8')
+const tabsLayoutSource = readFileSync(new URL('../src/app/(tabs)/_layout.tsx', import.meta.url), 'utf8')
 const i18nSource = readFileSync(new URL('../src/features/shell/data-access/i18n.ts', import.meta.url), 'utf8')
 const localesSource = readFileSync(
   new URL('../src/features/shell/data-access/i18n-locales.ts', import.meta.url),
@@ -83,12 +97,24 @@ check('all eight dictionaries carry the tab.settings label with a real translati
   )
 })
 
-check('the layout no longer claims the gear door, and the settings/tools tabs stay hidden', () => {
+check('the layout no longer claims the gear door, and settings/tools are root stack screens, not tabs (N67)', () => {
   assert.ok(!layoutSource.includes('gear icon on the Wallet screen'), 'the stale gear comment is gone')
-  assert.equal(
-    (layoutSource.match(/options=\{\{ href: null \}\}/g) ?? []).length,
-    2,
-    'tools and settings still take no tab bar slots',
+  assert.ok(!tabsLayoutSource.includes('gear icon on the Wallet screen'), 'the stale gear claim is gone everywhere')
+  assert.ok(
+    layoutSource.includes('<Stack.Screen name="settings" />') && layoutSource.includes('<Stack.Screen name="tools" />'),
+    'settings and tools are screens of the root stack',
+  )
+  assert.ok(
+    layoutSource.includes('<Stack.Screen name="(tabs)" />'),
+    'the tab group is the root stack home screen',
+  )
+  assert.ok(
+    !tabsLayoutSource.includes('name="settings"') && !tabsLayoutSource.includes('name="tools"'),
+    'no tab screen carries the settings or tools routes any more',
+  )
+  assert.ok(
+    !tabsLayoutSource.includes('options={{ href: null }}'),
+    'the tab navigator hides nothing — a hidden tab is what swallowed the settings door (N67)',
   )
 })
 

@@ -7,15 +7,11 @@ import '@/features/core/util/install-cleartext-guard'
 
 import '../global.css'
 
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { useStore } from '@nanostores/react'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Tabs } from 'expo-router/js-tabs'
-import { Text, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import { Stack } from 'expo-router/stack'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { useLanguage } from '@/features/shell/data-access/i18n'
 import { $introDone } from '@/features/shell/data-access/intro-store'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { ShellUiIntro } from '@/features/shell/ui/shell-ui-intro'
@@ -26,6 +22,12 @@ import { WalletFeatureConnectGate } from '@/features/wallet/wallet-feature-conne
 // features/core/util/install-cleartext-guard.ts for why it must be
 // the first module evaluated (finding N20).
 
+// The root stack opens on the tab group; the settings and tools
+// routes sit beside it as stack screens (finding N67).
+export const unstable_settings = {
+  initialRouteName: '(tabs)',
+}
+
 export default function Layout() {
   return (
     <AppProviders>
@@ -35,119 +37,44 @@ export default function Layout() {
   )
 }
 
-// Entry gate (v1.3.6): while the intro animation runs, the tabs render
-// underneath it so the app is ready the moment it fades. Once the intro
-// is done, the main tabs stay locked until a wallet is connected through
-// MWA — before that, the connect screen with the wallet list is the only
-// thing on screen. Disconnecting returns to the gate.
+// Entry gate (v1.3.6): while the intro animation runs, the app renders
+// underneath it so it is ready the moment it fades. Once the intro
+// is done, the app stays locked until a wallet is connected through
+// MWA — before that, the connect screen with the wallet list is the
+// only thing on screen. Disconnecting returns to the gate.
 function AppGate() {
   const { account } = useMobileWallet()
   const introDone = useStore($introDone)
 
   if (!introDone || account) {
-    return <AppTabs />
+    return <AppRootStack />
   }
   return <WalletFeatureConnectGate />
 }
 
-// Demo tab bar label: the word, with a small gradient dot under the active
-// tab and no dot on the inactive ones.
-function TabLabel({ children, color, focused }: { children: string; color?: string; focused: boolean }) {
-  return (
-    <View className="items-center gap-[3px]">
-      <Text style={{ color, fontSize: 11.5, fontWeight: '700' }}>{children}</Text>
-      <View className="h-1 w-1 overflow-hidden rounded-full">
-        {focused ? (
-          <Svg height="100%" width="100%">
-            <Defs>
-              <LinearGradient id="tabDotGradient" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor="#12B5C9" />
-                <Stop offset="1" stopColor="#34E3C0" />
-              </LinearGradient>
-            </Defs>
-            <Rect fill="url(#tabDotGradient)" height="100%" width="100%" x="0" y="0" />
-          </Svg>
-        ) : null}
-      </View>
-    </View>
-  )
-}
-
-// Three main tabs, exactly like the demo: Wallet, Markets, Swap. The
-// settings and tools routes take no tab bar slots but stay reachable:
-// settings from the Settings entry row on the Wallet screen, directly
-// under the data source card (finding N31), and the tools screens from
-// the settings screen.
-function AppTabs() {
-  const { backgroundColor, isDark } = useTheme()
-  const { t } = useLanguage()
+// Root stack (finding N67): the tab group is the home screen, and the
+// settings and tools routes are ordinary stack screens pushed over
+// it. They used to be hidden tabs of the tab navigator (href: null),
+// and navigating to the settings tab silently did nothing on device
+// — reported twice, on the 1.3.7 header gear and again on the N31
+// entry row in the 1.3.9 build — while stack pushes (Send, Receive)
+// worked. As stack screens their doors are the same push every other
+// screen uses: the Settings entry row and the data source card on
+// the Wallet screen, and the settings screens' own links. Each
+// nested layout draws its own headers, so the root stack shows none.
+function AppRootStack() {
+  const { backgroundColor } = useTheme()
 
   return (
-    <Tabs
+    <Stack
       screenOptions={{
+        contentStyle: { backgroundColor },
         headerShown: false,
-        sceneStyle: { backgroundColor },
-        tabBarActiveTintColor: isDark ? '#F5F5F7' : '#111827',
-        tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: isDark ? '#6D6D77' : '#9CA3AF',
-        tabBarStyle: {
-          backgroundColor: isDark ? '#0E0E12' : backgroundColor,
-          borderTopColor: isDark ? '#1C1C22' : '#E5E7EB',
-        },
       }}
     >
-      <Tabs.Screen
-        name="(wallet)"
-        options={{
-          tabBarIcon: ({ focused, size }) => (
-            <Ionicons color={focused ? '#34E3C0' : isDark ? '#6D6D77' : '#9CA3AF'} name="wallet-outline" size={size} />
-          ),
-          tabBarLabel: ({ children, color, focused }) => (
-            <TabLabel color={color ? String(color) : undefined} focused={focused}>
-              {children}
-            </TabLabel>
-          ),
-          title: t('tab.wallet'),
-        }}
-      />
-      <Tabs.Screen
-        name="markets"
-        options={{
-          tabBarIcon: ({ focused, size }) => (
-            <Ionicons
-              color={focused ? '#34E3C0' : isDark ? '#6D6D77' : '#9CA3AF'}
-              name="stats-chart-outline"
-              size={size}
-            />
-          ),
-          tabBarLabel: ({ children, color, focused }) => (
-            <TabLabel color={color ? String(color) : undefined} focused={focused}>
-              {children}
-            </TabLabel>
-          ),
-          title: t('tab.markets'),
-        }}
-      />
-      <Tabs.Screen
-        name="swap"
-        options={{
-          tabBarIcon: ({ focused, size }) => (
-            <Ionicons
-              color={focused ? '#34E3C0' : isDark ? '#6D6D77' : '#9CA3AF'}
-              name="swap-horizontal-outline"
-              size={size}
-            />
-          ),
-          tabBarLabel: ({ children, color, focused }) => (
-            <TabLabel color={color ? String(color) : undefined} focused={focused}>
-              {children}
-            </TabLabel>
-          ),
-          title: t('tab.swap'),
-        }}
-      />
-      <Tabs.Screen name="tools" options={{ href: null }} />
-      <Tabs.Screen name="settings" options={{ href: null }} />
-    </Tabs>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="settings" />
+      <Stack.Screen name="tools" />
+    </Stack>
   )
 }
