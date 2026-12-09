@@ -116,10 +116,27 @@ export function onlySwappable(stocks: TokenizedStock[]): TokenizedStock[] {
 // so an unmatched row no longer reaches a table at all; the
 // table's not-tradable explanation remains as the press rule for
 // any row that ever arrives unmatched by another path.
+//
+// The id half of the match is category-bound too (finding N76,
+// regression pass over N75): catalogByCoinId searches the whole
+// catalog, so before N76 a category row whose CoinGecko id
+// happened to equal a crypto entry's id resolved to that crypto
+// token — the symbol half was restricted to the stock and
+// commodity entries, the id half was not. No live row hits this
+// (verified 2026-12-09: every surviving row resolves to its own
+// stock or commodity entry), but since N75 this function is also
+// the list gate, so the hole would have listed a crypto token as
+// a stock row, not merely opened it on a tap. An id that names a
+// catalog coin of another category names THAT coin — the id is
+// the authoritative identity, the same doctrine as N69 — so the
+// row matches nothing here and does not fall through to the
+// symbol half: the symbol fallback exists for ids the catalog
+// does not know at all (the renamed-id case), never for ids it
+// knows as a different kind of token.
 export function catalogMatchForStock(stock: TokenizedStock): CatalogToken | undefined {
   const byId = catalogByCoinId(stock.id)
   if (byId) {
-    return byId
+    return byId.category === 'stocks' || byId.category === 'commodities' ? byId : undefined
   }
   const symbol = stock.symbol.toUpperCase()
   return TOKEN_CATALOG.find(

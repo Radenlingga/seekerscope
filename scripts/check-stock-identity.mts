@@ -303,6 +303,29 @@ check('the rows the user named from the 1.3.11 screenshot match nothing and neve
   )
 })
 
+check('a row whose id names a catalog coin of another category matches nothing (N76)', () => {
+  // catalogByCoinId searches the whole catalog: before N76 the id
+  // half of the match returned a crypto entry for a category row
+  // carrying that coin's id, where the symbol half has always
+  // been bound to the stock and commodity entries. The id is the
+  // authoritative identity, so such a row is that other coin, not
+  // a stock row — it matches nothing and does not fall through to
+  // the symbol half, even when its symbol is a stock symbol.
+  assert.equal(catalogMatchForStock(row('solana', 'SOL', 'Solana')), undefined, 'a crypto id matches nothing')
+  assert.equal(
+    catalogMatchForStock(row('solana', 'NVDAX', 'NVIDIA xStock')),
+    undefined,
+    'a crypto id does not fall through to a stock symbol',
+  )
+  assert.deepEqual(
+    onlySwappable([row('solana', 'SOL', 'Solana'), row('nvidia-xstock', 'NVDAX', 'NVIDIA xStock')]).map(
+      (stock) => stock.id,
+    ),
+    ['nvidia-xstock'],
+    'the gate drops the crypto-id row and keeps the genuine stock row',
+  )
+})
+
 check('the commodities list carries only the three Solana rows (N75)', () => {
   const commodities = [
     row('pax-gold', 'PAXG', 'PAX Gold'),
