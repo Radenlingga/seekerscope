@@ -132,6 +132,28 @@ check('the Strategy PP Variable xStock row resolves to its own catalog entry (N7
   assert.equal(match?.decimals, 8)
 })
 
+check('the remaining live xStocks rows resolve to their own catalog entries (N74)', () => {
+  const cases: [string, string, string, string][] = [
+    ['anthropic-xstock', 'ANTX', 'Anthropic xStock', 'XsYzw7XHj8K2WHeoeNQVyevMmzjzXfcJ8tQ4FmdN1DL'],
+    ['intel-xstock', 'INTCX', 'Intel xStock', 'XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM'],
+    [
+      'sandisk-corporation-xstock',
+      'SNDKX',
+      'Sandisk Corporation xStock',
+      'Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj',
+    ],
+    ['sk-hynix-xstock', 'SKHYX', 'SK Hynix xStock', 'XsnhgGRQwhExfS2bmWzR6EYddKGPRGDEjeJsatkmKqU'],
+    ['marvell-xstock', 'MRVLX', 'Marvell xStock', 'XsuxRGDzbLjnJ72v74b7p9VY6N66uYgTCyfwwRjVCJA'],
+  ]
+  for (const [id, symbol, name, mint] of cases) {
+    const match = catalogMatchForStock(row(id, symbol, name))
+    assert.equal(match?.symbol, symbol, `${symbol} resolves`)
+    assert.equal(match?.mint, mint, `${symbol} opens its own mint`)
+    assert.equal(match?.category, 'stocks')
+    assert.equal(match?.decimals, 8)
+  }
+})
+
 check('the Tether Gold row resolves to the XAUT0 catalog entry (N73)', () => {
   const match = catalogMatchForStock(row('tether-gold-tokens', 'XAUT0', 'Tether Gold Tokens'))
   assert.equal(match?.symbol, 'XAUT0')
@@ -158,7 +180,6 @@ check('no row opens another issuer’s token — the suffix-strip matches are go
     ['circle-internet-group-robinhood-tokenized-stock', 'CRCL', 'Circle Internet Group • Robinhood Token'],
     ['spacex-backpack-securities', 'SPCX', 'SpaceX (Backpack Securities)'],
     ['spacex-robinhood-tokenized-stock', 'SPCX', 'SpaceX • Robinhood Token'],
-    ['marvell-xstock', 'MRVLX', 'Marvell xStock'],
     ['tether-gold', 'XAUT', 'Tether Gold'],
   ]
   for (const [id, symbol, name] of wrongBefore) {
