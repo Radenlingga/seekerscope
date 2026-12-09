@@ -43,13 +43,29 @@
 // Solana mainnet (Token-2022, decimals 8, the xStocks extension
 // pattern, read from two independent RPC endpoints) and the
 // entry now sits in the catalog with the rest of the xStocks.
+//
+// Finding N75 (user order from the 1.3.11 APK test): the N70
+// treatment extends to every row without a catalog match. The
+// Stocks list still carried 51 explanation-only rows from the
+// issuers with no Solana mint (Ondo, Reality, Robinhood,
+// Coinbase, EQX, Backpack, Securitize — the user's screenshot
+// names SECZ, RCRCL, PDDON, CRCL, CRCLON, RMSTR), and the user
+// ordered them deleted from the list like bStocks, then
+// extended the same Solana-only rule to Commodities (KAU, KAG
+// and CGO leave; PAXG, XAUT0 and VNXAU stay). Both fetches now
+// pass their parsed rows through onlySwappable, which keeps
+// exactly the rows catalogMatchForStock resolves. Verified live
+// 2026-12-09 through the real modules: stocks 100 parsed ->
+// 21 listed (all xStocks), commodities 6 -> 3. The N70 checks
+// below remain as pins of the first, issuer-keyed gate; the
+// N75 checks pin the composed outcome.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { register } from 'node:module'
 
 register(new URL('./alias-hooks.mjs', import.meta.url))
 
-const { catalogMatchForStock, stockCompanyName, stockIssuer, withoutBStocks } =
+const { catalogMatchForStock, onlySwappable, stockCompanyName, stockIssuer, withoutBStocks } =
   await import('../src/features/markets/util/stock-identity.ts')
 
 let passed = 0
@@ -241,6 +257,68 @@ check('commodity rows pass the filter untouched — none of them is a bStocks ro
   assert.deepEqual(withoutBStocks(commodities), commodities)
 })
 
+check('only catalog-matched rows reach the stocks list — the composed gates keep just the swappable (N75)', () => {
+  const rows = [
+    row('nvidia-bstocks', 'NVDAB', 'NVIDIA (bStocks Tokenized Stock)'),
+    row('nvidia-xstock', 'NVDAX', 'NVIDIA xStock'),
+    row('circle-internet-group-bstock', 'CRCLB', 'Circle Internet Group (bStocks Tokenized Stock)'),
+    row('circle-xstock', 'CRCLX', 'Circle xStock'),
+    row('spacex-bstocks', 'SPCXB', 'SpaceX (bStocks Tokenized Stock)'),
+    row('tesla-ondo-tokenized-stock', 'TSLAON', 'Tesla (Ondo Tokenized Stock)'),
+    row('meta-coinbase-tokenized-stock', 'METAC', 'Meta (Coinbase Tokenized Stock)'),
+    row('meta-platforms-eqx-tokenized-stock', 'EQMETA', 'Meta Platforms (EQX Tokenized Stock)'),
+    row('nvidia-robinhood-tokenized-stock', 'NVDA', 'NVIDIA • Robinhood Token'),
+    row('spacex-reality', 'SPCX', 'SpaceX Tokenized Stock (Reality)'),
+    row('spacex-backpack-securities', 'SPCX', 'SpaceX (Backpack Securities)'),
+    row('securitize', 'SECZ', 'Securitize'),
+  ]
+  assert.deepEqual(
+    onlySwappable(withoutBStocks(rows)).map((stock) => stock.id),
+    ['nvidia-xstock', 'circle-xstock'],
+    'of the live mix, only the two rows with a catalog mint are listed',
+  )
+  assert.deepEqual(
+    onlySwappable(rows).map((stock) => stock.id),
+    ['nvidia-xstock', 'circle-xstock'],
+    'the swappable gate alone absorbs the bStocks rows too — they match nothing',
+  )
+})
+
+check('the rows the user named from the 1.3.11 screenshot match nothing and never reach the list (N75)', () => {
+  const named: [string, string, string][] = [
+    ['securitize', 'SECZ', 'Securitize'],
+    ['circle-internet-group-reality', 'RCRCL', 'Circle Internet Group Tokenized Stock (Reality)'],
+    ['pdd-holdings-ondo-tokenized-stock', 'PDDON', 'PDD Holdings (Ondo Tokenized Stock)'],
+    ['circle-internet-group-robinhood-tokenized-stock', 'CRCL', 'Circle Internet Group • Robinhood Token'],
+    ['circle-internet-group-ondo-tokenized-stock', 'CRCLON', 'Circle Internet Group (Ondo Tokenized Stock)'],
+    ['strategy-reality', 'RMSTR', 'Strategy Tokenized Stock (Reality)'],
+  ]
+  for (const [id, symbol, name] of named) {
+    assert.equal(catalogMatchForStock(row(id, symbol, name)), undefined, `${symbol} (${name}) matches nothing`)
+  }
+  assert.deepEqual(
+    onlySwappable(named.map(([id, symbol, name]) => row(id, symbol, name))),
+    [],
+    'none of the named rows survives the gate',
+  )
+})
+
+check('the commodities list carries only the three Solana rows (N75)', () => {
+  const commodities = [
+    row('pax-gold', 'PAXG', 'PAX Gold'),
+    row('kinesis-gold', 'KAU', 'Kinesis Gold'),
+    row('kinesis-silver', 'KAG', 'Kinesis Silver'),
+    row('tether-gold-tokens', 'XAUT0', 'Tether Gold Tokens'),
+    row('vnx-gold', 'VNXAU', 'VNX Gold'),
+    row('comtech-gold', 'CGO', 'ComTech Gold'),
+  ]
+  assert.deepEqual(
+    onlySwappable(commodities).map((stock) => stock.id),
+    ['pax-gold', 'tether-gold-tokens', 'vnx-gold'],
+    'PAXG, XAUT0 and VNXAU stay in their order; KAU, KAG and CGO are gone',
+  )
+})
+
 check('the wiring: the bStocks filter is applied in the stocks fetch and nowhere else (N70)', () => {
   const utilSource = readFileSync(new URL('../src/features/markets/util/stock-identity.ts', import.meta.url), 'utf8')
   assert.ok(
@@ -257,11 +335,28 @@ check('the wiring: the bStocks filter is applied in the stocks fetch and nowhere
     clientSource.indexOf('export async function fetchTokenizedCommodities'),
   )
   assert.ok(
-    stocksFetch.includes('return withoutBStocks(parseTokenizedMarkets(json))'),
-    'the tokenized-stock fetch filters the parsed rows',
+    stocksFetch.includes('return onlySwappable(withoutBStocks(parseTokenizedMarkets(json)))'),
+    'the tokenized-stock fetch composes the issuer gate and the swappable gate',
   )
   const commoditiesFetch = clientSource.slice(clientSource.indexOf('export async function fetchTokenizedCommodities'))
-  assert.ok(!commoditiesFetch.includes('withoutBStocks'), 'the commodities fetch is not filtered')
+  assert.ok(!commoditiesFetch.includes('withoutBStocks'), 'the commodities fetch is not bStocks-filtered')
+})
+
+check('the wiring: the swappable gate decides by the catalog match and closes both fetches (N75)', () => {
+  const utilSource = readFileSync(new URL('../src/features/markets/util/stock-identity.ts', import.meta.url), 'utf8')
+  assert.ok(
+    utilSource.includes('catalogMatchForStock(stock) !== undefined'),
+    'the gate keeps exactly the rows the exact match resolves',
+  )
+  const clientSource = readFileSync(
+    new URL('../src/features/markets/data-access/coingecko-client.ts', import.meta.url),
+    'utf8',
+  )
+  const commoditiesFetch = clientSource.slice(clientSource.indexOf('export async function fetchTokenizedCommodities'))
+  assert.ok(
+    commoditiesFetch.includes('return onlySwappable(parseTokenizedMarkets(json))'),
+    'the commodities fetch passes its parsed rows through the same gate',
+  )
 })
 
 check('the wiring: the table renders the identity helpers and no suffix-strip survives in src', () => {

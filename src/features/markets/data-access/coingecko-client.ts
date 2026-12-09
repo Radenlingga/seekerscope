@@ -8,7 +8,7 @@ import { assertCleartextAllowed } from '@/features/core/util/cleartext-guard'
 import { isOfficialCoingeckoHost } from '@/features/markets/data-access/coingecko-base-url'
 import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
 import { resolveChange24h } from '@/features/markets/util/chart-range'
-import { withoutBStocks } from '@/features/markets/util/stock-identity'
+import { onlySwappable, withoutBStocks } from '@/features/markets/util/stock-identity'
 
 export interface SimplePrice {
   usd: number
@@ -843,13 +843,18 @@ export function parseTokenizedMarkets(json: unknown): TokenizedStock[] {
 // bStocks rows are dropped on the way in (finding N70, see withoutBStocks):
 // that issuer has no verified mint in the catalog, so its rows could never
 // be swapped here, and the user ordered them out of the list entirely.
-// The commodities fetch below shares the parser but NOT this filter.
+// Since finding N75 the same order covers every issuer without a catalog
+// mint, so the parsed rows also pass onlySwappable: the list carries only
+// the rows that can actually open Swap (verified live 2026-12-09: 21 of
+// the category's 100 rows, every one an xStocks row). The commodities
+// fetch below shares the parser and, since N75, the onlySwappable gate —
+// but NOT the bStocks filter, which is a stocks-issuer rule.
 export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
     '/coins/markets?vs_currency=usd&category=tokenized-stock&order=market_cap_desc&per_page=100&page=1&price_change_percentage=24h&sparkline=true',
   )
-  return withoutBStocks(parseTokenizedMarkets(json))
+  return onlySwappable(withoutBStocks(parseTokenizedMarkets(json)))
 }
 
 // Tokenized commodities: gold and silver that trade as tokens, priced by
@@ -864,12 +869,17 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
 // whose own platform listing names the Solana mint. Listing the
 // native coin here made the largest commodity row permanently
 // unswappable: no catalog entry could ever match it honestly.
+// Since finding N75 the parsed rows pass onlySwappable, the same
+// gate as the stocks fetch: the user extended the Solana-only
+// rule to this list, so the Kinesis and Comtech rows (KAU, KAG,
+// CGO — no verified Solana mint, see the identity util) leave
+// the list, and what remains is PAXG, XAUT0 and VNXAU.
 export async function fetchTokenizedCommodities(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
     '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold-tokens,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold&price_change_percentage=24h&sparkline=true',
   )
-  return parseTokenizedMarkets(json)
+  return onlySwappable(parseTokenizedMarkets(json))
 }
 
 // Parse a /coins/{id}/market_chart response into a bare price series.

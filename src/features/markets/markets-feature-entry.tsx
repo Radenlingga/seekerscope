@@ -450,6 +450,14 @@ function StockTable({
   // the pattern the swap screen uses for state that follows
   // props (finding N46) — not an effect.
   //
+  // Since finding N75 the stocks and commodities fetches return
+  // only catalog-matched rows, so this unmatched branch no longer
+  // fires from either list — the user ordered the unswappable
+  // rows deleted from the lists entirely, as bStocks was in N70.
+  // The mechanism stays: it is the honest answer for any row that
+  // ever reaches this table without a match, and its lifecycle
+  // rules below are unchanged.
+  //
   // The rest of the note's lifecycle (finding N72, user report
   // from the 1.3.10 APK — once shown, the note never went away):
   // the reset key also carries the caller's context (the active

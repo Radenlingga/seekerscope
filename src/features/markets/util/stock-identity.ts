@@ -57,14 +57,47 @@ export function stockCompanyName(name: string): string {
 // them gone from the list, not labelled. The criterion is the
 // ISSUER, read by stockIssuer from CoinGecko's own name: not the
 // symbol suffix (a B ending is an issuer convention, and another
-// issuer's B-ending symbol is a different, listable token), and
-// not the catalog match (other issuers without a catalog mint —
-// Ondo, Coinbase, EQX, Reality, Backpack — stay listed exactly
-// as the user ordered; only bStocks goes). Applied to the
-// tokenized-stock fetch only: the commodity rows share the row
-// shape and the parser, and none of them is a bStocks row.
+// issuer's B-ending symbol is a different, listable token).
+// Applied to the tokenized-stock fetch only: the commodity rows
+// share the row shape and the parser, and none of them is a
+// bStocks row. Since N75 the stocks fetch composes this filter
+// with onlySwappable below, so the final list is narrower still;
+// this issuer gate stays in front so a bStocks row can never
+// reach the list even if a future catalog entry happened to
+// share its symbol exactly.
 export function withoutBStocks(stocks: TokenizedStock[]): TokenizedStock[] {
   return stocks.filter((stock) => stockIssuer(stock.name) !== 'bStocks')
+}
+
+// The rows a Markets category list carries at all (finding N75,
+// user order from the 1.3.11 APK test): only the rows that find
+// their catalog match. After N70 removed bStocks, the Stocks
+// list still carried every other issuer without a catalog mint —
+// Ondo, Coinbase, EQX, Reality, Robinhood, Backpack, Securitize —
+// 51 of the 72 listed rows on the live category could only ever
+// answer a tap with the not-available-for-swap explanation, and
+// the user ordered those rows deleted too, exactly as bStocks
+// was: a row whose issuer does not trade on Solana does not
+// belong in the list. The user then extended the same rule to
+// Commodities in the same breath: of the six listed commodity
+// rows, only PAXG, XAUT0 and VNXAU have a verified Solana mint
+// in the catalog; the Kinesis and Comtech rows (KAU, KAG, CGO)
+// have none (see N73 — the only same-named Solana mints are
+// unverifiable lookalikes), so they leave the list as well. The
+// criterion is the exact catalog match itself (catalogMatchFor
+// Stock, N69): no issuer list to maintain, and a row joins the
+// list the day its genuine mint enters the catalog — the N71/N74
+// shape. Verified live 2026-12-09: the tokenized-stock category
+// parses to 100 rows, 21 survive (every one an xStocks row; the
+// two wrapped-ETF xStocks rows, WSPYX and WQQQX, do not survive
+// — CoinGecko lists no Solana platform for them, N74), and the
+// commodities list goes from 6 rows to the 3 that match. The
+// tables' not-tradable explanation is NOT removed: it stays as
+// the press rule for any row that ever reaches a table without
+// a match, and the pool table still needs it — but no stocks or
+// commodities row the fetches return can trigger it any more.
+export function onlySwappable(stocks: TokenizedStock[]): TokenizedStock[] {
+  return stocks.filter((stock) => catalogMatchForStock(stock) !== undefined)
 }
 
 // Match a Markets list row (tokenized stock or commodity from a
@@ -78,7 +111,11 @@ export function withoutBStocks(stocks: TokenizedStock[]): TokenizedStock[] {
 // META, TSLA, ...) silently opened the xStocks mint of the same
 // company, a different token from a different issuer than the row
 // the user tapped. An unmatched row is honest: it has no verified
-// mint in the catalog, and the table says so on tap.
+// mint in the catalog. Since N75 the stocks and commodities
+// fetches filter unmatched rows out entirely (see onlySwappable),
+// so an unmatched row no longer reaches a table at all; the
+// table's not-tradable explanation remains as the press rule for
+// any row that ever arrives unmatched by another path.
 export function catalogMatchForStock(stock: TokenizedStock): CatalogToken | undefined {
   const byId = catalogByCoinId(stock.id)
   if (byId) {
