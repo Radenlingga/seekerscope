@@ -857,10 +857,17 @@ export async function fetchTokenizedStocks(baseUrl: string): Promise<TokenizedSt
 // returns a price, a 24h change and a 24h volume. The abrdn platinum and
 // palladium xStocks were dropped in v1.3.6: CoinGecko carries no 24h
 // change or volume for them, so their rows could only render blanks.
+// Tether Gold rides as tether-gold-tokens, not tether-gold (finding
+// N73): CoinGecko carries the native coin (tether-gold) with NO Solana
+// platform at all, and the Solana-traded form as a separate coin —
+// XAUT0, the LayerZero-bridged Tether Gold operated by Everdawn Labs —
+// whose own platform listing names the Solana mint. Listing the
+// native coin here made the largest commodity row permanently
+// unswappable: no catalog entry could ever match it honestly.
 export async function fetchTokenizedCommodities(baseUrl: string): Promise<TokenizedStock[]> {
   const json = await getJson(
     baseUrl,
-    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold&price_change_percentage=24h&sparkline=true',
+    '/coins/markets?vs_currency=usd&ids=pax-gold,tether-gold-tokens,kinesis-silver,kinesis-gold,vnx-gold,comtech-gold&price_change_percentage=24h&sparkline=true',
   )
   return parseTokenizedMarkets(json)
 }

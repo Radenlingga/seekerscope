@@ -132,6 +132,18 @@ check('the Strategy PP Variable xStock row resolves to its own catalog entry (N7
   assert.equal(match?.decimals, 8)
 })
 
+check('the Tether Gold row resolves to the XAUT0 catalog entry (N73)', () => {
+  const match = catalogMatchForStock(row('tether-gold-tokens', 'XAUT0', 'Tether Gold Tokens'))
+  assert.equal(match?.symbol, 'XAUT0')
+  assert.equal(match?.mint, 'AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P')
+  assert.equal(match?.category, 'commodities')
+  assert.equal(match?.decimals, 6)
+  // The native coin's row can never resolve: CoinGecko lists no
+  // Solana platform for tether-gold, so nothing may match it — the
+  // commodities fetch lists tether-gold-tokens instead (N73).
+  assert.equal(catalogMatchForStock(row('tether-gold', 'XAUT', 'Tether Gold')), undefined)
+})
+
 check('no row opens another issuer’s token — the suffix-strip matches are gone', () => {
   const wrongBefore: [string, string, string][] = [
     ['nvidia-bstocks', 'NVDAB', 'NVIDIA (bStocks Tokenized Stock)'],

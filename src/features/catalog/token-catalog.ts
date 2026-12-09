@@ -455,6 +455,14 @@ export const TOKEN_CATALOG: CatalogToken[] = [
     name: 'PAX Gold',
     symbol: 'PAXG',
   },
+  {
+    category: 'commodities',
+    coingeckoId: 'tether-gold-tokens',
+    decimals: 6,
+    mint: 'AymATz4TCL9sWNEEV9Kvyz45CHVhDZ6kUgjTJPzLpU9P',
+    name: 'Tether Gold',
+    symbol: 'XAUT0',
+  },
 ]
 
 export function catalogByMint(mint: string): CatalogToken | undefined {
