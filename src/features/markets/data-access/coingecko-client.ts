@@ -8,6 +8,7 @@ import { assertCleartextAllowed } from '@/features/core/util/cleartext-guard'
 import { isOfficialCoingeckoHost } from '@/features/markets/data-access/coingecko-base-url'
 import { getActiveCoingeckoProxyToken } from '@/features/markets/data-access/coingecko-token'
 import { resolveChange24h } from '@/features/markets/util/chart-range'
+import { onlyIdentifiedPools } from '@/features/markets/util/pool-identity'
 import { onlySwappable, withoutBStocks } from '@/features/markets/util/stock-identity'
 
 export interface SimplePrice {
@@ -647,9 +648,16 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
   // The onchain trending pools endpoint needs an API key (through the proxy).
   // Keyless, fall back to the public GeckoTerminal API, which is CoinGecko's
   // own DEX data service and serves the same payload shape without a key.
+  // Both paths pass their parsed pools through onlyIdentifiedPools
+  // (finding N77): a pool whose base token the provider did not
+  // identify as a Solana mint has no honest swap destination and
+  // leaves the list, the same Solana-only rule the stocks and
+  // commodities fetches carry since N75. The gate runs before the
+  // empty check, so a page of only unidentified pools counts as
+  // no listable pools and the fallback still gets its turn.
   try {
     const json = asRecord(await getJson(baseUrl, '/onchain/networks/solana/trending_pools?page=1'))
-    const pools = parseTrendingPools(json)
+    const pools = onlyIdentifiedPools(parseTrendingPools(json))
     if (pools.length > 0) {
       return pools
     }
@@ -664,7 +672,7 @@ export async function fetchTrendingPools(baseUrl: string): Promise<TrendingPool[
     if (!response.ok) {
       throw new Error(`Trending pools request failed with status ${response.status}`)
     }
-    return parseTrendingPools(asRecord(response.data))
+    return onlyIdentifiedPools(parseTrendingPools(asRecord(response.data)))
   }
 }
 

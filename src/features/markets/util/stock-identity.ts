@@ -94,8 +94,10 @@ export function withoutBStocks(stocks: TokenizedStock[]): TokenizedStock[] {
 // commodities list goes from 6 rows to the 3 that match. The
 // tables' not-tradable explanation is NOT removed: it stays as
 // the press rule for any row that ever reaches a table without
-// a match, and the pool table still needs it — but no stocks or
-// commodities row the fetches return can trigger it any more.
+// a match — but no stocks or commodities row the fetches return
+// can trigger it any more, and since N77 the pools fetch carries
+// the same kind of gate (onlyIdentifiedPools), so no pool the
+// fetch returns can trigger the pool table's copy either.
 export function onlySwappable(stocks: TokenizedStock[]): TokenizedStock[] {
   return stocks.filter((stock) => catalogMatchForStock(stock) !== undefined)
 }

@@ -537,6 +537,11 @@ function StockTable({
 // lifecycle (findings N68/N72): it clears when the row set or the
 // filter context changes, it dismisses when tapped itself, and a
 // pool press that navigates to Swap clears it on the way out.
+// Since N77 the pools fetch itself drops unidentified pools
+// (onlyIdentifiedPools, the N75 rule extended to Crypto), so the
+// explanation remains only as the press rule for a pool that
+// ever reaches this table unidentified by another path — no
+// pool the fetch returns can raise it.
 function PoolTable({
   contextKey,
   imageFor,
