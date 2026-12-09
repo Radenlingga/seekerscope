@@ -14,7 +14,7 @@
       ],
       "package": "com.radenlingga.seekerscope",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 16
+      "versionCode": 17
     },
     "experiments": {
       "reactCompiler": true,
@@ -51,7 +51,7 @@
       "enabled": false
     },
     "userInterfaceStyle": "automatic",
-    "version": "1.3.11",
+    "version": "1.3.12",
     "web": {
       "favicon": "./assets/images/favicon.png",
       "output": "static"
